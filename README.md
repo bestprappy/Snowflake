@@ -118,6 +118,7 @@ from sweeping slashes. Sprites and flipbooks up to 40 studs become real `Particl
 | `texture generate` | One procedural texture |
 | `mesh generate`, `mesh from-texture` | One mesh; or cut a mesh to a texture's silhouette |
 | `simulations`, `simulate` | 42 simulations: water, cloth, breaking things, explosions, growth and more |
+| `mcp` | Serve these commands to AI agents as tools |
 | `schema`, `codes`, `doctor` | Effect format, error codes, installed tools |
 
 `--help` works on every command. `--quality mobile` builds a cheaper version of the same effect.
@@ -324,6 +325,27 @@ within the ranges in the effect file.
 
 ## For AI agents
 
+### As an MCP server
+
+Agents that speak the [Model Context Protocol](https://modelcontextprotocol.io) can use Snowflake without its command line.
+It needs Python 3.11 or newer. Install it, then add it to the agent you use:
+
+```
+pip install "snowflake-vfx[mcp]"
+claude mcp add snowflake -- snowflake mcp --project "/full/path/to/project"
+codex mcp add snowflake -- snowflake mcp --project "/full/path/to/project"
+```
+
+Codex stops waiting for a tool after 60 seconds, which is too short for large effects. Set `tool_timeout_sec = 600` under
+`[mcp_servers.snowflake]` in `~/.codex/config.toml`.
+
+The agent gets tools to look things up (`guide`, `schema`, `list_items`), to write effects (`create_effect`, `create_aura`,
+`create_simulation`, `edit_effect`), to see and measure them (`render` returns the picture, `check`, `check_sound`), and to
+`bake` or `preview_in_studio`. It reads and writes only in the project folder and cannot upload: `upload_plan` lists what
+`snowflake publish` would do.
+
+### With the command line
+
 - `--json` prints one JSON object with stats, compiler choices, warnings and errors.
 - Errors have stable codes (`snowflake codes`) and the path of the field to fix, such as `layers.0.geometry.segments`.
 - Exit codes: 0 success, 1 effect or build problem, 2 wrong usage.
@@ -335,7 +357,7 @@ within the ranges in the effect file.
 Phase 1 is done, plus the parts of Phase 2 that play an effect in Studio and publish its assets.
 
 - **Next:** cloth, liquids, destruction, Blender and Houdini backends,
-  a Snowflake MCP server and an extension SDK. These commands do not exist yet.
+  and an extension SDK. These commands do not exist yet.
 
 [HANDOFF.md](HANDOFF.md) has the state of the work, the design and what Roblox does differently from its documentation.
 

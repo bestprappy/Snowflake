@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import time
+from contextvars import ContextVar
 from dataclasses import asdict
 from enum import Enum
 from functools import wraps
@@ -93,7 +94,25 @@ def say(text: str = "") -> None:
     print(text, file=sys.stdout, flush=True)
 
 
+_answers: ContextVar[list[dict[str, Any]] | None] = ContextVar("answers", default=None)
+
+
+def answer(fn, *args, **options) -> dict[str, Any]:
+    """Runs a command with --json and returns the object that it would print."""
+    token = _answers.set([])
+    try:
+        fn(*args, json_out=True, **options)
+    except typer.Exit:
+        pass
+    finally:
+        got = _answers.get()
+        _answers.reset(token)
+    return json.loads(json.dumps(got[-1], default=str)) if got else {"status": "error"}
+
+
 def emit(payload: dict[str, Any]) -> None:
+    if _answers.get() is not None:
+        return _answers.get().append(payload)
     say(json.dumps(payload, indent=2, default=str))
 
 
@@ -169,6 +188,7 @@ def print_stats(result: Result) -> None:
 
 
 def write_file(path: Path, content: bytes, force: bool) -> None:
+    files.inside(path)
     if path.exists() and not force:
         raise SnowflakeError.make("SF004", f"{path} already exists", hint="Pass --force to replace it")
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -244,7 +264,7 @@ def _write_effect(text: str, name: str, project: Path, force: bool) -> Path:
 
 
 @command(app, "templates")
-def _templates_command(json_out: JsonFlag = False):
+def templates_command(json_out: JsonFlag = False):
     """List effect templates."""
     items = {}
     for name in files.names(TEMPLATES):
@@ -547,7 +567,7 @@ def bake(
         say("Compiling effect...")
     result = compile_named(name, project, quality, no_cache, published=published, owner=owner)
     failed = bool(result.errors or (strict and result.warnings))
-    folder = out or project / "build" / result.effect.name
+    folder = files.inside(out or project / "build" / result.effect.name)
     if not failed and not dry_run:
         result.write(folder)
     if json_out:
@@ -622,7 +642,7 @@ def render_command(
 ):
     """Draw an effect without Studio. The look approximates Roblox; timing and motion are the same."""
     result = compile_named(name, project, quality)
-    folder = out or project / "build" / result.effect.name / "render"
+    folder = files.inside(out or project / "build" / result.effect.name / "render")
     folder.mkdir(parents=True, exist_ok=True)
     view = camera.value if camera else None
     framing = result.effect.preview.framing
@@ -1241,7 +1261,7 @@ def _preview_live(name, project, quality, key, place, restart, remove, shots, pu
         studio.start(client)
         times = [effect.duration * (i + 0.5) / shots for i in range(shots)]
         paths = studio.capture(client, times, effect.preview.camera,
-                               project / "build" / effect.name / "studio",
+                               files.inside(project / "build" / effect.name / "studio"),
                                effect.duration if effect.loop else 0) if shots else []
         if watch:
             for p in paths:
@@ -1462,6 +1482,19 @@ def watch(name: EffectName, quality: QualityOpt = Quality.high, project: Root = 
 
     rebuild()
     watch_loop(name, project, rebuild)
+
+
+@command(app, "mcp")
+def mcp_command(project: Root = Path(".")):
+    """Serve Snowflake to AI agents over the Model Context Protocol (stdio). Agents start this themselves."""
+    try:
+        from . import server
+    except ModuleNotFoundError as err:
+        if (err.name or "").split(".")[0] != "mcp":
+            raise
+        raise SnowflakeError.make("SF009", "The MCP server needs one more package",
+                                  hint='Run `pip install "snowflake-vfx[mcp]"` with Python 3.11 or newer') from None
+    server.serve(project)
 
 
 @command(app)

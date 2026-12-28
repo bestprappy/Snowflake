@@ -13,6 +13,8 @@ CODES: dict[str, str] = {
     "SF005": "Invalid command argument",
     "SF006": "Input image could not be read or has no visible pixels",
     "SF007": "An effect that contains other effects cannot be put together",
+    "SF008": "A file is outside the project folder",
+    "SF009": "An optional part of Snowflake is not installed",
     "SF101": "A layer continues after the effect's duration",
     "SF102": "Layer names must be unique",
     "SF103": "In a looping effect, nothing may last longer than one round",

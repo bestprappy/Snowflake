@@ -14,6 +14,7 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, python: "3.10", lune: linux-x86_64 }
+          - { os: ubuntu-latest, python: "3.12", lune: linux-x86_64 }
           - { os: windows-latest, python: "3.13", lune: windows-x86_64 }
     runs-on: ${{ matrix.os }}
     defaults:

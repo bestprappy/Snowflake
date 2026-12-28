@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import math
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +23,28 @@ AURA_PARTS = TEMPLATES / "aura_parts"
 MATERIALS = TEMPLATES / "materials"
 
 
+_root: ContextVar[Path | None] = ContextVar("root", default=None)
+
+
+@contextmanager
+def files_root(folder: Path):
+    """While this is open, effects can only refer to files in this folder and to Snowflake's own."""
+    token = _root.set(folder.resolve())
+    try:
+        yield
+    finally:
+        _root.reset(token)
+
+
+def inside(path: Path) -> Path:
+    root = _root.get()
+    if root and not any(path.resolve().is_relative_to(place) for place in (root, TEMPLATES.resolve())):
+        raise SnowflakeError.make("SF008", f"{path.name} is outside the project folder", hint=f"Keep files in {root}")
+    return path
+
+
 def read(path: Path) -> Any:
+    inside(path)
     try:
         text = path.read_text(encoding="utf-8")
         return json.loads(text) if path.suffix == ".json" else yaml.safe_load(text)
@@ -35,15 +58,15 @@ def names(folder: Path, suffix: str = ".sfx.yaml") -> list[str]:
     return sorted(p.name.removesuffix(suffix) for p in folder.glob(f"*{suffix}"))
 
 
-def find_effect(name: str, root: Path) -> Path:
+def find_effect(name: str, root: Path, bare: bool = False) -> Path:
     """Accept a path or a bare effect name, searched in effects/ and then the project root."""
     direct = Path(name)
-    if direct.is_file():
-        return direct
+    if not bare and direct.is_file():
+        return inside(direct)
     for folder in (root / "effects", root):
         for suffix in SUFFIXES:
             if (folder / (name + suffix)).is_file():
-                return folder / (name + suffix)
+                return inside(folder / (name + suffix))
     known = sorted({p.name.split(".sfx.")[0] for d in (root / "effects", root) for p in d.glob("*.sfx.*")})
     hint = f"Known effects: {', '.join(known)}" if known else f"Create it with `snowflake new {name}`"
     raise SnowflakeError.make("SF001", f"No effect named '{name}'", hint=hint)
@@ -68,7 +91,7 @@ def with_images(material: Material, folder: Path) -> Material:
     layers = []
     for layer in material.layers:
         if layer.image:
-            path = folder / layer.image
+            path = inside(folder / layer.image)
             if not path.is_file():
                 raise SnowflakeError.make("SF001", f"No image at {path}")
             layer = layer.model_copy(update={"image": str(path.resolve())})
