@@ -119,6 +119,7 @@ from sweeping slashes. Sprites and flipbooks up to 40 studs become real `Particl
 | `texture generate` | One procedural texture |
 | `mesh generate`, `mesh from-texture` | One mesh; or cut a mesh to a texture's silhouette |
 | `simulations`, `simulate` | 42 simulations: water, cloth, breaking things, explosions, growth and more |
+| `animation ...` | Animate R15 characters and check every frame; see [Animations](#animations) |
 | `mcp` | Serve these commands to AI agents as tools |
 | `schema`, `codes`, `doctor` | Effect format, error codes, installed tools |
 
@@ -275,6 +276,44 @@ snowflake compose finisher slash fire_burst@0.4:0,0,-8*1.5
 
 This writes `finisher.sfx.yaml`, which plays `fire_burst` after 0.4 seconds, 8 studs ahead and 1.5 times as large. It
 refers to the other files instead of copying them, so a change to `slash` also changes `finisher`.
+
+### Animations
+
+```
+snowflake animation generate sword_slash --rig R15
+snowflake animation bake sword_slash
+snowflake animation preview sword_slash --key F
+```
+
+The last command opens a place in Studio where F plays the animation on your character, with its sword and its effect.
+Nothing is uploaded: Studio can play an animation that is not on Roblox yet.
+
+`snowflake animation list` shows the movements to start from: `sword_slash`, `heavy_slash`, `punch`, `cast`, `dodge`, `idle`,
+`walk`, `run` and `jump`. The file in `animations/<name>.motion.yaml` holds key poses. In a pose you say where the hands are,
+where the blade points, where the feet stand and how the body turns; Snowflake finds the elbows, knees and hips.
+
+| Command | Purpose |
+| --- | --- |
+| `animation validate` | Look at every frame, and between frames where the weapon is fast |
+| `animation repair` | Move the poses a little until the checks find less; writes a new file and a before-and-after picture |
+| `animation render` | A sheet, one `--frame`, only the `--flagged` moments, or a `--video` |
+| `animation marker` | Add a marker, and start an effect at it with `--effect` |
+| `animation mirror`, `animation stretch` | Swap left and right (without a weapon); change the length |
+| `animation rig inspect --studio` | Measure your own R15 character, so that `--rig` can use its proportions |
+
+The checks look for a weapon or limbs inside the body, hands off the grip, joints that bend too far, parts under the ground,
+sliding feet, sudden jumps, loops that do not close, lost balance and an `Impact` marker that is not at the fastest moment.
+Boxes stand in for the body, so clothes and accessories are not checked.
+
+For your game, upload `<name>.rbxmx` (a `KeyframeSequence`) from Studio and write its id into the motion file as `asset:`.
+Without it, an animation plays only in Studio. Put `<name>.package.rbxmx` into `ReplicatedStorage`:
+
+```lua
+local motion = require(game.ReplicatedStorage.Snowflake.sword_slash)
+motion:hold(character) -- a simple sword, if you have none of your own
+local playing = motion:play(character)
+playing.track:GetMarkerReachedSignal("Impact"):Connect(dealDamage)
+```
 
 ### Materials
 

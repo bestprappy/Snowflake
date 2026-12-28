@@ -39,6 +39,12 @@ Effects live in `effects/<name>.sfx.yaml`. Edit those files, never anything unde
     You cannot hear it, so run `snowflake sound check <name> --json`: look at `loudest_at`, `loudest_times_the_rest`, the
     offsets of the hits and `problems`. Then let the person listen to `snowflake sound render <name>` and say that you
     only measured it. Never ask for an API key in chat.
+15. To move the character itself, use `snowflake animation` (R15). Start with `snowflake animation generate <name> --from
+    sword_slash`, change the poses in `animations/<name>.motion.yaml` (`snowflake animation schema` explains them), then
+    run `snowflake animation validate <name> --json`. Every finding names its frames, parts and size. Look at them with
+    `snowflake animation render <name> --flagged`, fix the poses or run `animation repair`, and validate again: a
+    correction can break another frame. `animation marker <name> --name Impact --time 0.4 --effect fire_burst` ties an
+    effect to a moment. Passing every check does not mean it looks good, so look at `animation render <name>` too.
 
 Add `--json` to get machine-readable output on stdout. Exit codes: 0 success, 1 effect or build problem, 2 wrong usage.
 The same effect file and seed always produce the same effect.

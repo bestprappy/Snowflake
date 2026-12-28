@@ -25,6 +25,7 @@ guessing: `--json`, stable error codes, the same output for the same input. `REA
 | Designed sounds (`sounds.py`): `design`/`recipe` layers, `mix`, `sound list/render/check/link`, sound in `render --video` | Automatic tests pass, also of the runtime under Lune. **Nobody has listened to it critically yet, and the soundtrack was never imported or played in Studio** |
 | MCP server (`server.py`, `snowflake mcp`) | Tested with a real client over stdio. `preview_in_studio` and `upload_plan` were not tried with a real Studio; no agent of the owner uses it yet |
 | Template library (`library.py`, `snowflake templates`) | Works; tested with folders and a local Git repository. No public collection of templates exists yet |
+| Snowflake Animation (`motion/`, `snowflake animation`) | 46 automatic tests pass, the player runs under Lune. **Not yet seen in Studio**; the sizes of the built-in block R15 are from memory, compare them with `animation rig inspect --studio` |
 | `aura breakdown` | Read-only design plans from reusable styles and parts or the Abyssal Cosmic brief. Reports planning targets and checks for review after rendering. |
 | `void_resonance` | Looping Abyssal Cosmic example with a procedural ground sigil, tendrils, mist, shards and a timed pulse. |
 | `cinder_crown`, `astral_rift`, `aureate_ascension` | Offline GIF previews. The first two use video-inspired masks and preview.framing for wide and portrait renders. The Heavenly study uses `docs/heavenly_aura_prompt.md`. |
@@ -40,15 +41,36 @@ guessing: `--json`, stable error codes, the same output for the same input. `REA
    them); the relief of materials (`NormalMap`) is hardly visible.
 4. The MCP server and the template library exist. Plugins and Houdini only after the owner says so.
 
-Snowflake Model (3D models) and Snowflake Animation (characters) are future products. **Do not build them yet.** Keep the
+Snowflake Animation has a first version (see below). Snowflake Model (3D models) is a future product; **do not build it yet.** Keep the
 mesh, texture, cache and Roblox modules free of effect-specific code where that costs nothing, so they can share them.
+
+## Snowflake Animation (`src/snowflake_vfx/motion/`)
+
+```
+name.motion.yaml -> spec.py -> evaluate.py  poses to curves; arms, legs and hips by inverse kinematics
+                 -> validate.py  every frame (SF911 to SF922)   -> repair.py  small changes until less is wrong
+                 -> export.py    KeyframeSequence, module, preview place -> runtime/Motion.luau, MotionPreview.client.luau
+draw.py draws it with the effects; generate.py and library/ hold the ready-made movements; commands.py the commands.
+```
+
+- The owner wants: native R15 first, no outside AI model; validation of every frame as a core feature, and a complete
+  second check after each correction; joints as `Motor6D` and `AnimationConstraint`; no fixed proportions.
+- A joint is `child = parent * C0 * Transform * C1^-1`; a `Pose` holds `Transform`. The test
+  `test_keyframes_rebuild_the_movement` puts the skeleton together from the file alone and compares it.
+- The hidden marker `Snowflake` starts effects (`effect 1`) and the trail; other markers are for the game.
+- After a change to `evaluate.py` or `validate.py`, all nine movements must still have no flagged frame (tested).
+- Known: walking at 12 studs/s and running at 24 or more give warnings. Hands have no fingers. Effects stay where the character
+  stood when they started. A dropped keyframe may differ by 3 degrees between two samples.
+- Not made: Blender, motion capture and text to motion, R6 and other skeletons, blending two animations into one file,
+  animation graphs, and `animation publish` (each upload needs the owner's yes).
+- Next: press F in the place "Testing AI Capabilities", compare the picture with `animation render`, measure a real avatar.
 
 ## Decisions to respect
 
 - The look of `ice_combo` is approved. Do not change its output. A dimmer version is on the branch `softer-glow`.
 - `last_second` follows a prompt of the owner: gold and bronze only for the clock, white-hot only for the hands and the
   strike, blue only when time breaks, and one climax that hits five times harder than anything before it.
-- The caster's own movement belongs to Snowflake Animation, which is not started. `preview.arm` only poses the figure that
+- The caster's own movement belongs to Snowflake Animation. `preview.arm` only poses the figure that
   `render` draws.
 - Glow is optional for each effect and layer, and off by default.
 - Uploads to Roblox are permanent and belong to the owner's account. Ask before every upload; `publish --dry-run` lists

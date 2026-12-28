@@ -1,4 +1,27 @@
 {
+  "blade_arc": {
+    "cost": {
+      "images": 2,
+      "overdraw_risk": "low",
+      "peak_particles": 14,
+      "texture_mib": 1.8,
+      "triangles": 72
+    },
+    "description": "A clean arc of light for a sword swing, with a few sparks and no smoke",
+    "layers": 2,
+    "loop": false,
+    "recipe": "c8930bf3f3b32c44",
+    "seconds": 0.5,
+    "tags": [
+      "slash",
+      "sword",
+      "arc"
+    ],
+    "types": [
+      "mesh",
+      "particles"
+    ]
+  },
   "blank": {
     "cost": {
       "images": 1,

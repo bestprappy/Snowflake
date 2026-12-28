@@ -1,0 +1,60 @@
+# A two-handed overhead blow: slow wind-up, sudden drop of the whole body, long recovery.
+version: 1
+name: heavy_slash
+description: A heavy two-handed blow from above with a long wind-up and a slow recovery
+duration: 1.7
+overlap: 0.025
+weapon: {type: greatsword}
+
+poses:
+  ready:
+    root: {move: [-0.005, -0.237, 0], turn: [-5, -14, 0]}
+    joints: {Waist: [-11, -8, 0], Neck: [6, 20, 0]}
+    left_hand: weapon
+    right_hand: {at: [0.278, -0.202, -1.55], points: [-0.098, 0.83, -0.549]}
+    left_foot: {at: [-0.65, 0, -0.85], yaw: 5}
+    right_foot: {at: [0.75, 0, 0.75], yaw: -35}
+  crouch:
+    root: {move: [0.032, -0.425, 0.25], turn: [-12, -26, 0]}
+    joints: {Waist: [-10, -7.6, 0], Neck: [16.4, 38.8, 0]}
+    left_hand: weapon
+    right_hand: {at: [0.758, -0.502, -1.358], points: [0.101, 0.639, -0.763]}
+    left_foot: {at: [-0.65, 0, -0.85], yaw: 5}
+    right_foot: {at: [0.75, 0, 0.75], yaw: -35}
+  raised:
+    root: {move: [-0.07, -0.1, 0.257], turn: [9, -12, 0]}
+    joints: {Waist: [24, -6, 0], Neck: [-12, 14, 0]}
+    left_hand: weapon
+    right_hand: {at: [0.298, 1.141, -0.249], points: [0.255, 0.877, 0.408]}
+    left_foot: {at: [-0.65, 0, -0.796], yaw: 5, pitch: 14}
+    right_foot: {at: [0.75, 0, 0.75], yaw: -35}
+  impact:
+    root: {move: [0.014, -0.471, -0.478], turn: [-20, 2, 0]}
+    joints: {Waist: [-8, 2, 0], Neck: [30, -2, 0]}
+    left_hand: weapon
+    right_hand: {at: [0.108, -0.95, -2.422], points: [0.145, -0.214, -0.966]}
+    left_foot: {at: [-0.658, 0, -1.318], yaw: 5}
+    right_foot: {at: [0.75, 0, 0.65], yaw: -30, pitch: -26}
+  settle:
+    root: {move: [0, -0.435, -0.38], turn: [-17, 0, 0]}
+    joints: {Waist: [-20, 0, 0], Neck: [30, 0, 0]}
+    left_hand: weapon
+    right_hand: {at: [0.348, -0.9, -2.5], points: [0, 0.193, -0.981]}
+    left_foot: {at: [-0.658, 0, -1.318], yaw: 5}
+    right_foot: {at: [0.75, 0, 0.65], yaw: -30, pitch: -26}
+
+keys:
+- {time: 0, pose: ready}
+- {time: 0.28, pose: crouch}
+- {time: 0.62, pose: raised, hold: 0.12}
+- {time: 0.87, pose: impact, hold: 0.08}
+- {time: 1.2, pose: settle}
+- {time: 1.7, pose: ready}
+
+markers:
+- {name: Swing, time: 0.77}
+- {name: Impact, time: 0.85}
+- {name: Recovery, time: 1.2}
+
+effects:
+- {effect: fire_burst, marker: Impact, position: [0, -2, -5.5], scale: 0.8}

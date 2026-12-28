@@ -45,6 +45,21 @@ CODES: dict[str, str] = {
     "SF702": "The effect has no designed sounds",
     "SF703": "A sound could not be uploaded",
     "SF801": "Templates could not be fetched or are not usable",
+    "SF901": "Animation file does not match the schema",
+    "SF902": "The animation cannot be changed that way",
+    "SF903": "The skeleton is missing or not usable",
+    "SF911": "Weapon goes through the body",
+    "SF912": "Body parts sink into each other",
+    "SF913": "A hand is off the weapon",
+    "SF914": "A joint bends or twists too far",
+    "SF915": "Something is under the ground",
+    "SF916": "A planted foot slides",
+    "SF917": "A joint moves too suddenly",
+    "SF918": "A loop does not close smoothly",
+    "SF919": "A hand or foot cannot reach its place",
+    "SF920": "The Impact marker is not at the fastest moment",
+    "SF921": "The body is out of balance",
+    "SF922": "Many joints do not move",
 }
 
 

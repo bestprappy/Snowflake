@@ -521,7 +521,7 @@ return "ok\"""", "Client")
     raise SnowflakeError.make("SF504", "The measurement did not finish", hint="Look at the Output window in Studio")
 
 
-def capture(client: StudioClient, times: list[float], camera: str, folder: Path, warm_up: float = 0) -> list[Path]:
+def capture(client: StudioClient, times: list[float], camera, folder: Path, warm_up: float = 0) -> list[Path]:
     """Freeze the effect at each time and save what Studio draws."""
     folder.mkdir(parents=True, exist_ok=True)
     paths = []
@@ -532,7 +532,7 @@ gui:SetAttribute("Freeze", {at:.4f})
 task.wait({at + warm_up + 0.8:.4f}) -- it plays up to that moment; then let the lighting settle
 return gui:GetAttribute("Origin")""", "Client")
         x, y, z, yaw = (float(v) for v in raw.split(","))
-        eye, target = (rotation(0, yaw, 0) @ np.array(p, float) + [x, y, z] for p in CAMERAS[camera])
+        eye, target = (rotation(0, yaw, 0) @ np.array(p, float) + [x, y, z] for p in (CAMERAS[camera] if isinstance(camera, str) else camera))
         content = client.call("screen_capture", capture_id=f"Snowflake_{index}", datamodel_type="Client",
                               camera_position=eye.round(3).tolist(), look_at_position=target.round(3).tolist())
         image = next((c for c in content if c.get("type") == "image"), None)
