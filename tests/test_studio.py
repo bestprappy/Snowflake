@@ -1,9 +1,12 @@
+import base64
 import json
 import shlex
 import sys
 from pathlib import Path
 
 import pytest
+import zstandard
+from PIL import Image
 from test_cli import project, run, run_json  # noqa: F401
 
 from snowflake_vfx import studio
@@ -85,3 +88,77 @@ def test_lua_string_round_trip(text):
     level = literal[1 : literal.index("[", 1)]
     body = literal[len(level) + 3 :]
     assert body.index(f"]{level}]") == len(text) and body[: len(text)] == text
+
+
+# --- Publishing ---
+
+
+def uploads(folder):
+    path = folder / "uploads.jsonl"
+    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+
+def test_publish_uploads_each_asset_once(fake, project):  # noqa: F811
+    log = fake()
+    plan = run_json("publish", "puff", "--dry-run")
+    assert plan["dry_run"] and plan["to_upload"] and not uploads(project)
+    assert run_json("publish", "puff", code=1)["errors"][0]["code"] == "SF605"
+    assert not uploads(project)
+    done = run_json("publish", "puff", "--yes")
+    assert [{"kind": k, "name": n} for k, n, _ in uploads(project)] == plan["to_upload"]
+    assert set(done["assets"].values()) == set(range(9000, 9000 + len(plan["to_upload"])))
+    assert "rbxassetid://9000" in Path(done["path"]).read_text(encoding="utf-8")
+    assert run_json("publish", "puff", "--yes")["uploaded"] == []
+    assert len(uploads(project)) == len(plan["to_upload"])
+    assert not [c for c in calls(log) if "commit" in str(c[1].get("code"))]  # the place itself stays as it was
+
+
+def test_uploaded_pixels_are_the_built_ones(fake, project):  # noqa: F811
+    fake()
+    run_json("publish", "puff", "--yes")
+    run_json("bake", "puff")
+    kind, name, sources = uploads(project)[0]
+    assert (kind, name) == ("image", "puff_glow")
+    raw = "".join(s.split('"')[1] for s in sources)
+    pixels = zstandard.ZstdDecompressor().decompress(base64.b64decode(raw))
+    with Image.open(project / "build/puff/textures/glow.png") as im:
+        assert im.tobytes() == pixels
+
+
+def test_interrupted_publish_keeps_what_it_uploaded(fake, project):  # noqa: F811
+    (project / "effects/combo.sfx.yaml").write_text(
+        (project / "effects/puff.sfx.yaml").read_text().replace("name: puff", "name: combo", 1)
+        + "  - {name: ring, type: mesh, geometry: {shape: ring}, texture: {resolution: 32, generator: shockwave}}\n")
+    fake()
+    total = len(run_json("publish", "combo", "--dry-run")["to_upload"])
+    assert total == 4
+    fake(status='fail {"code": "UploadFailed", "message": "timed out", "retryable": false}')
+    error = run_json("publish", "combo", "--yes", code=1)["errors"][0]
+    assert error["code"] == "SF604" and "dashboard" in error["hint"] and len(uploads(project)) == 2
+    fake()
+    assert len(run_json("publish", "combo", "--yes")["uploaded"]) == total - 2
+
+
+def test_refused_upload_names_the_permission(fake, project):  # noqa: F811
+    (project / "uploads.jsonl").write_text("[]\n[]\n")
+    fake(status='fail {"code": "NotAllowed", "message": "asset:write", "reason": "Declined"}')
+    error = run_json("publish", "puff", "--yes", code=1)["errors"][0]
+    assert error["code"] == "SF601" and "MCP Permissions" in error["hint"]
+
+
+def test_publish_needs_a_saved_place(fake):
+    fake(status="unsaved")
+    assert run_json("publish", "puff", "--dry-run", code=1)["errors"][0]["code"] == "SF601"
+
+
+def test_published_builds(fake, project):  # noqa: F811
+    fake()
+    assert run_json("bake", "puff", "--published", code=1)["errors"][0]["code"] == "SF602"
+    run_json("publish", "puff", "--yes")
+    assert run_json("bake", "puff", "--published")["stats"]["package_bytes"] < run_json("bake", "puff")["stats"]["package_bytes"]
+    run_json("preview", "puff", "--live", "--published", "--shots", "0")
+    sent = json.loads((project / "sources.json").read_text(encoding="utf-8"))
+    assert "rbxassetid://9000" in sent["Data"] and not any(k.startswith("Texture_") for k in sent if k != "main")
+    store = project / "snowflake.assets.json"
+    store.write_text("{")
+    assert run_json("bake", "puff", "--published", code=1)["errors"][0]["code"] == "SF603"

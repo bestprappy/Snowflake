@@ -24,6 +24,18 @@ def luau(code: str, model: str) -> tuple[str, bool]:
         return str(len(sources[name].encode())), False
     if op == "commit":
         log.with_name("sources.json").write_text(json.dumps(sources), encoding="utf-8")
+    if op == "upload":
+        data = json.loads(re.search(r"JSONDecode\(\[=+\[\n(.*?)\]=+\]\)", code, re.DOTALL).group(1))
+        done = log.with_name("uploads.jsonl")
+        count = len(done.read_text().splitlines()) if done.exists() else 0
+        if status.startswith("fail") and count == 2:
+            return status.removeprefix("fail "), False
+        with done.open("a") as f:
+            f.write(json.dumps([data["kind"], data["name"], [sources[f"{data['name']}_{i + 1}"]
+                                                            for i in range(data["chunks"])]]) + "\n")
+        return json.dumps({"uri": f"rbxassetid://{9000 + count}&version=1"}), False
+    if op == "owner":
+        return "User,77,0" if status == "unsaved" else "User,77,5", False
     return {"status": status, "freeze": "10,3,-5,0.5"}.get(op, "ok"), False
 
 

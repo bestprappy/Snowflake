@@ -1,7 +1,9 @@
 --!nonstrict
 -- Snowflake runtime: plays compiled effect data on the client.
--- Textures and meshes travel inside the module, so nothing has to be uploaded to try an effect.
+-- Textures and meshes travel inside the module, so nothing has to be uploaded to try an effect. After
+-- `snowflake publish` the module names their uploaded copies instead, and sprites become ParticleEmitters.
 local AssetService = game:GetService("AssetService")
+local ContentProvider = game:GetService("ContentProvider")
 local EncodingService = game:GetService("EncodingService")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -119,7 +121,7 @@ local function bakeMesh(info)
 end
 
 -- A copy whose texture coordinates can be edited. It has a fixed size, so it only takes the room it needs.
--- Returns nil when the device has no memory left; the arc then fades in and out without its sweep.
+-- Returns nil when the device has no memory left or the game does not allow Mesh / Image APIs.
 local function editableCopy(content)
 	local ok, editable = pcall(function()
 		return AssetService:CreateEditableMeshAsync(content, { FixedSize = true })
@@ -151,15 +153,37 @@ function Runtime:_load()
 	if self.images then
 		return
 	end
+	local uploaded = {}
 	-- Meshes first: each needs a lot of editable memory for a moment, before the textures move in for good.
 	for id, info in self.data.meshes do
-		self.meshes[id] = step(`building mesh '{id}'`, bakeMesh, info)
+		if info.asset then
+			self.meshes[id] = Content.fromUri(info.asset)
+			table.insert(uploaded, info.asset)
+		else
+			self.meshes[id] = step(`building mesh '{id}'`, bakeMesh, info)
+		end
 	end
 	local images = {}
 	for id, info in self.data.textures do
-		images[id] = step(`loading texture '{id}'`, loadImage, self.container, id, info)
+		if info.asset then
+			images[id] = Content.fromUri(info.asset)
+			table.insert(uploaded, info.asset)
+		else
+			images[id] = Content.fromObject(step(`loading texture '{id}'`, loadImage, self.container, id, info))
+		end
 	end
-	self.white = whiteImage()
+	if self.data.white then
+		self.white = Content.fromUri(self.data.white)
+		table.insert(uploaded, self.data.white)
+	else
+		self.white = Content.fromObject(whiteImage())
+	end
+	if #uploaded > 0 then
+		-- Only saves the first playback from popping in, so a failure here is not worth stopping for.
+		pcall(function()
+			ContentProvider:PreloadAsync(uploaded)
+		end)
+	end
 	self.images = images
 end
 
@@ -179,8 +203,8 @@ function Runtime:_makePart(layer, meshContent)
 	part.DoubleSided = true
 	local surface = step(`creating the surface of '{layer.name}'`, function()
 		return AssetService:CreateSurfaceAppearanceAsync({
-			ColorMap = Content.fromObject(self.images[layer.texture]),
-			EmissiveMask = Content.fromObject(self.white),
+			ColorMap = self.images[layer.texture],
+			EmissiveMask = self.white,
 		})
 	end)
 	surface.AlphaMode = Enum.AlphaMode.Transparency
@@ -206,13 +230,59 @@ function Runtime:_makeBillboard(layer)
 	label.Position = UDim2.fromScale(0.5, 0.5)
 	label.Size = UDim2.fromScale(1, 1)
 	label.ImageColor3 = Color3.fromRGB(layer.color[1], layer.color[2], layer.color[3])
-	label.ImageContent = Content.fromObject(self.images[layer.texture])
+	label.ImageContent = self.images[layer.texture]
 	if info.frames > 1 then
 		label.ImageRectSize = Vector2.new(info.width / info.cols, info.height / info.rows)
 	end
 	label.Parent = gui
 	gui.Parent = anchor
 	return { anchor = anchor, gui = gui, label = label, info = info }
+end
+
+-- A keypoint is { time, value, envelope? }.
+local function numberSequence(points): NumberSequence
+	local keys = table.create(#points)
+	for i, point in points do
+		keys[i] = NumberSequenceKeypoint.new(point[1], point[2], point[3] or 0)
+	end
+	return NumberSequence.new(keys)
+end
+
+-- Emitters sit on attachments of the root part, which stands at the effect's origin.
+function Runtime:_makeEmitter(layer, spec, root)
+	local info = self.data.textures[layer.texture]
+	local anchor = Instance.new("Attachment")
+	anchor.Name = layer.name
+	anchor.CFrame = CFrame.new(layer.position[1], layer.position[2], layer.position[3])
+		* CFrame.Angles(layer.rotation[1], layer.rotation[2], layer.rotation[3])
+		* CFrame.new(spec.position[1], spec.position[2], spec.position[3])
+		* CFrame.Angles(spec.tilt[1], 0, spec.tilt[2])
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Enabled = false -- the timeline calls Emit
+	emitter.Texture = info.asset
+	emitter.Color = ColorSequence.new(Color3.fromRGB(layer.color[1], layer.color[2], layer.color[3]))
+	emitter.Brightness = math.max(1, layer.brightness)
+	emitter.LightInfluence = 0
+	emitter.LightEmission = 0
+	emitter.EmissionDirection = Enum.NormalId.Top
+	emitter.Lifetime = NumberRange.new(spec.life[1], spec.life[2])
+	emitter.Speed = NumberRange.new(spec.speed[1], spec.speed[2])
+	emitter.SpreadAngle = Vector2.new(spec.spread, spec.spread)
+	emitter.Rotation = NumberRange.new(spec.rotation[1], spec.rotation[2])
+	emitter.RotSpeed = NumberRange.new(spec.spin[1], spec.spin[2])
+	emitter.Drag = layer.emit_drag
+	emitter.Acceleration = Vector3.new(0, -layer.gravity, 0)
+	emitter.Size = numberSequence(spec.size)
+	emitter.Transparency = numberSequence(spec.fade)
+	if info.frames > 1 then
+		emitter.FlipbookLayout = Enum.ParticleFlipbookLayout.Custom
+		emitter.FlipbookSizeX = info.cols
+		emitter.FlipbookSizeY = info.rows
+		emitter.FlipbookMode = Enum.ParticleFlipbookMode.OneShot
+	end
+	emitter.Parent = anchor
+	anchor.Parent = root
+	return { emitter = emitter, times = spec.times, next = 1 }
 end
 
 -- A rig holds every instance that one playback needs. Finished rigs are reused.
@@ -246,6 +316,11 @@ function Runtime:_makeRig()
 			end
 			slot.part = self:_makePart(layer, content)
 			slot.size = slot.part.Size
+		elseif layer.emit then
+			slot.emitters = {}
+			for i, spec in layer.emit do
+				slot.emitters[i] = self:_makeEmitter(layer, spec, root)
+			end
 		elseif layer.kind == "particles" then
 			slot.items = {}
 			local template = if layer.mesh then self:_makePart(layer, self.meshes[layer.mesh]) else nil
@@ -297,12 +372,19 @@ local function updateMesh(rig, slot, info, origin: CFrame, time: number)
 	)
 	local center = Vector3.new(info.center[1], info.center[2], info.center[3])
 	slot.part.Size = slot.size * scale:Max(Vector3.one * 0.001)
+	local spin, opacity = sampleTrack(layer.spin, t, 1, 0), sampleTrack(layer.opacity, t, 1, 0)
+	if layer.sweep and layer.arc and not slot.editable then
+		-- Without a mesh to edit, turn the whole blade by the angle its texture would have moved. It then
+		-- also shows beyond the ends of its arc, so let it fade in.
+		spin -= (1 - 2 * sampleTrack(layer.sweep, t, 1, 0)) * layer.arc
+		opacity *= math.min(1, t / 0.2)
+	end
 	slot.part.CFrame = origin
 		* CFrame.new(layer.position[1], layer.position[2], layer.position[3])
 		* CFrame.Angles(layer.rotation[1], layer.rotation[2], layer.rotation[3])
-		* CFrame.Angles(0, sampleTrack(layer.spin, t, 1, 0), 0)
+		* CFrame.Angles(0, spin, 0)
 		* CFrame.new(center * scale)
-	setTransparency(slot.part, sampleTrack(layer.opacity, t, 1, 0))
+	setTransparency(slot.part, opacity)
 	if slot.editable then
 		local shift = 1 - 2 * sampleTrack(layer.sweep, t, 1, 0)
 		for _, uv in slot.uvs do
@@ -361,6 +443,25 @@ local function updateParticles(rig, slot, origin: CFrame, time: number)
 	end
 end
 
+local function updateEmitters(slot, time: number, speed: number)
+	for _, item in slot.emitters do
+		if time == math.huge then
+			item.emitter:Clear()
+			item.next = 1
+			continue
+		end
+		item.emitter.TimeScale = math.clamp(speed, 0, 1)
+		local due = 0
+		while item.times[item.next] and item.times[item.next] <= time do
+			item.next += 1
+			due += 1
+		end
+		if due > 0 then
+			item.emitter:Emit(due)
+		end
+	end
+end
+
 local function updateLight(slot, origin: CFrame, time: number)
 	local layer = slot.layer
 	local t = (time - layer.start) / layer.life
@@ -372,11 +473,17 @@ local function updateLight(slot, origin: CFrame, time: number)
 	end
 end
 
-function Runtime:_update(rig, origin: CFrame, time: number)
+function Runtime:_update(rig, origin: CFrame, time: number, speed: number?)
 	for _, slot in rig.slots do
 		local kind = slot.layer.kind
 		if kind == "mesh" then
 			updateMesh(rig, slot, self.data.meshes[slot.layer.mesh], origin, time)
+		elseif slot.emitters then
+			-- An emitter that entered the world in this very frame may drop its particles, so the first
+			-- update passes no speed and leaves them to the next frame.
+			if speed then
+				updateEmitters(slot, time, speed)
+			end
 		elseif kind == "particles" then
 			updateParticles(rig, slot, origin, time)
 		else
@@ -393,11 +500,14 @@ function Runtime:preload()
 end
 
 -- Play at a CFrame: -Z is forward, and the origin is the character's root. Returns { stop, setSpeed }.
-function Runtime:play(origin: CFrame, options: { speed: number?, time: number? }?)
+-- `time` starts partway through and `pause` holds the effect at a moment. ParticleEmitters cannot start
+-- partway through, so use `pause` to look at one moment of a published effect.
+function Runtime:play(origin: CFrame, options: { speed: number?, time: number?, pause: number? }?)
 	assert(RunService:IsClient(), "Snowflake effects play on the client; call this from a LocalScript")
 	local rig = table.remove(self.idle) or self:_makeRig()
 	local speed = if options and options.speed then options.speed else 1
 	local time = if options and options.time then options.time else 0
+	local pause = options and options.pause
 	local handle = {}
 	local connection
 
@@ -408,7 +518,7 @@ function Runtime:play(origin: CFrame, options: { speed: number?, time: number? }
 		connection:Disconnect()
 		connection = nil
 		self.active[handle] = nil
-		self:_update(rig, origin, math.huge) -- hides everything
+		self:_update(rig, origin, math.huge, 0) -- hides everything
 		rig.folder.Parent = nil
 		table.insert(self.idle, rig)
 	end
@@ -419,13 +529,16 @@ function Runtime:play(origin: CFrame, options: { speed: number?, time: number? }
 
 	rig.root.CFrame = origin
 	rig.folder.Parent = Workspace
-	self:_update(rig, origin, time)
+	self:_update(rig, origin, time, nil)
 	connection = RunService.RenderStepped:Connect(function(dt)
 		time += dt * speed
+		if pause and time >= pause then
+			time, speed = pause, 0
+		end
 		if time >= self.duration then
 			handle.stop()
 		else
-			self:_update(rig, origin, time)
+			self:_update(rig, origin, time, speed)
 		end
 	end)
 	self.active[handle] = true

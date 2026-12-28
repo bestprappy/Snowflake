@@ -30,6 +30,11 @@ CODES: dict[str, str] = {
     "SF503": "No single open place in Studio to work in",
     "SF504": "The effect did not load in the playtest",
     "SF505": "A playtest is already running",
+    "SF601": "Roblox did not accept an upload",
+    "SF602": "The effect's assets are not uploaded, or the owner is unclear",
+    "SF603": "snowflake.assets.json is damaged",
+    "SF604": "An upload may or may not have gone through",
+    "SF605": "Uploading needs a confirmation",
 }
 
 

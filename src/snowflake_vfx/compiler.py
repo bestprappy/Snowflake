@@ -194,6 +194,10 @@ class Compiler:
         sweep = layer.sweep if layer.sweep is not None else (g.shape == "arc" or layer.animation.sweep is not None)
         if sweep:
             out["sweep"] = curves.sample(layer.animation.sweep or SWEEP)
+            if g.shape in ("arc", "ring"):
+                # How far the texture's full width reaches around the Y axis; lets the runtime turn the blade
+                # instead when it cannot edit texture coordinates.
+                out["arc"] = round(math.radians(360 if g.shape == "ring" else g.angle), 5)
             if layer.animation.opacity is None:
                 out["opacity"] = curves.sample(SWEEP_FADE)
         out |= {"mesh": self.add_mesh(layer.name, key, m), "texture": tex_id,

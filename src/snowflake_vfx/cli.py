@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -18,7 +19,7 @@ import numpy as np
 import typer
 from PIL import Image
 
-from . import __version__, compiler, curves, mesh, render, roblox, simulation, spec, studio, textures
+from . import __version__, assets, compiler, curves, mesh, render, roblox, simulation, spec, studio, textures
 from .build import Result, png_bytes
 from .cache import Cache
 from .diagnostics import CODES, Diagnostic, SnowflakeError
@@ -52,6 +53,9 @@ JsonFlag = Annotated[bool, typer.Option("--json", help="Print one JSON object to
 Root = Annotated[Path, typer.Option("--project", "-C", help="Project folder", file_okay=False)]
 EffectName = Annotated[str, typer.Argument(help="Effect name, or a path to an .sfx.yaml or .sfx.json file")]
 QualityOpt = Annotated[Quality, typer.Option(help="high builds the effect exactly as written")]
+Published = Annotated[bool, typer.Option("--published", help="Use the assets that `snowflake publish` uploaded")]
+Owner = Annotated[str | None, typer.Option(help="With --published: whose uploads, such as user:123 or group:456. "
+                                           "Only needed when the project has several")]
 NoCache = Annotated[bool, typer.Option("--no-cache", help="Regenerate everything")]
 
 
@@ -100,13 +104,15 @@ def cache_for(root: Path, disabled: bool) -> Cache:
     return Cache(None if disabled else root / ".snowflake" / "cache")
 
 
-def compile_named(name: str, root: Path, quality: Quality, no_cache: bool = False, key: str | None = None) -> Result:
+def compile_named(name: str, root: Path, quality: Quality, no_cache: bool = False, key: str | None = None,
+                  published: bool = False, owner: str | None = None) -> Result:
     effect = spec.load_effect(spec.find_effect(name, root))
     if key:
         data = effect.model_dump()
         data["preview"]["trigger"] = key.upper()
         effect = spec.parse_effect(data)
-    return Result(effect, quality.value, cache_for(root, no_cache))
+    find = (lambda build: assets.resolve(build, assets.AssetStore(root), owner)) if published or owner else None
+    return Result(effect, quality.value, cache_for(root, no_cache), find)
 
 
 def payload(result: Result, **extra) -> dict[str, Any]:
@@ -395,12 +401,12 @@ def bake(
                                                                            help="Default: build/<effect>")] = None,
     dry_run: Annotated[bool, typer.Option("--dry-run", help="Compile and report, but write nothing")] = False,
     strict: Annotated[bool, typer.Option("--strict", help="Treat warnings as errors")] = False,
-    no_cache: NoCache = False, json_out: JsonFlag = False,
+    published: Published = False, owner: Owner = None, no_cache: NoCache = False, json_out: JsonFlag = False,
 ):
     """Compile an entire effect into textures, meshes, Luau and a Roblox package."""
     if not json_out:
         say("Compiling effect...")
-    result = compile_named(name, project, quality, no_cache)
+    result = compile_named(name, project, quality, no_cache, published=published, owner=owner)
     failed = bool(result.errors or (strict and result.warnings))
     folder = out or project / "build" / result.effect.name
     if not failed and not dry_run:
@@ -498,9 +504,9 @@ def render_command(
 @command(app)
 def export(name: EffectName, quality: QualityOpt = Quality.high, project: Root = Path("."),
            out: Annotated[Path | None, typer.Option("--out", "-o", help="Default: <effect>.rbxmx")] = None,
-           force: Force = False, json_out: JsonFlag = False):
+           published: Published = False, owner: Owner = None, force: Force = False, json_out: JsonFlag = False):
     """Export an effect as a single .rbxmx model for your own game."""
-    result = compile_named(name, project, quality)
+    result = compile_named(name, project, quality, published=published, owner=owner)
     if result.errors:
         raise SnowflakeError(*result.errors)
     path = out or Path(f"{result.effect.name}.rbxmx")
@@ -540,6 +546,20 @@ def studio_path() -> Path | None:
         return max(found, key=lambda p: p.stat().st_mtime) if found else _studio_from_registry()
     mac = Path("/Applications/RobloxStudio.app")
     return mac if mac.exists() else None
+
+
+def blender_path() -> Path | None:
+    """Blender from $BLENDER, PATH, or the folders its installers use."""
+    if custom := os.environ.get("BLENDER"):
+        return Path(custom) if Path(custom).is_file() else None
+    if found := shutil.which("blender"):
+        return Path(found)
+    if platform.system() == "Windows":
+        installed = [p for variable in ("PROGRAMFILES", "PROGRAMW6432") if (base := os.environ.get(variable))
+                     for p in Path(base, "Blender Foundation").glob("Blender */blender.exe")]
+        return max(installed, key=lambda p: [int(n) for n in re.findall(r"\d+", p.parent.name)], default=None)
+    mac = Path("/Applications/Blender.app/Contents/MacOS/Blender")
+    return mac if mac.is_file() else None
 
 
 def open_place(path: Path) -> bool:
@@ -591,20 +611,20 @@ def preview(
     remove: Annotated[bool, typer.Option("--remove", help="With --live: take the effect and its preview script out "
                                          "of the place again")] = False,
     shots: Annotated[int, typer.Option(min=0, max=12, help="With --live: how many screenshots to take")] = 4,
-    json_out: JsonFlag = False,
+    published: Published = False, json_out: JsonFlag = False,
 ):
     """Preview an effect in Roblox Studio: in a separate place, or with --live in the one that is open."""
     if live:
         if watch:
             raise SnowflakeError.make("SF005", "--watch and --live cannot be combined yet")
-        return _preview_live(name, project, quality, key, place, restart, remove, shots, json_out)
+        return _preview_live(name, project, quality, key, place, restart, remove, shots, published, json_out)
     if place or restart or remove:
         raise SnowflakeError.make("SF005", "--studio, --restart and --remove need --live")
     if watch and json_out:
         raise SnowflakeError.make("SF005", "--watch and --json cannot be combined")
 
     def build() -> tuple[Result, Path]:
-        result = compile_named(name, project, quality, key=key)
+        result = compile_named(name, project, quality, key=key, published=published)
         folder = project / "build" / result.effect.name
         result.write(folder)
         return result, folder / f"{result.effect.name}.preview.rbxlx"
@@ -625,8 +645,8 @@ def preview(
         watch_loop(name, project, rebuild)
 
 
-def _preview_live(name, project, quality, key, place, restart, remove, shots, json_out) -> None:
-    result = None if remove else compile_named(name, project, quality, key=key)
+def _preview_live(name, project, quality, key, place, restart, remove, shots, published, json_out) -> None:
+    result = None if remove or published else compile_named(name, project, quality, key=key)
     if result and result.errors:
         raise SnowflakeError(*result.errors)
     effect = result.effect if result else spec.load_effect(spec.find_effect(name, project))
@@ -638,6 +658,9 @@ def _preview_live(name, project, quality, key, place, restart, remove, shots, js
                 raise SnowflakeError.make("SF505", f"A playtest is running in {title}",
                                           hint="Stop it, or pass --restart")
             client.call("start_stop_play", is_start=False)
+        if published and not remove:
+            # Uploads only work in games of the same owner, so use the open place's.
+            result = compile_named(name, project, quality, key=key, owner=studio.owner(client))
         if not result:
             studio.remove(client, effect.name)
             if json_out:
@@ -657,6 +680,69 @@ def _preview_live(name, project, quality, key, place, restart, remove, shots, js
         say(f"  Screenshot {p}")
     say(f"In Studio, press {effect.preview.trigger} to play, R to reset and G for slow motion.")
     say(f"Take it out again with: snowflake preview {name} --live --remove")
+
+
+@command(app)
+def publish(
+    name: EffectName, quality: QualityOpt = Quality.high, project: Root = Path("."),
+    place: Annotated[str | None, typer.Option("--studio", help="Part of the open place's name, or its place id")] = None,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Show what would be uploaded, and stop")] = False,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="Upload without asking")] = False,
+    json_out: JsonFlag = False,
+):
+    """Upload an effect's textures and meshes to Roblox through Studio. Uploads are permanent."""
+    result = compile_named(name, project, quality)
+    if result.errors:
+        raise SnowflakeError(*result.errors)
+    effect, store = result.effect.name, assets.AssetStore(project)
+    with studio.StudioClient(timeout=180) as client:
+        target = client.choose(place)
+        title = str(target.get("name"))
+        if target.get("mode") != "Edit" and not dry_run:
+            raise SnowflakeError.make("SF505", f"A playtest is running in {title}", hint="Stop it, then publish")
+        owner = studio.owner(client)
+        wanted = assets.needed(result.build)
+        # Two layers of one effect can hold the same content under different names.
+        fresh = list({(a.kind, a.key): a for a in wanted if store.find(owner, a) is None}.values())
+        plan = {"effect": effect, "place": title, "owner": owner,
+                "already_uploaded": sum(store.find(owner, a) is not None for a in wanted),
+                "to_upload": [{"kind": a.kind, "name": a.name} for a in fresh]}
+        if not json_out:
+            say(f"{effect}: {len(fresh)} to upload, {plan['already_uploaded']} already uploaded")
+            for a in fresh:
+                say(f"  {a.kind:<6}{a.name}")
+        if dry_run:
+            return emit({"status": "success", "dry_run": True, **plan}) if json_out else None
+        if fresh and not yes:
+            question = (f"Create {len(fresh)} permanent assets owned by {owner}, the owner of {title}?")
+            if json_out or not sys.stdin.isatty():
+                raise SnowflakeError.make("SF605", question, hint="Look at them with --dry-run, then pass --yes")
+            if not typer.confirm(question):
+                raise typer.Exit(1)
+        for i, a in enumerate(fresh, 1):
+            if a.kind == "mesh":
+                sources, w, h = [f"return {roblox.luau(roblox.mesh_data(result.build.meshes[a.local].mesh))}\n"], 0, 0
+            else:
+                rgba = result.build.textures[a.local].rgba if a.local else assets.WHITE
+                h, w = rgba.shape[:2]
+                sources = [f'return "{p}"\n' for p in roblox.pack_pixels(rgba, result.cache)]
+            asset_id = studio.upload(client, a.kind, a.name, sources, w, h)
+            store.add(owner, a, asset_id)
+            if not json_out:
+                say(f"  [{i}/{len(fresh)}] {a.name}: rbxassetid://{asset_id}")
+    result = compile_named(name, project, quality, owner=owner)
+    path = project / "build" / effect / f"{effect}.published.rbxmx"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(result.files[f"{effect}.rbxmx"])
+    if json_out:
+        return emit(payload(result, place=title, owner=owner, uploaded=plan["to_upload"], path=str(path),
+                            assets={f"{a.kind}:{a.name}": store.find(owner, a) for a in wanted}))
+    say(f"✓ Published. {path} ({size_text(path.stat().st_size)}) uses the uploaded assets")
+    for d in result.build.decisions:
+        if d["choice"] == "billboard":
+            say(f"  {d['layer']}: {d['reason']}")
+    say(f"Keep {assets.FILE} in version control: it stops the same files from being uploaded twice.")
+    say(f"See it in Studio with: snowflake preview {name} --live --published")
 
 
 @command(app)
@@ -686,8 +772,8 @@ def doctor(json_out: JsonFlag = False):
     checks = [
         ("Python", platform.python_version(), True, "Runs Snowflake"),
         ("Roblox Studio", str(studio) if studio else None, False, "Needed for `snowflake preview`"),
-        ("Studio MCP server", str(bridge) if bridge else None, False, "Needed for `snowflake preview --live`"),
-        ("Blender", shutil.which("blender"), False, "Not used yet; planned for cloth and destruction"),
+        ("Studio MCP server", str(bridge) if bridge else None, False, "Needed for `snowflake preview --live` and `snowflake publish`"),
+        ("Blender", str(blender) if (blender := blender_path()) else None, False, "Not used yet; planned for cloth and destruction"),
         ("FFmpeg", shutil.which("ffmpeg"), False, "Not used yet; planned for video export"),
     ]
     if json_out:

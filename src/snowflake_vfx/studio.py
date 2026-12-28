@@ -1,7 +1,8 @@
-"""Live preview: talks to the MCP server built into Roblox Studio.
+"""Live preview and publishing: talks to the MCP server built into Roblox Studio.
 
-Snowflake only ever touches two things in the open place: `ReplicatedStorage.Snowflake.<effect>` and the
+A preview only ever touches two things in the open place: `ReplicatedStorage.Snowflake.<effect>` and the
 `SnowflakePreview` LocalScript in StarterPlayerScripts. Both can be undone in Studio with Ctrl+Z.
+Publishing creates assets for the owner of the open place and leaves the place itself as it was.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ import json
 import os
 import platform
 import queue
+import re
 import shlex
 import subprocess
 import threading
@@ -164,9 +166,31 @@ def _text(content: list[dict[str, Any]]) -> str:
     return "\n".join(c["text"] for c in content if c.get("type") == "text")
 
 
+def write_source(client: StudioClient, where: str, label: str, source: str) -> None:
+    """Fill an empty script in pieces, and check that all of it arrived."""
+    length = "0"
+    for i in range(0, len(source), PIECE):
+        length = client.luau(f"-- snowflake: append\nlocal m = {where}\nm.Source ..= "
+                             f"{lua_string(source[i : i + PIECE])}\nreturn #m.Source")
+    if length.strip() != str(len(source.encode())):
+        raise SnowflakeError.make("SF502", f"Studio stored {length} of {len(source)} characters of {label}; "
+                                  "nothing was replaced")
+
+
+def stage(client: StudioClient, parent: str, name: str, source: str) -> None:
+    """Store a ModuleScript under a temporary object in ServerStorage."""
+    where = f'game:GetService("ServerStorage").{parent}'
+    client.luau(f"""-- snowflake: module
+local m = Instance.new("ModuleScript")
+m.Name = {json.dumps(name)}
+m.Source = ""
+m.Parent = {where}
+return "ok\"""")
+    write_source(client, f"{where}:FindFirstChild({json.dumps(name)})", name, source)
+
+
 def install(client: StudioClient, module: Node, preview_script: str) -> None:
     """Send the effect in pieces to a staging folder, check it, then swap it in at once."""
-    sources: list[tuple[str, str]] = [("", module.props[0][2])] + [(c.name, c.props[0][2]) for c in module.children]
     name = json.dumps(module.name)
     client.luau("""-- snowflake: begin
 local storage = game:GetService("ServerStorage")
@@ -177,23 +201,9 @@ main.Name = "SnowflakeIncoming"
 main.Source = ""
 main.Parent = storage
 return "ok\"""")
-    for child, source in sources:
-        find = 'game:GetService("ServerStorage").SnowflakeIncoming'
-        if child:
-            client.luau(f"""-- snowflake: module
-local m = Instance.new("ModuleScript")
-m.Name = {json.dumps(child)}
-m.Source = ""
-m.Parent = {find}
-return "ok\"""")
-            find += f":FindFirstChild({json.dumps(child)})"
-        length = "0"
-        for i in range(0, len(source), PIECE):
-            length = client.luau(f"-- snowflake: append\nlocal m = {find}\nm.Source ..= "
-                                 f"{lua_string(source[i : i + PIECE])}\nreturn #m.Source")
-        if length.strip() != str(len(source.encode())):
-            raise SnowflakeError.make("SF502", f"Studio stored {length} of {len(source)} characters of "
-                                      f"{child or module.name}; nothing was replaced")
+    write_source(client, 'game:GetService("ServerStorage").SnowflakeIncoming', module.name, module.props[0][2])
+    for child in module.children:
+        stage(client, "SnowflakeIncoming", child.name, child.props[0][2])
     client.luau(f"""-- snowflake: commit
 local history = game:GetService("ChangeHistoryService")
 local replicated = game:GetService("ReplicatedStorage")
@@ -218,6 +228,125 @@ preview.Source = {lua_string(preview_script)}
 preview.Parent = scripts
 history:SetWaypoint("Snowflake preview")
 return "ok\"""")
+
+
+def owner(client: StudioClient) -> str:
+    """The user or group that owns the open place, and with it everything uploaded from there."""
+    kind, number, place = client.luau("""-- snowflake: owner
+return `{game.CreatorType.Name},{game.CreatorId},{game.PlaceId}`""").strip().split(",")
+    if not int(place) or not int(number):
+        raise SnowflakeError.make("SF601", "The open place is not saved to Roblox yet, so uploads have no owner",
+                                  hint="In Studio, use File > Save to Roblox, then try again")
+    return f"{kind.lower()}:{number}"
+
+
+UPLOAD = """-- snowflake: upload
+local AssetService = game:GetService("AssetService")
+local EncodingService = game:GetService("EncodingService")
+local HttpService = game:GetService("HttpService")
+local folder = game:GetService("ServerStorage").SnowflakeUpload
+local data = HttpService:JSONDecode(__DATA__)
+local object, assetType
+if data.kind == "image" then
+	local parts = {}
+	for i = 1, data.chunks do
+		parts[i] = require(folder:FindFirstChild(`{data.name}_{i}`))
+	end
+	local packed = EncodingService:Base64Decode(buffer.fromstring(table.concat(parts)))
+	local pixels = EncodingService:DecompressBuffer(packed, Enum.CompressionAlgorithm.Zstd)
+	local size = Vector2.new(data.width, data.height)
+	object = AssetService:CreateEditableImage({ Size = size })
+	object:WritePixelsBuffer(Vector2.zero, size, pixels)
+	assetType = Enum.AssetType.Image
+else
+	local info = require(folder:FindFirstChild(`{data.name}_1`))
+	object = AssetService:CreateEditableMesh()
+	local vertices, normals, uvs = {}, {}, {}
+	for i = 0, #info.uvs // 2 - 1 do
+		local v, n, t = info.vertices, info.normals, info.uvs
+		vertices[i + 1] = object:AddVertex(Vector3.new(v[i * 3 + 1], v[i * 3 + 2], v[i * 3 + 3]))
+		normals[i + 1] = object:AddNormal(Vector3.new(n[i * 3 + 1], n[i * 3 + 2], n[i * 3 + 3]))
+		uvs[i + 1] = object:AddUV(Vector2.new(t[i * 2 + 1], t[i * 2 + 2]))
+	end
+	for i = 1, #info.faces, 3 do
+		local a, b, c = info.faces[i], info.faces[i + 1], info.faces[i + 2]
+		local face = object:AddTriangle(vertices[a], vertices[b], vertices[c])
+		object:SetFaceUVs(face, { uvs[a], uvs[b], uvs[c] })
+		object:SetFaceNormals(face, { normals[a], normals[b], normals[c] })
+	end
+	assetType = Enum.AssetType.Mesh
+end
+local ok, result = pcall(function()
+	return AssetService:CreatePlatformContentAsync(object, assetType, {
+		Name = data.name,
+		Description = "Made with Snowflake",
+		CreatorId = game.CreatorId,
+		CreatorType = if game.CreatorType == Enum.CreatorType.Group
+			then Enum.AssetCreatorType.Group
+			else Enum.AssetCreatorType.User,
+	})
+end)
+object:Destroy()
+if ok then
+	return HttpService:JSONEncode({ uri = result.Uri })
+elseif typeof(result) == "table" then
+	return HttpService:JSONEncode({
+		code = result.Code,
+		message = result.Message,
+		reason = result.Reason,
+		retryable = result.Retryable,
+		wait = result.RetryAfter,
+	})
+end
+return HttpService:JSONEncode({ code = "Error", message = tostring(result) })"""
+
+
+def upload(client: StudioClient, kind: str, name: str, sources: list[str], width: int = 0, height: int = 0,
+           sleep: Callable[[float], None] = time.sleep) -> int:
+    """Create one Roblox asset and return its id. Never repeats an upload that may have gone through."""
+    client.luau("""-- snowflake: begin
+local storage = game:GetService("ServerStorage")
+local old = storage:FindFirstChild("SnowflakeUpload")
+if old then old:Destroy() end
+local folder = Instance.new("Folder")
+folder.Name = "SnowflakeUpload"
+folder.Parent = storage
+return "ok\"""")
+    try:
+        for i, source in enumerate(sources, 1):
+            stage(client, "SnowflakeUpload", f"{name}_{i}", source)
+        data = json.dumps({"kind": kind, "name": name, "chunks": len(sources), "width": width, "height": height})
+        for attempt in range(1, 5):
+            text = client.luau(UPLOAD.replace("__DATA__", lua_string(data)))
+            try:
+                answer = json.loads(text)
+            except ValueError:
+                raise SnowflakeError.make("SF604", f"Studio gave an unclear answer about '{name}': {text}",
+                                          hint=UNCLEAR) from None
+            if match := re.match(r"rbxassetid://(\d+)", str(answer.get("uri"))):
+                return int(match[1])
+            code, message = answer.get("code"), f"{answer.get('code')}: {answer.get('message')}"
+            if code == "RateLimited" and attempt < 4:
+                sleep(min(float(answer.get("wait") or 60), 120))
+            elif code == "UploadFailed" and answer.get("retryable") and attempt < 4:
+                sleep(5)
+            elif code == "UploadFailed" and not answer.get("retryable"):
+                raise SnowflakeError.make("SF604", f"Roblox did not confirm '{name}': {message}", hint=UNCLEAR)
+            else:
+                hint = None
+                if code == "NotAllowed":
+                    hint = "In Studio, open MCP > MCP Permissions and allow asset:write, then try again"
+                raise SnowflakeError.make("SF601", f"Roblox did not accept '{name}'. {message}", hint=hint)
+        raise AssertionError("unreachable")
+    finally:
+        client.luau("""-- snowflake: cleanup
+local folder = game:GetService("ServerStorage"):FindFirstChild("SnowflakeUpload")
+if folder then folder:Destroy() end
+return "ok\"""")
+
+
+UNCLEAR = ("It may exist anyway. Look for it at https://create.roblox.com/dashboard/creations before publishing again, "
+           "because another run uploads it a second time")
 
 
 def remove(client: StudioClient, effect: str) -> None:
@@ -271,7 +400,7 @@ def capture(client: StudioClient, times: list[float], camera: str, folder: Path)
         raw = client.luau(f"""-- snowflake: freeze
 local gui = game:GetService("Players").LocalPlayer.PlayerGui.SnowflakePreview
 gui:SetAttribute("Freeze", {at:.4f})
-task.wait(0.2)
+task.wait({at + 0.8:.4f}) -- it plays up to that moment; then let the lighting settle
 return gui:GetAttribute("Origin")""", "Client")
         x, y, z, yaw = (float(v) for v in raw.split(","))
         eye, target = (rotation(0, yaw, 0) @ np.array(p, float) + [x, y, z] for p in CAMERAS[camera])

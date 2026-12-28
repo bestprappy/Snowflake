@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,7 @@ from . import __version__, roblox
 from .cache import Cache
 from .compiler import Build, check_budget, compile_effect, statistics
 from .diagnostics import Diagnostic, SnowflakeError
+from .emitters import with_emitters
 from .spec import Effect
 
 
@@ -26,12 +28,15 @@ def png_bytes(rgba) -> bytes:
 class Result:
     """A compiled effect with every output file held in memory."""
 
-    def __init__(self, effect: Effect, quality: str = "high", cache: Cache | None = None):
+    def __init__(self, effect: Effect, quality: str = "high", cache: Cache | None = None,
+                 find_assets: Callable[[Build], dict[tuple[str, str], int]] | None = None):
         started = time.perf_counter()
         cache = cache or Cache(None)
         self.effect = effect
         self.build: Build = compile_effect(effect, quality, cache)
-        module, sources = roblox.effect_module(self.build, cache)
+        assets = find_assets(self.build) if find_assets else None
+        module, sources = roblox.effect_module(self.build, cache, assets)
+        self.published = bool(assets)
         self.module = module
         name = effect.name
         files: dict[str, bytes] = {}
@@ -48,9 +53,17 @@ class Result:
         self.stats: dict[str, Any] = statistics(self.build)
         self.stats |= {"bytes": asset_bytes, "package_bytes": len(files[f"{name}.rbxmx"])}
         self.diagnostics = [*self.build.diagnostics, *check_budget(self.build, self.stats)]
-        self.notes = [Diagnostic("SF401", "info", "Turn on Allow Mesh / Image APIs in Experience Settings > Security of "
-                                 "every saved or published game that uses this effect. Only unsaved local places "
-                                 "work without it.")]
+        self.notes = []
+        if assets:
+            for name, why in with_emitters(self.build)[1].items():
+                self.build.decisions.append({"layer": name, "choice": "billboard", "reason": f"Not a ParticleEmitter: {why}"})
+            if any("sweep" in ir for ir in self.build.layers):
+                self.notes.append(Diagnostic("SF401", "info", "Arcs sweep best in games that turn on Allow Mesh / Image "
+                                             "APIs in Experience Settings > Security. Without it they turn instead."))
+        else:
+            self.notes.append(Diagnostic(
+                "SF401", "info", "Turn on Allow Mesh / Image APIs in Experience Settings > Security of every saved or "
+                "published game that uses this effect, or upload its assets with `snowflake publish`."))
         files["manifest.json"] = (json.dumps(self.manifest(), indent=2) + "\n").encode()
         self.seconds = time.perf_counter() - started
         self.cache = cache
@@ -67,7 +80,7 @@ class Result:
         """Describes the build. Holds no times or paths, so equal inputs give equal bytes."""
         return {
             "snowflake": __version__, "effect": self.effect.name, "target": self.effect.target,
-            "quality": self.build.quality, "seed": self.effect.seed, "duration": self.effect.duration,
+            "quality": self.build.quality, "published": self.published, "seed": self.effect.seed, "duration": self.effect.duration,
             "stats": self.stats, "decisions": self.build.decisions,
             "textures": {k: {"width": t.rgba.shape[1], "height": t.rgba.shape[0], "frames": t.frames,
                              "grid": [t.cols, t.rows]} for k, t in self.build.textures.items()},

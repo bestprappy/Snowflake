@@ -71,10 +71,26 @@ effect:play(character:GetPivot())
 `play` takes a CFrame whose -Z is forward, and returns a handle with `stop()` and `setSpeed(n)`. Effects run on the
 client only; to show one to every player, fire a RemoteEvent and play it on each client.
 
-**First, turn on *Allow Mesh / Image APIs*** in Experience Settings > Security of your game. The effect builds its
-textures and meshes with `EditableImage` and `EditableMesh`, which Roblox blocks by default in every saved or published
-game, also in Studio playtests, and limits by memory on each device. Snowflake keeps only textures and sweeping slashes editable; every other mesh is
-turned into static content as soon as it is built.
+An exported effect builds its textures and meshes with `EditableImage` and `EditableMesh`. Roblox blocks those by
+default in every saved or published game, also in Studio playtests, and limits their memory on each device. So either
+**turn on *Allow Mesh / Image APIs*** in Experience Settings > Security of your game, or publish the effect's assets:
+
+### Publish the assets to Roblox
+
+```
+snowflake publish ice_combo --dry-run
+snowflake publish ice_combo
+```
+
+This uploads the textures and meshes through the game that is open in Studio, so it needs no API key. That game must be
+saved to Roblox, and its owner owns the uploads. **Uploads are permanent**: `publish` lists them and asks first (or pass
+`--yes`), and you can only archive them on the [Creator Dashboard](https://create.roblox.com/dashboard/creations).
+
+The result is `build/ice_combo/ice_combo.published.rbxmx`: about 50 KB instead of 2 MB, and no editable memory apart
+from sweeping slashes. Sprites and flipbooks up to 10 studs become real `ParticleEmitter`s. `bake`, `export` and
+`preview` build the same version with `--published`.
+
+`snowflake.assets.json` records what was uploaded. Keep it in version control, so nothing is uploaded twice.
 
 ## Commands
 
@@ -86,6 +102,7 @@ turned into static content as soon as it is built.
 | `render` | Draw a contact sheet and GIF without Studio |
 | `watch` | Rebuild when the effect file changes |
 | `validate`, `inspect` | Check limits and budgets; show assets, costs and compiler choices |
+| `publish` | Upload an effect's textures and meshes to Roblox |
 | `export` | Write a single `.rbxmx` for your game |
 | `texture generate` | One procedural texture |
 | `mesh generate`, `mesh from-texture` | One mesh; or cut a mesh to a texture's silhouette |
@@ -123,7 +140,8 @@ for a full example, and `snowflake schema` for every field.
 - `budget` turns costs into warnings; `bake --strict` turns warnings into failures.
 
 Roblox has no additive blending for meshes and billboards, so glow comes from emissive strength and bloom.
-`ParticleEmitter` supports additive blending, but only accepts uploaded images; it will be used once `publish` exists.
+In a published effect, sprite layers play as `ParticleEmitter`s. Those pick each spark's speed and direction themselves,
+within the ranges in the effect file.
 
 ## For AI agents
 
@@ -135,10 +153,10 @@ Roblox has no additive blending for meshes and billboards, so glow comes from em
 
 ## Status
 
-Phase 1 is done, plus the part of Phase 2 that gets an effect playing in Studio.
+Phase 1 is done, plus the parts of Phase 2 that play an effect in Studio and publish its assets.
 
 - **Next:** rebuild and replay in Studio on every save (`--watch` together with `--live`).
-- **Later:** `publish`, `profile`, `material`, `animate`, cloth, liquids, destruction, Blender and Houdini backends,
+- **Later:** `profile`, `material`, `animate`, cloth, liquids, destruction, Blender and Houdini backends,
   a Snowflake MCP server and an extension SDK. These commands do not exist yet.
 
 ## Development

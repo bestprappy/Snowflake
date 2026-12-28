@@ -31,4 +31,4 @@ jobs:
           mkdir -p "$RUNNER_TEMP/lune" && unzip -q lune.zip -d "$RUNNER_TEMP/lune" && rm lune.zip
           echo "$RUNNER_TEMP/lune" >> "$GITHUB_PATH"
       - run: ruff check .
-      - run: pytest -q -rs
+      - run: pytest -q -rs -n auto

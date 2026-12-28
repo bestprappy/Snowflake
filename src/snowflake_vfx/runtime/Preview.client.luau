@@ -102,7 +102,7 @@ gui:GetAttributeChangedSignal("Freeze"):Connect(function()
 		local where = origin()
 		local _, yaw = where:ToOrientation()
 		gui:SetAttribute("Origin", `{where.X},{where.Y},{where.Z},{yaw}`)
-		table.insert(handles, effect:play(where, { speed = 0, time = at }))
+		table.insert(handles, effect:play(where, { pause = at }))
 	end
 end)
 

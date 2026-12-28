@@ -14,8 +14,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from snowflake_vfx import curves, mesh, render
+from snowflake_vfx import assets, curves, mesh, render
+from snowflake_vfx.build import Result
 from snowflake_vfx.compiler import item_rows
+from snowflake_vfx.spec import parse_effect
 
 LUNE = os.environ.get("LUNE") or shutil.which("lune")
 pytestmark = pytest.mark.skipif(not LUNE, reason="Lune is not installed")
@@ -25,7 +27,7 @@ ORIGIN, YAW = [10.0, 3.0, -5.0], 0.7
 
 def play(ice, folder, **options):
     model = folder / "effect.rbxmx"
-    model.write_bytes(ice.files["ice_combo.rbxmx"])
+    model.write_bytes(ice.files[f"{ice.effect.name}.rbxmx"])
     request = folder / "request.json"
     request.write_text(json.dumps({"model": str(model), "times": TIMES, "origin": ORIGIN, "yaw": YAW} | options))
     harness = Path(__file__).parent / "luau" / "harness.luau"
@@ -111,3 +113,84 @@ def test_effect_still_plays_without_room_for_the_sweep(ice, tmp_path):
     textures = sum(t.rgba.nbytes for t in ice.build.textures.values()) / 2**20
     frames = play(ice, tmp_path, budgetMiB=textures + 10.5)["frames"]
     assert sum(len(f["meshes"]) for f in frames) > 50
+
+
+# --- Published effects ---
+
+
+def publish(effect):
+    """A result whose assets are uploaded, and what those uploads contain."""
+    ids = {}
+
+    def find(build):
+        ids.update({(a.kind, a.local): 1000 + i for i, a in enumerate(assets.needed(build))})
+        return ids
+
+    result = Result(effect, find_assets=find)
+    return result, {f"rbxassetid://{ids['mesh', k]}": {"vertices": m.mesh.vertices.tolist(), "uvs": m.mesh.uvs.tolist()}
+                    for k, m in result.build.meshes.items()}
+
+
+@pytest.fixture(scope="module")
+def published(ice, tmp_path_factory):
+    result, uploads = publish(ice.effect)
+    return result, uploads, play(result, tmp_path_factory.mktemp("published"), uploads=uploads)
+
+
+def test_published_effect_carries_no_assets(ice, published):
+    result, _, out = published
+    assert result.stats["package_bytes"] < ice.stats["package_bytes"] / 20
+    assert not out["hashes"] and out["images"] == 0 and out["paused"]
+
+
+def test_published_meshes_match_the_embedded_ones(played, published):
+    for a, b in zip(played["frames"], published[2]["frames"], strict=True):
+        def rows(frame):
+            return sorted([np.round(np.append(np.ravel(m["points"]), m["transparency"]), 3).tolist() for m in frame["meshes"]])
+        assert len(a["meshes"]) == len(b["meshes"])
+        np.testing.assert_allclose(rows(a), rows(b), atol=0.05)
+
+
+def test_emitters_follow_the_effect_file(ice, published):
+    result, _, out = published
+    glitter = next(ir for ir in result.build.layers if ir["name"] == "glitter")
+    source = next(x for x in ice.effect.layers if x.name == "glitter")
+    sent = [e for e in out["emitted"] if e["name"] == "glitter"]
+    assert 0 < sum(e["count"] for e in sent) <= source.count
+    first = min(e["time"] for e in sent)
+    assert first == min(t for t in TIMES if t >= item_rows(glitter)[:, 0].min())
+    for e in sent:
+        np.testing.assert_allclose(e["up"], [0, 1, 0], atol=1e-4)
+        assert source.velocity[0] <= e["speed"][0] <= e["speed"][1] <= source.velocity[1]
+        assert source.lifetime[0] <= e["life"][0] <= e["life"][1] <= source.lifetime[1]
+        assert e["drag"] == pytest.approx(source.drag / math.log(2), abs=1e-3)
+        offset = mesh.rotation(0, -YAW, 0) @ (np.array(e["position"]) - ORIGIN) - source.transform.position
+        assert np.linalg.norm(offset) <= source.spawn_radius
+
+
+def test_arc_turns_when_meshes_cannot_be_edited(ice, published, tmp_path):
+    """Turning the blade must show the same picture as moving its texture."""
+    result, uploads, normal = published
+    turned = play(result, tmp_path, uploads=uploads, noEditing=True)
+    assert [len(f["meshes"]) for f in turned["frames"]] == [len(f["meshes"]) for f in normal["frames"]]
+    ir = next(x for x in result.build.layers if x["name"] == "slash_one")
+    time = 0.2
+    shift = 1 - 2 * curves.lookup(ir["sweep"], (time - ir["start"]) / ir["life"])
+    part = next(m for m in turned["frames"][TIMES.index(time)]["meshes"] if m["name"] == "slash_one")
+    # Texture column u is drawn at the arc parameter u - shift.
+    u = part["points"][1][0]
+    g = next(x for x in ice.effect.layers if x.name == "slash_one").geometry
+    theta = math.radians(g.angle) * (0.5 - (u - shift))
+    local = np.array([math.sin(theta) * g.radius, g.height, -math.cos(theta) * g.radius])
+    world = to_world(mesh.rotation(*ir["rotation"]) @ local + ir["position"])
+    np.testing.assert_allclose(part["points"][0], world, atol=0.05)
+
+
+@pytest.mark.parametrize("direction", [(0, 1, 0), (1, 0, 0), (0, -1, 0), (0.3, -0.5, 0.8), (0, 0, -1)])
+def test_emitter_direction(direction, tmp_path):
+    effect = parse_effect({"version": 1, "name": "jet", "duration": 3, "layers": [
+        {"name": "jet", "type": "particles", "direction": direction, "spawn_radius": 0}]})
+    result, uploads = publish(effect)
+    out = play(result, tmp_path, uploads=uploads)
+    expected = mesh.rotation(0, YAW, 0) @ (np.array(direction) / np.linalg.norm(direction))
+    np.testing.assert_allclose(out["emitted"][0]["up"], expected, atol=1e-3)

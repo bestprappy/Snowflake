@@ -11,6 +11,8 @@ local request = serde.decode("json", fs.readFile(process.args[1]))
 local model = roblox.deserializeModel(fs.readFile(request.model))[1]
 
 local guis = {} -- every BillboardGui, in creation order
+local emitted, scales = {}, {} -- what ParticleEmitters were told to do
+local clock = 0
 
 local function instance(class: string)
 	local children, props = {}, { ClassName = class }
@@ -37,6 +39,25 @@ local function instance(class: string)
 	if class == "BillboardGui" then
 		table.insert(guis, object)
 	end
+	if class == "ParticleEmitter" then
+		props.Emit = function(self, count)
+			local anchor = self.Parent
+			local at = anchor.Parent.CFrame * anchor.CFrame
+			assert(self.Texture and self.Size and self.Transparency and self.Lifetime, "emitter is not set up")
+			table.insert(emitted, {
+				name = anchor.Name,
+				time = clock,
+				count = count,
+				position = { at.X, at.Y, at.Z },
+				up = { at.UpVector.X, at.UpVector.Y, at.UpVector.Z },
+				drag = self.Drag,
+				speed = { self.Speed.Min, self.Speed.Max },
+				life = { self.Lifetime.Min, self.Lifetime.Max },
+			})
+			scales[self.TimeScale] = true
+		end
+		props.Clear = function() end
+	end
 	props.Clone = function()
 		local copy = instance(class)
 		for key, value in props do
@@ -60,6 +81,20 @@ local function reserve(bytes)
 	used += bytes
 	peak = math.max(peak, used)
 	return true
+end
+
+-- An uploaded mesh has the same geometry as the one it was made from.
+local function solid(content)
+	if not content.uri then
+		return content
+	end
+	local info = assert(request.uploads[content.uri], "unknown mesh asset")
+	local vertices, uvs = {}, {}
+	for i = 1, #info.uvs do
+		vertices[i] = Vector3.new(unpack(info.vertices[i]))
+		uvs[i] = Vector2.new(unpack(info.uvs[i]))
+	end
+	return { opaque = { vertices = vertices, uvs = uvs, faces = {} } }
 end
 
 local stepped = {}
@@ -120,7 +155,11 @@ function AssetService:CreateDataModelContentAsync(content)
 	return "Success", { opaque = { vertices = source.vertices, uvs = source.uvs, faces = source.faces } }
 end
 function AssetService:CreateEditableMeshAsync(content, options)
-	assert(options.FixedSize and content.opaque, "expected a fixed-size copy of static content")
+	assert(options.FixedSize and (content.opaque or content.uri), "expected a fixed-size copy of static content")
+	if request.noEditing then
+		error("EditableMesh is not accessible.")
+	end
+	content = solid(content)
 	if not reserve(MIB) then
 		return nil
 	end
@@ -144,6 +183,7 @@ function AssetService:CreateEditableMeshAsync(content, options)
 end
 function AssetService:CreateMeshPartAsync(content)
 	local part = instance("MeshPart")
+	content = solid(content)
 	local low, high = Vector3.one * math.huge, Vector3.one * -math.huge
 	local source = content.opaque or content.object
 	assert(not source.destroyed, "mesh was destroyed")
@@ -157,7 +197,9 @@ function AssetService:CreateMeshPartAsync(content)
 	return part
 end
 function AssetService:CreateSurfaceAppearanceAsync(maps)
-	assert(maps.ColorMap.object.pixels and maps.EmissiveMask.object.pixels, "image was not filled")
+	for _, map in { maps.ColorMap, maps.EmissiveMask } do
+		assert(map.uri or map.object.pixels, "image was not filled")
+	end
 	return instance("SurfaceAppearance")
 end
 
@@ -165,6 +207,7 @@ local decoded = {}
 local services = {
 	AssetService = AssetService,
 	EncodingService = {},
+	ContentProvider = { PreloadAsync = function() end },
 	RunService = {
 		IsClient = function()
 			return true
@@ -229,12 +272,19 @@ local environment = {
 			assert(object, "empty content")
 			return { object = object }
 		end,
+		fromUri = function(uri)
+			return { uri = uri }
+		end,
 	},
 	Vector3 = Vector3,
 	Vector2 = Vector2,
 	CFrame = CFrame,
 	UDim2 = roblox.UDim2,
 	Color3 = roblox.Color3,
+	ColorSequence = roblox.ColorSequence,
+	NumberRange = roblox.NumberRange,
+	NumberSequence = roblox.NumberSequence,
+	NumberSequenceKeypoint = roblox.NumberSequenceKeypoint,
 	Enum = setmetatable({}, {
 		__index = function()
 			return setmetatable({}, {
@@ -267,6 +317,7 @@ local origin = CFrame.new(unpack(request.origin)) * CFrame.Angles(0, request.yaw
 local handle = effect:play(origin)
 local frames, now = {}, 0
 for _, time in request.times do
+	clock = time
 	for step in stepped do
 		step(time - now)
 	end
@@ -307,7 +358,17 @@ local again = effect:play(origin) -- must reuse the finished rig
 local imagesAfterReuse = images
 again.stop()
 handle.stop()
+local held = effect:play(origin, { pause = 0.5 })
+for _ = 1, 3 do
+	for step in stepped do
+		step(1000)
+	end
+end
+local paused = next(stepped) ~= nil
+held.stop()
 print(serde.encode("json", {
+	paused = paused,
+	emitted = emitted,
 	frames = frames,
 	images = imagesAfterReuse,
 	hashes = decoded,

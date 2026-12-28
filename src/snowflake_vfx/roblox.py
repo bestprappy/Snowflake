@@ -16,6 +16,8 @@ import zstandard
 
 from .cache import Cache
 from .compiler import Build
+from .emitters import with_emitters
+from .mesh import Mesh
 
 RUNTIME = Path(__file__).parent / "runtime"
 CHUNK = 180_000  # stay below the 200,000 character limit that Studio puts on script sources
@@ -99,26 +101,47 @@ def _flat(a: np.ndarray, digits: int) -> list[float]:
     return [round(float(x), digits) for x in np.asarray(a).ravel()]
 
 
-def effect_module(build: Build, cache: Cache | None = None) -> tuple[Node, dict[str, str]]:
-    """The effect as one self-contained ModuleScript, plus its readable sources by file name."""
+def pack_pixels(rgba: np.ndarray, cache: Cache | None = None) -> list[str]:
+    """Pixels as zstd in base64, in pieces that fit a script."""
+    raw = rgba.tobytes()
+    packed = (cache or Cache(None)).get({"zstd": hashlib.sha256(raw).hexdigest()}, lambda: np.frombuffer(
+        zstandard.ZstdCompressor(level=19).compress(raw), np.uint8))
+    text = base64.b64encode(packed.tobytes()).decode()
+    return [text[i : i + CHUNK] for i in range(0, len(text), CHUNK)]
+
+
+def mesh_data(m: Mesh) -> dict[str, Any]:
+    return {"vertices": _flat(m.vertices, 4), "normals": _flat(m.normals, 3), "uvs": _flat(m.uvs, 5),
+            "faces": [int(i) + 1 for i in m.faces.ravel()]}
+
+
+def effect_module(build: Build, cache: Cache | None = None,
+                  assets: dict[tuple[str, str], int] | None = None) -> tuple[Node, dict[str, str]]:
+    """The effect as one ModuleScript, plus its readable sources by file name.
+
+    It carries its textures and meshes itself, unless `assets` names their uploaded copies.
+    """
     textures: dict[str, Any] = {}
     chunks: list[Node] = []
-    cache = cache or Cache(None)
     for tid, tex in build.textures.items():
-        raw = tex.rgba.tobytes()
-        packed = cache.get({"zstd": hashlib.sha256(raw).hexdigest()}, lambda raw=raw: np.frombuffer(
-            zstandard.ZstdCompressor(level=19).compress(raw), np.uint8))
-        text = base64.b64encode(packed.tobytes()).decode()
-        parts = [text[i : i + CHUNK] for i in range(0, len(text), CHUNK)]
         h, w = tex.rgba.shape[:2]
-        textures[tid] = {"width": w, "height": h, "cols": tex.cols, "rows": tex.rows, "frames": tex.frames,
-                         "chunks": len(parts)}
-        chunks += [module(f"Texture_{tid}_{i}", f'return "{p}"\n') for i, p in enumerate(parts, 1)]
-    meshes = {mid: {"center": _flat(m.center, 4), "vertices": _flat(m.mesh.vertices, 4),
-                    "normals": _flat(m.mesh.normals, 3), "uvs": _flat(m.mesh.uvs, 5),
-                    "faces": [int(i) + 1 for i in m.mesh.faces.ravel()]} for mid, m in build.meshes.items()}
-    data = {"name": build.effect.name, "duration": build.effect.duration, "textures": textures, "meshes": meshes,
-            "layers": build.layers}
+        textures[tid] = {"width": w, "height": h, "cols": tex.cols, "rows": tex.rows, "frames": tex.frames}
+        if assets:
+            textures[tid]["asset"] = f"rbxassetid://{assets['image', tid]}"
+        else:
+            parts = pack_pixels(tex.rgba, cache)
+            textures[tid]["chunks"] = len(parts)
+            chunks += [module(f"Texture_{tid}_{i}", f'return "{p}"\n') for i, p in enumerate(parts, 1)]
+    meshes = {mid: {"center": _flat(m.center, 4),
+                    **({"asset": f"rbxassetid://{assets['mesh', mid]}"} if assets else mesh_data(m.mesh))}
+              for mid, m in build.meshes.items()}
+    data = {"name": build.effect.name, "duration": build.effect.duration, "textures": textures, "meshes": meshes}
+    if assets:
+        data["layers"] = with_emitters(build)[0]
+        if ("image", "") in assets:
+            data["white"] = f"rbxassetid://{assets['image', '']}"
+    else:
+        data["layers"] = build.layers
     sources = {
         "init.luau": (RUNTIME / "Main.luau").read_text(encoding="utf-8"),
         "Runtime.luau": (RUNTIME / "Runtime.luau").read_text(encoding="utf-8"),
