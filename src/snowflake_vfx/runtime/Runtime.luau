@@ -924,7 +924,7 @@ function Runtime:_updateWorld(slot, t: number, dim: number)
 	Lighting.Ambient = before.light.Ambient:Lerp(color, amount)
 	Lighting.OutdoorAmbient = before.light.OutdoorAmbient:Lerp(color, amount)
 	local air, haze = before.air, before.haze
-	local dark = Color3.new(color.R * 0.35, color.G * 0.35, color.B * 0.35)
+	local dark = Color3.new(color.R * 0.5, color.G * 0.5, color.B * 0.5)
 	air.Density = haze.Density + (0.45 - haze.Density) * amount
 	air.Haze = haze.Haze + (10 - haze.Haze) * amount
 	air.Glare = haze.Glare * (1 - amount)
