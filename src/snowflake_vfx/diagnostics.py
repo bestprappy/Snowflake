@@ -60,6 +60,14 @@ CODES: dict[str, str] = {
     "SF920": "The Impact marker is not at the fastest moment",
     "SF921": "The body is out of balance",
     "SF922": "Many joints do not move",
+    "SF930": "Parts animation file does not match the schema",
+    "SF931": "A bone holds a part that the model does not have",
+    "SF932": "A bone or the file has no parts",
+    "SF933": "A bone goes past its limit",
+    "SF934": "Two keys are less than a frame apart",
+    "SF935": "The loop of a clip does not close",
+    "SF936": "Parts go into the ground",
+    "SF937": "Nothing moves in a clip",
 }
 
 

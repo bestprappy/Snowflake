@@ -56,7 +56,7 @@ function Motion:id(): string
 		if self.data.asset then
 			self.animationId = self.data.asset
 		elseif RunService:IsStudio() then
-			-- Works only in Studio, and needs no upload.
+			-- Works only in Studio, and needs no upload. Elsewhere `load` moves the joints itself.
 			self.animationId = AnimationClipProvider:RegisterAnimationClip(self:clip())
 		else
 			error(`The animation "{self.data.name}" is not uploaded. Upload its .rbxmx and put the asset id into the motion file.`)
@@ -65,7 +65,121 @@ function Motion:id(): string
 	return self.animationId
 end
 
-function Motion:load(character: Model): AnimationTrack
+-- Plays without an upload by writing the joints on this computer, after Roblox's own animations. Other players do not see it,
+-- unless their computers play it too. Has the parts of an AnimationTrack that `play` needs.
+function Motion:localTrack(character: Model)
+	local data = self.data
+	local joints = {}
+	for _, item in character:GetDescendants() do
+		if (item:IsA("Motor6D") or item:IsA("AnimationConstraint")) and item.Part1 then
+			for i, joint in data.joints do
+				if joint.part == item.Part1.Name then
+					joints[i] = item
+				end
+			end
+		end
+	end
+	assert(next(joints), `{character.Name} has no joints that this animation moves`)
+	if not self.poses then
+		self.poses = {}
+		for f, frame in data.frames do
+			local row = {}
+			for i in data.joints do
+				local at, q = if i == 1 then frame.root else { 0, 0, 0 }, (i - 1) * 4
+				row[i] = CFrame.new(at[1], at[2], at[3], frame.turns[q + 1], frame.turns[q + 2], frame.turns[q + 3], frame.turns[q + 4])
+			end
+			self.poses[f] = row
+		end
+	end
+	local track = { IsPlaying = false, TimePosition = 0, Speed = 1, Length = data.duration, Looped = data.loop }
+	local signals, ended = {}, Instance.new("BindableEvent")
+	track.Ended = ended.Event
+	local connection, weight, target, fade = nil, 0, 1, 0
+	function track:GetMarkerReachedSignal(name: string)
+		signals[name] = signals[name] or Instance.new("BindableEvent")
+		return signals[name].Event
+	end
+	function track:AdjustSpeed(speed: number)
+		track.Speed = speed
+	end
+	local function reach(from: number, to: number)
+		for _, marker in data.markers do
+			if marker.time > from and marker.time <= to and signals[marker.name] then
+				signals[marker.name]:Fire(marker.value)
+			end
+		end
+	end
+	local function finish()
+		if connection then
+			connection:Disconnect()
+			connection = nil
+			track.IsPlaying = false
+			ended:Fire()
+		end
+	end
+	local function step(dt: number)
+		if not character.Parent then
+			return finish()
+		end
+		weight = if fade > 0 then math.clamp(weight + (if target > weight then dt else -dt) / fade, 0, 1) else target
+		if target == 0 and weight == 0 then
+			return finish()
+		end
+		local from = track.TimePosition
+		local time = from + dt * track.Speed
+		if time >= data.duration then
+			reach(from, data.duration)
+			if track.Looped then
+				time %= data.duration
+				reach(-1, time)
+			else
+				time = data.duration
+				if target == 1 then
+					target, fade = 0, 0.15
+				end
+			end
+		else
+			reach(from, time)
+		end
+		track.TimePosition = time
+		local k = 1
+		while k < #data.frames - 1 and data.frames[k + 1].time <= time do
+			k += 1
+		end
+		local a, b = data.frames[k], data.frames[math.min(k + 1, #data.frames)]
+		local f = if b.time > a.time then math.clamp((time - a.time) / (b.time - a.time), 0, 1) else 0
+		for i, joint in joints do
+			local pose = self.poses[k][i]:Lerp(self.poses[math.min(k + 1, #data.frames)][i], f)
+			joint.Transform = if weight < 1 then joint.Transform:Lerp(pose, weight) else pose
+		end
+	end
+	function track:Play(fadeTime: number?, _, speed: number?)
+		track.Speed, track.TimePosition, track.IsPlaying = speed or 1, 0, true
+		fade, target = fadeTime or 0.1, 1
+		weight = if fade > 0 then 0 else 1
+		reach(-1, 0)
+		connection = connection or RunService.PreSimulation:Connect(step)
+	end
+	function track:Stop(fadeTime: number?)
+		fade, target = fadeTime or 0.1, 0
+	end
+	function track:Destroy()
+		if connection then
+			connection:Disconnect()
+			connection = nil
+		end
+		for _, signal in signals do
+			signal:Destroy()
+		end
+		ended:Destroy()
+	end
+	return track
+end
+
+function Motion:load(character: Model, here: boolean?): AnimationTrack
+	if here or not (self.data.asset or RunService:IsStudio()) then
+		return self:localTrack(character)
+	end
 	local humanoid = character:FindFirstChildOfClass("Humanoid") or character:FindFirstChildOfClass("AnimationController")
 	assert(humanoid, `{character.Name} has no Humanoid`)
 	assert(not humanoid:IsA("Humanoid") or humanoid.RigType == Enum.HumanoidRigType.R15, "This animation needs an R15 character")
@@ -95,7 +209,9 @@ end
 
 -- Loads everything, so that the first play does not wait.
 function Motion:preload()
-	self:id()
+	if self.data.asset or RunService:IsStudio() then
+		self:id()
+	end
 	for _, effect in self:effects() do
 		effect:preload()
 	end
@@ -158,10 +274,10 @@ function Motion:hold(character: Model): Model?
 	return model
 end
 
-function Motion:play(character: Model, options: { speed: number?, fade: number?, effects: boolean? }?)
+function Motion:play(character: Model, options: { speed: number?, fade: number?, effects: boolean?, here: boolean? }?)
 	options = options or {}
 	local speed = options.speed or 1
-	local track = self:load(character)
+	local track = self:load(character, options.here) -- here: move the joints on this computer only, as outside Studio
 	local running, connections = {}, {}
 	local playing = { track = track }
 	local weapon = character:FindFirstChild("SnowflakeWeapon")
