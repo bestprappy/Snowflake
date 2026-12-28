@@ -1,7 +1,11 @@
 """Snowflake Model: shapes, building, texture coordinates, checks, simplifying, weights, files and commands."""
 
 import json
+import os
+import shutil
 import struct
+import subprocess
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -13,6 +17,7 @@ from snowflake_vfx.model import builder, checks, export, preview, simplify, skin
 from snowflake_vfx.model.commands import LIBRARY
 from snowflake_vfx.model.spec import ModelSpec
 
+LUNE = os.environ.get("LUNE") or shutil.which("lune")
 READY = sorted(p.name.split(".")[0] for p in LIBRARY.glob("*.model.yaml"))
 
 
@@ -208,6 +213,34 @@ def test_runtime_data_carries_bones_and_versions():
     group = d["versions"][0][0]
     assert len(group["bones"]) == len(group["weights"]) == len(group["vertices"]) // 3
     assert all(abs(sum(w) - 1) < 0.01 for w in group["weights"])
+
+
+def run_module(m, folder, budget=80):
+    export.write(m, simplify.lods(m), folder)
+    script = Path(__file__).parent / "luau" / "model.luau"
+    run = subprocess.run([LUNE, "run", str(script), str(folder / f"{m.spec.name}.rbxmx"), str(budget)], capture_output=True, text=True, timeout=60, check=False)
+    assert run.returncode == 0, run.stderr or run.stdout
+    return json.loads(run.stdout)
+
+
+@pytest.mark.skipif(not LUNE, reason="needs Lune")
+@pytest.mark.parametrize("name", READY)
+def test_the_roblox_module_builds_the_same_model(name, tmp_path):
+    m = made(name)
+    out = run_module(m, tmp_path)
+    assert [sum(p["triangles"] for p in v) for v in out["versions"]] == [m.triangles, *(x.triangles for x in simplify.lods(m))]
+    parts = out["versions"][0]
+    low = np.min([np.subtract(p["at"], np.divide(p["size"], 2)) for p in parts], 0)
+    assert low == pytest.approx(m.v[np.unique(m.tris)].min(0), abs=0.01) and all(p["textured"] for p in parts)
+    # Made once and shared, one mesh in memory at a time, and nothing editable stays behind.
+    assert out["again"] == 0 and out["images"] == 1 and out["left"] == 0 and out["peakMiB"] < 11
+    assert [b["name"] for b in parts[0]["bones"]] == list(m.spec.bones)
+
+
+@pytest.mark.skipif(not LUNE, reason="needs Lune")
+def test_the_roblox_module_says_when_there_is_no_memory(tmp_path):
+    out = run_module(made("donut"), tmp_path, budget=1)
+    assert not out["versions"] and "memory" in out["why"]
 
 
 def test_pictures_show_the_colours():

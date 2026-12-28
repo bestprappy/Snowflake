@@ -315,6 +315,75 @@ local playing = motion:play(character)
 playing.track:GetMarkerReachedSignal("Impact"):Connect(dealDamage)
 ```
 
+### Rigs for pets, guns, boxes, food and bosses
+
+Any model made of parts can move, without an upload. Select it in Studio, then:
+
+```
+snowflake animation rig presets                              # blob, biped, quadruped, flying, boss, gun, box, wheel, r6
+snowflake animation parts measure Pet_TacoFox
+snowflake animation rig propose Pet_TacoFox --type quadruped # guesses the bones; read the file and correct it
+snowflake animation rig check Pet_TacoFox
+snowflake animation rig render Pet_TacoFox                   # one colour for each bone
+snowflake animation parts pack foodrigs                      # many rigs and the movements they share, in one module
+```
+
+Each type has its own ready-made movements (`rig presets` lists them), such as `walk`, `attack`, `reload`, `open` or `defeat`.
+A library `animations/<name>.library.yaml` names the rigs and how heavy each kind moves. In a LocalScript:
+
+```lua
+local PartMotion = require(game.ReplicatedStorage.foodrigs)
+local moving = PartMotion:rig("Pet/TacoFox"):bind(model)
+moving:play("walk")
+moving:start()
+```
+
+It moves anchored parts, `Motor6D` joints and `Bone`s. Only the player's own screen changes: hitboxes and the server do not.
+The proposal is a guess from names, places and symmetry; look at the picture before you trust it. Motion capture does not exist.
+
+### Models
+
+```
+snowflake model create ring --from donut     # or without --from: one box to begin with
+snowflake model approve ring design
+snowflake model blockout ring                # plain boxes, to judge sizes
+snowflake model approve ring blockout
+snowflake model build ring                   # mesh, texture, checks, and a picture from every side
+snowflake model approve ring topology
+snowflake model export ring                  # .rbxmx that needs no upload, .glb, .obj, .png, simpler versions
+```
+
+`models/<name>.model.yaml` lists the components. Each has a shape (`box`, `sphere`, `capsule`, `cylinder`, `torus`, `lathe`,
+`extrude`, `sweep`, `loft`), operations (`extrude`, `inset`, `bevel`, `taper`, `twist`, `bend`, `bulge`, `jitter`, `paint`), and
+can be repeated with `array`, `mirror` or `scatter`. The same file always gives the same model. `--from` knows `donut`, `pizza`,
+`blaster` and `tentacle`.
+
+| Command | Purpose |
+| --- | --- |
+| `model validate` (or `inspect`) | Triangles, holes, crowded edges, inward faces, overlapping texture, thin parts, size, pivot, weights |
+| `model preview` | Textured, solid, wireframe and checker pictures; `--lods` for the simpler versions |
+| `model unwrap`, `model texture` | How the surface lies on the texture; the texture itself |
+| `model optimize` | Simplify to the budget, or to `--triangles`, with a picture before and after |
+| `model revise ring --set components.icing.color=blue` | Change a value; the old file goes to `models/history`. Comments in the file are lost |
+
+`mode: guided` waits for the approvals and takes one back when that stage changes. `automatic` and `manual` never wait.
+
+```lua
+local model, why = require(game.ReplicatedStorage.ring).build() -- build(2) is the first simpler version
+if model then model:PivotTo(place) model.Parent = workspace else useYourOwnParts(why) end
+```
+
+Meshes and texture are made once and shared by every copy. Without an upload this needs *Allow Mesh / Image APIs* in the game's
+security settings; otherwise `build` returns nil and the reason.
+
+With `bones:` in the file the mesh bends, on automatic weights: every point follows the nearest bones, at most four. That is good
+for tentacles, tails and simple limbs. Where two parts that touch belong to different limbs, `validate` says so (SF963); paint
+those weights by hand in another program.
+
+**What it does not do:** design a model from words (`create` writes a starting file; you or an AI agent fill it in), the anime
+and realistic styles, cutting shapes out of each other, a Blender backend, and exact collision (only box or hull). Components
+that cross keep the triangles inside each other. The simplest version, a quarter of the triangles, is for far away only.
+
 ### Materials
 
 ```
