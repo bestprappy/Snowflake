@@ -43,6 +43,15 @@ Runtime.particleOffset = particleOffset
 
 -- Asset loading ------------------------------------------------------------------------------------
 
+-- Run one step and name it when it fails, because engine errors rarely say which asset they are about.
+local function step(what: string, fn, ...)
+	local results = table.pack(pcall(fn, ...))
+	if not results[1] then
+		error(`Snowflake failed while {what}: {results[2]}`, 0)
+	end
+	return table.unpack(results, 2, results.n)
+end
+
 local function need(value, what: string)
 	if value == nil then
 		error(
@@ -115,17 +124,19 @@ function Runtime:_load()
 	end
 	local images = {}
 	for id, info in self.data.textures do
-		images[id] = loadImage(self.container, id, info)
+		images[id] = step(`loading texture '{id}'`, loadImage, self.container, id, info)
 	end
 	self.white = whiteImage()
 	self.images = images
 end
 
 function Runtime:_makePart(layer, editable)
-	local part = AssetService:CreateMeshPartAsync(Content.fromObject(editable), {
-		CollisionFidelity = Enum.CollisionFidelity.Box,
-		RenderFidelity = Enum.RenderFidelity.Precise,
-	})
+	local part = step(`creating the mesh part of '{layer.name}'`, function()
+		return AssetService:CreateMeshPartAsync(Content.fromObject(editable), {
+			CollisionFidelity = Enum.CollisionFidelity.Box,
+			RenderFidelity = Enum.RenderFidelity.Precise,
+		})
+	end)
 	part.Name = layer.name
 	part.Anchored = true
 	part.CanCollide = false
@@ -133,10 +144,12 @@ function Runtime:_makePart(layer, editable)
 	part.CanQuery = false
 	part.CastShadow = false
 	part.DoubleSided = true
-	local surface = AssetService:CreateSurfaceAppearanceAsync({
-		ColorMap = Content.fromObject(self.images[layer.texture]),
-		EmissiveMask = Content.fromObject(self.white),
-	})
+	local surface = step(`creating the surface of '{layer.name}'`, function()
+		return AssetService:CreateSurfaceAppearanceAsync({
+			ColorMap = Content.fromObject(self.images[layer.texture]),
+			EmissiveMask = Content.fromObject(self.white),
+		})
+	end)
 	surface.AlphaMode = Enum.AlphaMode.Transparency
 	surface.Color = Color3.fromRGB(layer.color[1], layer.color[2], layer.color[3])
 	surface.EmissiveStrength = layer.brightness
@@ -146,7 +159,7 @@ end
 
 function Runtime:_sharedMesh(id: string)
 	if not self.meshes[id] then
-		self.meshes[id] = buildMesh(self.data.meshes[id])
+		self.meshes[id] = table.pack(step(`building mesh '{id}'`, buildMesh, self.data.meshes[id]))[1]
 	end
 	return self.meshes[id]
 end
@@ -200,7 +213,7 @@ function Runtime:_makeRig()
 			local editable
 			if layer.sweep then
 				-- A sweep edits texture coordinates, so it cannot share its mesh with other playbacks.
-				editable, slot.uvIds = buildMesh(self.data.meshes[layer.mesh])
+				editable, slot.uvIds = step(`building mesh '{layer.mesh}'`, buildMesh, self.data.meshes[layer.mesh])
 				slot.editable = editable
 			else
 				editable = self:_sharedMesh(layer.mesh)

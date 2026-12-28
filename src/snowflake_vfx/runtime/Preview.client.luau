@@ -33,10 +33,17 @@ local function showHelp()
 	label.Text = `[{TRIGGER.Name}] Play __EFFECT__    [R] Reset    [G] Slow motion: {if slow then "on" else "off"}`
 end
 
-local ok, message = pcall(effect.preload, effect)
+local ok, message = xpcall(effect.preload, function(problem)
+	return `{problem}\n{debug.traceback()}`
+end, effect)
 if not ok then
-	label.Text = "The effect could not load. See the Output window."
-	error(message)
+	-- Show the reason itself, so that a screenshot is enough to report it.
+	label.TextWrapped = true
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.TextSize = 14
+	label.Size = UDim2.new(0.8, 0, 0, 180)
+	label.Text = `The effect could not load.\n{message}`
+	error(message, 0)
 end
 showHelp()
 
