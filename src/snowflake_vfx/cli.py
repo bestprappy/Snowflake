@@ -1566,9 +1566,8 @@ def doctor(json_out: JsonFlag = False):
 
 def _add_animation() -> None:
     """Its commands use this module, so they can only be added when everything above exists."""
-    from .motion.commands import app as animation_app
-
     from .model.commands import app as model_app
+    from .motion.commands import app as animation_app
 
     app.add_typer(animation_app, name="animation")
     app.add_typer(model_app, name="model")

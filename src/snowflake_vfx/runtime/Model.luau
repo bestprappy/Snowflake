@@ -71,7 +71,7 @@ local function mesh(info): any
 		local ids, byName = {}, {}
 		for i, bone in data.bones do
 			local at = vector(bone.at, 0) - vector(info.at, 0)
-			ids[i] = editable:AddBone({ Name = bone.name, ParentId = bone.parent and byName[bone.parent], CFrame = CFrame.new(at) })
+			ids[i] = editable:AddBone({ Name = bone.name, ParentId = bone.parent and byName[bone.parent], CFrame = CFrame.new(at), Virtual = false })
 			byName[bone.name] = ids[i]
 		end
 		for i, point in points do
