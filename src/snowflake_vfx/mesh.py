@@ -415,6 +415,98 @@ def lash(radius: float, height: float, top_radius: float, bulge: float, twist: f
     return merge(parts)
 
 
+# --- Clockwork ---
+
+
+def extrude(outlines: list[np.ndarray], holes: list[np.ndarray], thickness: float, span: float) -> Mesh:
+    """Flat shapes with a thickness, lying around y = 0. The texture lies on them like a picture `span` studs wide."""
+    points, faces = _triangulate(outlines, holes)
+    turned = _signed_area(points[faces[0]]) > 0
+    up = faces if turned else faces[:, ::-1]  # (x, z) that turns this way faces down, so the top uses the other order
+    y = thickness / 2
+    top = np.stack([points[:, 0], np.full(len(points), y), points[:, 1]], 1)
+    uv = points / span + 0.5
+    parts = [Mesh(top, uv, up[:, ::-1]), Mesh(top * [1, -1, 1], uv, up)]
+    for loop in [*outlines, *holes]:
+        a, b = loop, np.roll(loop, -1, 0)
+        wall = np.stack([np.insert(a, 1, y, 1), np.insert(b, 1, y, 1), np.insert(b, 1, -y, 1), np.insert(a, 1, -y, 1)], 1)
+        edge = np.stack([a, b, b * 0.97, a * 0.97], 1) / span + 0.5
+        n = np.arange(len(loop))[:, None] * 4
+        quads = np.concatenate([n + [0, 1, 2], n + [0, 2, 3]])
+        if _signed_area(loop) < 0:
+            quads = quads[:, ::-1]
+        parts.append(Mesh(wall.reshape(-1, 3), edge.reshape(-1, 2), quads))
+    return merge(parts)
+
+
+def _circle(radius: float, segments: int, start: float = 0.0, end: float = 2 * np.pi) -> np.ndarray:
+    a = np.linspace(start, end, segments, endpoint=end - start < 6.28)
+    return np.stack([np.sin(a), -np.cos(a)], 1) * radius
+
+
+def gear(radius: float, thickness: float, teeth: int, hole: float, spokes: int, segments: int) -> Mesh:
+    """A toothed wheel, or a plain disc or ring without teeth."""
+    if teeth:
+        deep = min(2.2 * np.pi * radius / teeth / 2, radius * 0.2)
+        step = 2 * np.pi / teeth
+        a = (np.arange(teeth)[:, None] * step + np.array([-0.30, -0.17, 0.17, 0.30]) * step).ravel()
+        r = np.tile([radius - deep, radius, radius, radius - deep], teeth)
+        outline = np.stack([np.sin(a) * r, -np.cos(a) * r], 1)
+        body = radius - deep
+    else:
+        outline, body = _circle(radius, segments), radius
+    holes = [_circle(hole * radius, max(8, segments // 2))] if hole else []
+    if spokes:
+        inner, outer, half = max(hole * radius * 1.5, body * 0.24), body * 0.80, 0.055 * body
+        for k in range(spokes):
+            a, b = k * 2 * np.pi / spokes, (k + 1) * 2 * np.pi / spokes
+            n = max(3, segments // spokes)
+            holes.append(np.concatenate([_circle(outer, n, a + half / outer, b - half / outer),
+                                         _circle(inner, n, a + half / inner, b - half / inner)[::-1]]))
+    return extrude([outline], holes, thickness, radius * 2)
+
+
+def clock_hand(length: float, width: float, thickness: float) -> Mesh:
+    """Points forward (-Z) from the middle that it turns around."""
+    w, long = width / 2, length
+    side = np.array([[0.55, 0.16], [0.42, 0.05], [0.50, -0.05], [0.34, -0.10], [0.24, -0.55], [0.34, -0.62], [1.0, -0.72],
+                     [0.62, -0.80], [0.16, -0.86], [0.02, -1.0]]) * [w, long]
+    outline = np.concatenate([side, side[::-1] * [-1, 1]])
+    window = np.array([[0, -0.655], [0.52 * w / long, -0.725], [0, -0.80], [-0.52 * w / long, -0.725]]) * long
+    return extrude([outline], [window], thickness, long * 2)
+
+
+def numeral(number: int, size: float, thickness: float) -> Mesh:
+    """Roman letters `size` studs high, lying flat with their feet toward +Z."""
+    text = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"][number - 1]
+    h, bar = size / 2, size * 0.075
+    wide = {"I": 0.30, "V": 0.66, "X": 0.66}
+    total = sum(wide[c] for c in text) * size
+    at, parts = -total / 2, []
+
+    def stroke(x0, z0, x1, z1, half):
+        parts.append(extrude([np.array([[x0 - half, z0], [x0 + half, z0], [x1 + half, z1], [x1 - half, z1]])], [],
+                             thickness * (1 - 0.02 * len(parts)), max(total, size) * 1.08))
+
+    for c in text:
+        w = wide[c] * size
+        middle, left, right = at + w / 2, at + bar * 1.5, at + w - bar * 1.5
+        if c == "I":
+            stroke(middle, -h, middle, h, bar)
+        elif c == "V":
+            stroke(left, -h, middle, h, bar)
+            stroke(right, -h, middle, h, bar * 0.6)
+        else:
+            stroke(left, -h, right, h, bar)
+            stroke(right, -h, left, h, bar * 0.6)
+        at += w
+    for z in (-h, h):
+        parts.append(extrude([np.array([[-total / 2, z - bar * 0.45], [total / 2, z - bar * 0.45],
+                                        [total / 2, z + bar * 0.45], [-total / 2, z + bar * 0.45]])], [], thickness * 1.08,
+                             max(total, size) * 1.08))
+    return merge(parts)
+
+
 def band_width(g: Geometry) -> float:
     return min(g.width or g.radius * 0.45, g.radius)
 
@@ -445,6 +537,12 @@ def build(g: Geometry, seed: int, alpha: np.ndarray | None = None,
         return bolt(r, h or r * 2, top, g.twist, g.width or 0.4, max(6, g.segments // 2), rng), None
     if g.shape == "lash":
         return lash(r, h or r * 2, top, g.bulge, g.twist, g.width or 0.6, g.segments, rng), None
+    if g.shape == "gear":
+        return gear(r, h or r * 0.12, g.teeth, g.hole, g.spokes, g.segments), None
+    if g.shape == "hand":
+        return clock_hand(r, g.width or r * 0.12, h or r * 0.03), None
+    if g.shape == "numeral":
+        return numeral(g.number, r, h or r * 0.12), None
     if g.shape == "contour" and alpha is not None:
         return contour(alpha, g.width or r * 2, h, g.threshold, g.max_triangles)
     return plane(g.width or r * 2, h), None

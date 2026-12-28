@@ -120,24 +120,22 @@ gui:GetAttributeChangedSignal("Freeze"):Connect(function()
 		local where = origin()
 		local _, yaw = where:ToOrientation()
 		gui:SetAttribute("Origin", `{where.X},{where.Y},{where.Z},{yaw}`)
-		table.insert(handles, effect:play(where, { pause = if effect.data.loop then at + effect.duration else at }))
+		table.insert(handles, effect:play(where, {
+			pause = if effect.data.loop then at + effect.duration else at,
+			camera = false, -- the pictures are taken from a place of their own
+		}))
 	end
 end)
 
 -- `snowflake preview --live --watch` puts the changed effect in a folder and then raises Update.
 gui:GetAttributeChangedSignal("Update"):Connect(function()
 	local folder = ReplicatedStorage:FindFirstChild("SnowflakeUpdate")
-	local parts = {}
-	for i = 1, folder:GetAttribute("DataParts") do
-		parts[i] = folder:FindFirstChild(`Data_{i}`).Value
-	end
 	local fresh
 	local loaded, problem = xpcall(function()
-		local data = HttpService:JSONDecode(table.concat(parts))
 		-- The old version goes first, because both together may not fit the editable memory.
 		effect:destroy()
 		table.clear(handles)
-		fresh = require(module:WaitForChild("Runtime")).new(folder, data)
+		fresh = require(module:WaitForChild("Runtime")).new(folder, { packed = folder:GetAttribute("DataParts") })
 		effect = fresh
 		fresh:preload()
 	end, describe)

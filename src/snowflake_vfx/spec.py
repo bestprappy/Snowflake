@@ -89,11 +89,11 @@ TextureKind = Literal[
     "ice_crack", "voronoi", "noise", "slash", "shockwave", "glow", "flare", "spark", "smoke",
     "crystal", "frost", "snowflake", "gradient", "bolt", "wisp", "rune", "streak",
     "ring", "void", "swirl", "clock", "hologram", "bubble", "crescent", "jellyfish", "flames",
-    "strokes", "lash", "liquid", "lava", "matte", "water", "leaf", "bark",
+    "strokes", "lash", "liquid", "lava", "matte", "water", "leaf", "bark", "brass", "dial", "gleam",
 ]
 MaskKind = Literal["auto", "none", "slash", "radial", "band"]
 ShapeKind = Literal["arc", "ring", "cone", "cylinder", "plane", "crystal", "shard", "spikes", "contour", "shell", "bolt",
-                    "lash"]
+                    "lash", "gear", "hand", "numeral"]
 
 
 BodyPart = Literal["root", "head", "torso", "left_hand", "right_hand", "left_foot", "right_foot"]
@@ -190,11 +190,16 @@ class Geometry(Strict):
     angle: Annotated[float, Field(gt=0, le=360)] = 120.0
     radius: Positive = 6.0
     width: Positive | None = Field(None, description="Radial width of an arc or ring; plane/contour width")
-    height: float | None = Field(None, description="Height of a cone, crystal or spikes; bow of an arc")
+    height: float | None = Field(None, description="Height of a cone, crystal or spikes; bow of an arc; thickness of a "
+                                 "gear, clock hand or numeral, which all lie flat")
     count: Annotated[int, Field(ge=1, le=64)] = Field(9, description="Number of crystals in spikes")
     top_radius: NonNegative | None = Field(None, description="Radius at the top of a shell or bolt; as radius by default")
     bulge: float = Field(0.0, description="How far the middle of a shell stands out")
     twist: float = Field(0.0, description="Degrees that the top of a shell or bolt is turned against its bottom")
+    teeth: Annotated[int, Field(ge=0, le=96)] = Field(0, description="Teeth of a gear; 0 makes a plain disc or ring")
+    hole: Annotated[float, Field(ge=0, lt=1)] = Field(0.0, description="Hole of a gear, as a share of its radius")
+    spokes: Annotated[int, Field(ge=0, le=16)] = Field(0, description="Spokes of a gear; 0 leaves it solid")
+    number: Annotated[int, Field(ge=1, le=12)] = Field(12, description="A numeral shows this number in Roman letters")
     max_triangles: Annotated[int, Field(ge=2, le=20000)] = Field(100, description="Limit for contour meshes")
     threshold: Annotated[float, Field(gt=0, lt=1)] = Field(0.06, description="Alpha cut-off for contour")
 
@@ -236,6 +241,7 @@ class MeshLayer(GlowingLayer):
                                                        "look like one stream of flames")
     vary: Unit = Field(0.15, description="How much the size of copies differs")
     sweep: bool | None = Field(None, description="Wipe the texture along an arc; on by default for arcs")
+    solid: bool = Field(False, description="Not see-through: things behind it are hidden, and it hides what is inside it")
     representation: Literal["auto", "mesh", "silhouette"] = Field(
         "auto", description="auto trims a plane to its texture silhouette when that saves enough area"
     )
@@ -407,6 +413,27 @@ class ShakeLayer(LayerBase):
     animation: Animation = Animation()
 
 
+class CameraLayer(LayerBase):
+    """Takes over the camera, for a cinematic. Only for the player who wears the effect, and off for `camera = false`."""
+
+    type: Literal["camera"]
+    timing: Timing = Timing()
+    path: Annotated[VecKeys, Field(description="Keyframes of where the camera is, relative to the layer's position")] = [(0, (6, 6, 12))]
+    look_at: VecKeys = [(0, (0, 0, 0))]
+    view: ScalarTrack = Field([(0, 60.0)], description="Vertical field of view in degrees")
+    blend_in: NonNegative = Field(0.0, description="Seconds to move there from the player's own camera; 0 cuts")
+    blend_out: NonNegative = Field(0.0, description="Seconds to move back at the end; 0 cuts")
+
+
+class WorldLayer(LayerBase):
+    """Drains the light and color of the game's world. Effects shine by themselves, so they keep their own colors."""
+
+    type: Literal["world"]
+    color: Color = Field("#2A1C10", description="What little light is left")
+    timing: Timing = Timing()
+    amount: ScalarTrack = Field([(0, 0.0), (0.2, 1.0), (0.8, 1.0), (1, 0.0)], description="0 is the normal world, 1 is drained")
+
+
 class EffectLayer(LayerBase):
     """Another effect file, played as part of this one."""
 
@@ -420,7 +447,7 @@ class EffectLayer(LayerBase):
 
 Layer = Annotated[
     MeshLayer | ParticlesLayer | FlipbookLayer | SpriteLayer | SimulationLayer | LightLayer | BeamLayer | TrailLayer | SoundLayer
-    | ShakeLayer | EffectLayer, Field(discriminator="type")
+    | ShakeLayer | CameraLayer | WorldLayer | EffectLayer, Field(discriminator="type")
 ]
 
 
@@ -433,6 +460,15 @@ class Budget(Strict):
 class Preview(Strict):
     trigger: Annotated[str, Field(pattern=r"^[A-Z]$"), AfterValidator(_check_trigger)] = "F"
     camera: Literal["third_person", "side", "front", "top"] = "third_person"
+    stage: Literal["grid", "meadow"] = Field("grid", description="What `render` puts around the effect. meadow has colors, "
+                                             "to see what a world layer does to them")
+    arm: ScalarTrack | None = Field(None, description="How far the figure in `render` holds up its right arm, over the whole "
+                                    "effect. In the game, your own animation does that")
+
+
+class Stop(Strict):
+    at: NonNegative
+    seconds: Annotated[float, Field(gt=0, le=20)]
 
 
 class Effect(Strict):
@@ -442,6 +478,8 @@ class Effect(Strict):
     target: Literal["roblox"] = "roblox"
     seed: Annotated[int, Field(ge=0, lt=2**32)] = 0
     duration: Positive
+    stops: list[Stop] = Field([], description="Moments at which everything stands still. Layers are timed as if there were "
+                              "none, and the effect takes that much longer")
     loop: bool = Field(False, description="Repeat without a seam until the game stops it, as an aura does")
     glow: Glow | bool = Field(False, description="Give every layer a glow, unless the layer sets its own")
     palette: Palette = Palette()
@@ -456,7 +494,22 @@ class Effect(Strict):
             if layer.name in seen:
                 raise ValueError(f"layer name '{layer.name}' is used more than once")
             seen.add(layer.name)
+        if self.loop and self.stops:
+            raise ValueError("a loop cannot have stops")
         return self
+
+    @property
+    def seconds(self) -> float:
+        """How long it takes to watch, with the stops."""
+        return self.duration + sum(s.seconds for s in self.stops)
+
+    def story(self, time: float) -> float:
+        """The moment that is shown after this many seconds."""
+        for stop in sorted(self.stops, key=lambda s: s.at):
+            if time <= stop.at:
+                break
+            time = max(stop.at, time - stop.seconds)
+        return time
 
 
 # Pydantic names the member of a union that it tried; those are not part of a field's real path.
@@ -468,7 +521,7 @@ def parse_effect(data: Any, source: str = "effect") -> Effect:
         return Effect.model_validate(data)
     except ValidationError as err:
         kinds = {"mesh", "particles", "flipbook", "sprite", "simulation", "light", "beam", "trail", "sound",
-                 "camera_shake", "effect"}
+                 "camera_shake", "camera", "world", "effect"}
         out = []
         for e in err.errors():
             loc = [str(p) for p in e["loc"]]

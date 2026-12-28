@@ -288,7 +288,7 @@ def mask(kind: str, u: np.ndarray, v: np.ndarray, rng: np.random.Generator) -> n
 # Generators that already shape their own alpha; "auto" leaves them alone.
 SELF_MASKED = {"slash", "shockwave", "glow", "flare", "spark", "smoke", "frost", "snowflake", "bolt", "wisp", "rune",
                "streak", "ring", "void", "swirl", "clock", "hologram", "bubble", "crescent", "jellyfish", "flames",
-               "strokes", "lash", "liquid", "lava", "matte", "water", "leaf", "bark"}
+               "strokes", "lash", "liquid", "lava", "matte", "water", "leaf", "bark", "brass", "dial", "gleam"}
 AUTO_MASK = {"arc": "slash", "plane": "radial", "contour": "radial", "sprite": "radial", "ring": "band",
              "cone": "band", "cylinder": "band", "bolt": "band", "lash": "band"}
 

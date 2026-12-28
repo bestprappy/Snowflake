@@ -36,7 +36,7 @@ class Result:
         self.build: Build = compile_effect(effect, quality, cache)
         assets = find_assets(self.build) if find_assets else None
         self.data, self.pixels = roblox.effect_data(self.build, cache, assets)
-        module, sources = roblox.effect_module(effect.name, self.data, self.pixels)
+        module, sources = roblox.effect_module(effect.name, self.data, self.pixels, cache)
         self.published = bool(assets)
         self.module = module
         name = effect.name

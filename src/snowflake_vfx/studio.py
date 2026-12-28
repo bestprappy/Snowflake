@@ -28,7 +28,7 @@ from . import __version__
 from .diagnostics import SnowflakeError
 from .mesh import rotation
 from .render import CAMERAS
-from .roblox import Node
+from .roblox import Node, pack_data
 
 if TYPE_CHECKING:
     from typing_extensions import Self
@@ -479,8 +479,7 @@ return "ok\"""", "Client")
         for tid in changed:
             for i, part in enumerate(pixels[tid], 1):
                 self._value(f"Texture_{tid}_{i}", part)
-        text = json.dumps(data, separators=(",", ":"), default=lambda v: v.item())
-        parts = [text[i : i + PIECE] for i in range(0, len(text), PIECE)]
+        parts = pack_data(data)
         for i, part in enumerate(parts, 1):
             self._value(f"Data_{i}", part)
         self.sent, self.count = dict(pixels), self.count + 1

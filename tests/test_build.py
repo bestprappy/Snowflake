@@ -90,7 +90,9 @@ def test_every_template_builds():
     for path in TEMPLATES.glob("*.yaml"):
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
         result = Result(spec.parse_effect(data), "mobile")
-        assert not result.diagnostics, path.name
+        # The film fills the screen on purpose, and says that this is costly on phones.
+        known = {"SF304"} if path.name == "last_second.sfx.yaml" else set()
+        assert {d.code for d in result.diagnostics} <= known, path.name
 
 
 def test_renderer_draws_the_effect(ice):

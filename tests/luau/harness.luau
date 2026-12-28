@@ -60,7 +60,9 @@ local function instance(class: string)
 		end
 		props.Clear = function() end
 	end
-	if class == "Beam" or class == "Trail" then
+	if class == "Atmosphere" then
+		props.Color, props.Decay = roblox.Color3.new(0.8, 0.8, 0.8), roblox.Color3.new(0.4, 0.4, 0.4)
+	elseif class == "Beam" or class == "Trail" then
 		table.insert(ribbons, object)
 		props.Clear = function() end
 	elseif class == "Sound" then
@@ -248,6 +250,11 @@ local decoded = {}
 local services = {
 	AssetService = AssetService,
 	EncodingService = {},
+	HttpService = {
+		JSONDecode = function(_, text)
+			return serde.decode("json", text)
+		end,
+	},
 	GuiService = {},
 	ContentProvider = { PreloadAsync = function() end },
 	RunService = {
@@ -266,7 +273,29 @@ local services = {
 		},
 	},
 	Workspace = instance("Workspace"),
+	Players = {
+		GetPlayerFromCharacter = function()
+			return nil
+		end,
+	},
+	Lighting = instance("Lighting"),
 }
+local light = services.Lighting
+light.Ambient, light.OutdoorAmbient = roblox.Color3.fromRGB(70, 70, 70), roblox.Color3.fromRGB(120, 120, 120)
+light.Brightness, light.EnvironmentDiffuseScale, light.EnvironmentSpecularScale = 3, 1, 1
+light.FindFirstChildOfClass = function(self, class)
+	for child in self._children do
+		if child.ClassName == class then
+			return child
+		end
+	end
+	return nil
+end
+if request.camera then
+	local camera = instance("Camera")
+	camera.CFrame, camera.FieldOfView, camera.CameraType = CFrame.new(0, 5, 20), 70, "Custom"
+	services.Workspace.CurrentCamera = camera
+end
 
 -- Base64 decoding, since Lune has none built in.
 local alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
@@ -408,7 +437,17 @@ for _, time in request.times do
 		step(time - now)
 	end
 	now = time
-	local frame = { meshes = {}, boards = {}, ribbons = {} }
+	local frame = { meshes = {}, boards = {}, ribbons = {}, light = light.Brightness }
+	local camera = services.Workspace.CurrentCamera
+	if camera then
+		local look = camera.CFrame.LookVector
+		frame.camera = {
+			at = { camera.CFrame.X, camera.CFrame.Y, camera.CFrame.Z },
+			look = { look.X, look.Y, look.Z },
+			view = camera.FieldOfView,
+			kind = camera.CameraType,
+		}
+	end
 	local folder
 	for child in services.Workspace._children do
 		folder = if child.ClassName == "Folder" then child else folder
@@ -494,6 +533,7 @@ print(serde.encode("json", {
 	surfaces = surfaces,
 	paused = paused,
 	played = played,
+	restored = { light = light.Brightness, air = next(light._children) ~= nil },
 	maps = normals,
 	emitted = emitted,
 	frames = frames,

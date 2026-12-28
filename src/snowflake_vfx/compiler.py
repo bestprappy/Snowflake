@@ -16,6 +16,7 @@ from .sims import base
 from .spec import (
     SOUNDS,
     BeamLayer,
+    CameraLayer,
     Effect,
     FlipbookLayer,
     Geometry,
@@ -30,6 +31,7 @@ from .spec import (
     SpriteLayer,
     Texture,
     TrailLayer,
+    WorldLayer,
 )
 
 MAX_TEXTURE = 1024  # EditableImage limit
@@ -122,7 +124,8 @@ class Compiler:
                        FlipbookLayer: self.flipbook_layer, SpriteLayer: self.sprite_layer,
                        LightLayer: self.light_layer, SimulationLayer: self.simulation_layer,
                        BeamLayer: self.beam_layer, TrailLayer: self.trail_layer,
-                       SoundLayer: self.sound_layer, ShakeLayer: self.shake_layer}[type(layer)]
+                       SoundLayer: self.sound_layer, ShakeLayer: self.shake_layer,
+                       CameraLayer: self.camera_layer, WorldLayer: self.world_layer}[type(layer)]
             ir = handler(layer)
             end = layer_end(ir)
             if self.effect.loop:
@@ -301,11 +304,13 @@ class Compiler:
         if layer.palette:
             out["palette"] = [int(c) for c in np.round(textures.hex_rgb(layer.palette.primary) * 255)]
         if animation:
+            timing = getattr(layer, "timing", None)
+            life = timing.lifetime if timing else 0
             if animation.move and kind != "beam" and not isinstance(layer, ParticlesLayer):
-                out["move"] = curves.sample_vec(animation.move)
-            out["opacity"] = curves.sample(animation.opacity or opacity)
-            out["scale"] = curves.sample_vec(animation.scale or [(0, 1.0)])
-            out["spin"] = [round(math.radians(a), 5) for a in curves.sample(animation.spin or [(0, 0.0)])]
+                out["move"] = curves.sample_vec(animation.move, life)
+            out["opacity"] = curves.sample(animation.opacity or opacity, life)
+            out["scale"] = curves.sample_vec(animation.scale or [(0, 1.0)], life)
+            out["spin"] = [round(math.radians(a), 5) for a in curves.sample(animation.spin or [(0, 0.0)], life)]
         return out
 
     def mesh_layer(self, layer: MeshLayer) -> dict[str, Any]:
@@ -355,7 +360,7 @@ class Compiler:
         out = self.common(layer, "mesh", layer.animation)
         sweep = False if layer.copies > 1 else layer.sweep if layer.sweep is not None else (g.shape == "arc" or layer.animation.sweep is not None)
         if sweep:
-            out["sweep"] = curves.sample(layer.animation.sweep or SWEEP)
+            out["sweep"] = curves.sample(layer.animation.sweep or SWEEP, layer.timing.lifetime)
             if g.shape in ("arc", "ring"):
                 # How far the texture's full width reaches around the Y axis; lets the runtime turn the blade
                 # instead when it cannot edit texture coordinates.
@@ -364,6 +369,8 @@ class Compiler:
                 out["opacity"] = curves.sample(SWEEP_FADE)
         out |= {"mesh": self.add_mesh(layer.name, key, m), "texture": tex_id,
                 "start": layer.timing.start, "life": layer.timing.lifetime}
+        if layer.solid:
+            out["solid"] = True
         if tex_id in self.maps:
             out["maps"] = self.maps[tex_id]
         if layer.copies > 1:
@@ -654,7 +661,7 @@ class Compiler:
             path = np.stack([np.sin(angle) * radius, o.rise * t + o.wave * np.sin(t * o.waves * 2 * np.pi),
                              -np.cos(angle) * radius], 1)
         else:
-            path = np.array(curves.sample_vec(layer.path or [(0, (0.0, 0.0, 0.0))])).reshape(-1, 3)
+            path = np.array(curves.sample_vec(layer.path or [(0, (0.0, 0.0, 0.0))], layer.timing.lifetime)).reshape(-1, 3)
         gap = float(np.linalg.norm(path[-1] - path[0]))
         if self.effect.loop and layer.timing.lifetime >= self.effect.duration - 1e-6 and gap > 0.05:
             self.warn("SF104", f"Trail '{layer.name}' ends {gap:.1f} studs from where it began, so it jumps on every "
@@ -676,6 +683,18 @@ class Compiler:
         return out | {
             "start": layer.timing.start, "life": layer.timing.lifetime, "strength": layer.strength,
             "turn": round(math.radians(layer.rotation), 6), "frequency": layer.frequency, "range": layer.range}
+
+    def camera_layer(self, layer: CameraLayer) -> dict[str, Any]:
+        return self.common(layer, "camera") | {
+            "start": layer.timing.start, "life": layer.timing.lifetime, "path": curves.sample_vec(layer.path, layer.timing.lifetime),
+            "look_at": curves.sample_vec(layer.look_at, layer.timing.lifetime),
+            "view": curves.sample(layer.view, layer.timing.lifetime),
+            "blend": [layer.blend_in, layer.blend_out]}
+
+    def world_layer(self, layer: WorldLayer) -> dict[str, Any]:
+        return self.common(layer, "world") | {
+            "start": layer.timing.start, "life": layer.timing.lifetime,
+            "amount": curves.sample(layer.amount, layer.timing.lifetime)}
 
     @staticmethod
     def _items(rng, count, t0, life, pos, vel, size, spin: float, angle: float) -> list[float]:

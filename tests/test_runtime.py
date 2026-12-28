@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from snowflake_vfx import assets, curves, mesh, render
+from snowflake_vfx import assets, curves, mesh, render, roblox
 from snowflake_vfx.build import Result
 from snowflake_vfx.compiler import item_rows
 from snowflake_vfx.emitters import with_emitters
@@ -97,6 +97,22 @@ def test_billboards_match(ice, played):
             np.testing.assert_allclose(actual, expected, atol=0.02)
         seen += len(expected)
     assert seen > 30
+
+
+def test_long_data_is_packed_and_plays_the_same(ice, played, tmp_path, monkeypatch):
+    monkeypatch.setattr(roblox, "CHUNK", 9_000)
+    packed = Result(ice.effect, cache=ice.cache)
+    assert "packed = " in packed.files["luau/Data.luau"].decode()
+    names = [c.name for c in packed.module.children]
+    assert "Data_2" in names and max(len(c.props[0][2]) for c in packed.module.children if "_" in c.name) < 9_100
+    for frame, expected in zip(play(packed, tmp_path)["frames"], played["frames"], strict=True):
+        # Instances come in no defined order.
+        ours, theirs = (sorted((m["name"], m["transparency"], *np.ravel(m["points"])) for m in f["meshes"])
+                        for f in (frame, expected))
+        assert [m[0] for m in ours] == [m[0] for m in theirs]
+        if ours:
+            np.testing.assert_allclose([m[1:] for m in ours], [m[1:] for m in theirs], atol=1e-3)
+        assert len(frame["boards"]) == len(expected["boards"]) and frame["light"] == expected["light"]
 
 
 def test_playback_cleans_up_and_reuses_instances(ice, played):

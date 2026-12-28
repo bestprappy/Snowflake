@@ -302,3 +302,48 @@ def gen_bark(u, v, rng, s):
     knots = fbm(u, v, _cells(4, s), _cells(6, s), rng, 3)
     light = 0.5 + 0.5 * np.cos(2 * np.pi * (u - 0.3))
     return np.clip(0.30 + 0.26 * light + 0.45 * fibre + 0.18 * knots, 0, 1), np.ones_like(u)
+
+
+@generator
+def gen_brass(u, v, rng, s):
+    # Turned and polished metal: light gathers in a few rays from the middle, across fine circular scratches.
+    r, th = _polar(u, v)
+    rays = 0.5 + 0.5 * np.cos(2 * th + 0.7) ** 3 * np.sign(np.cos(2 * th + 0.7) + 0.2)
+    rays = 0.65 * np.clip(rays, 0, 1) ** 2 + 0.35 * (0.5 + 0.5 * np.cos(5 * th - 1.1)) ** 4
+    turn = (th / (2 * np.pi)) % 1
+    scratches = fbm(np.clip(r, 0, 0.999) * 0.999, turn, _cells(90, s), 3, rng, 3)
+    worn = fbm(u, v, _cells(5, s), _cells(5, s), rng, 5)
+    i = 0.20 + 0.46 * rays + 0.16 * scratches + 0.30 * worn
+    i = i * (0.75 + 0.25 * smoothstep(0.0, 0.5, r)) + 0.22 * _line(r - 0.955, 0.012) + 0.12 * _line(r - 0.70, 0.006)
+    return np.clip(i, 0, 0.94), np.ones_like(u)
+
+
+@generator
+def gen_dial(u, v, rng, s):
+    # An engraved clock face without numerals or hands: minute marks at the rim and a woven rosette inside.
+    r, th = _polar(u, v)
+    turn = (th / (2 * np.pi)) % 1
+    minute = np.abs((turn * 60 + 0.5) % 1.0 - 0.5) / 60 * 2 * np.pi * r
+    hour = np.abs((turn * 12 + 0.5) % 1.0 - 0.5) / 12 * 2 * np.pi * r
+    band = lambda a, b: (r > a) & (r < b)
+    out = np.maximum.reduce([
+        _line(r - 0.965, 0.010, 0.006), _line(r - 0.86, 0.004, 0.005), _line(r - 0.60, 0.006, 0.005), _line(r - 0.57, 0.002, 0.004),
+        _line(r - 0.28, 0.005, 0.005), _line(minute, 0.004, 0.004) * band(0.875, 0.95), _line(hour, 0.012, 0.004) * band(0.875, 0.95)])
+    wave = 0.035 * np.cos(24 * th)
+    weave = np.maximum.reduce([_line((r + wave * k) * 22 % 1 - 0.5, 0.05, 0.10) for k in (1, -1)])
+    out = np.maximum(out, 0.42 * weave * band(0.29, 0.565))
+    rays = _line(hour, 0.004, 0.006) * band(0.61, 0.86) * 0.55
+    diamond = np.abs(r - 0.73) / 0.05 + hour / 0.022
+    out = np.maximum(np.maximum(out, rays), 0.8 * (1 - smoothstep(0.85, 1.0, diamond)))
+    worn = fbm(u, v, _cells(6, s), _cells(6, s), rng, 5)
+    sheen = (0.5 + 0.5 * np.cos(2 * th + 0.7)) ** 3
+    i = 0.10 + 0.13 * sheen + 0.20 * worn + out * (0.62 + 0.25 * sheen + 0.3 * worn)
+    return np.clip(i, 0, 0.92), np.ones_like(u)
+
+
+@generator
+def gen_gleam(u, v, rng, s):
+    # Light around a clock hand or a blade that points up from the middle of the picture, with a short tail.
+    x, y = np.abs(u * 2 - 1), np.abs(v * 2 - 1)
+    i = (0.55 * np.exp(-((x / 0.10) ** 2)) + 0.45 * np.exp(-x / 0.22)) * (1 - smoothstep(0.55, 1.0, y)) * (1 - smoothstep(0.50, 0.60, v)) * (1 - smoothstep(0.7, 1.0, x))
+    return i, i

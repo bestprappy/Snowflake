@@ -182,6 +182,24 @@ Blender is not needed. Change the settings in the file, or put a simulation next
 
 `simulate smoke` and `simulate fire` write a sprite sheet unless you add `--output effect`.
 
+### Cinematics
+
+```
+snowflake new finale --template last_second
+snowflake render finale --video --fps 30
+```
+
+[`last_second`](src/snowflake_vfx/templates/last_second.sfx.yaml) is a 15 second ultimate made of these pieces:
+
+- `type: camera` moves the camera along a path, only for the player who casts it. One layer per shot; two layers in a row
+  are a cut. It works together with `camera_shake`.
+- `type: world` takes the light and color out of the game's world. Effects shine by themselves, so they keep theirs.
+- `stops: [{ at: 10.5, seconds: 0.7 }]` holds everything still, the camera too.
+- The shapes `gear`, `hand` and `numeral` with the textures `brass` and `dial`, and `solid: true` for things that hide what
+  is behind them.
+- `preview: { stage: meadow, arm: [...] }` gives `render` a colorful place and a figure that raises its arm. In the game,
+  your own world and animation take their place.
+
 ### Join effects
 
 ```
@@ -227,6 +245,8 @@ for a full example, and `snowflake schema` for every field.
 | `light` | A flash | `PointLight` |
 | `beam` | A bolt or ray between two points | `Beam` |
 | `trail` | A ribbon along a path or an orbit | `Trail` |
+| `camera` | Shots of a cinematic | The camera |
+| `world` | A world without light and color | `Lighting` and `Atmosphere` |
 | `sound` | One of Roblox's built-in sounds, or your own asset | `Sound` |
 | `camera_shake` | Shakes the camera, less with distance; off for players who reduce motion | The camera |
 

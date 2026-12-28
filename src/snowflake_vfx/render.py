@@ -36,17 +36,25 @@ def _axis_angle(axis: np.ndarray, angle: float) -> np.ndarray:
 class Renderer:
     def __init__(self, build: Build, width=640, height=360, camera: str | None = None):
         self.build, self.w, self.h = build, width, height
-        eye, target = CAMERAS[camera or build.effect.preview.camera]
-        self.eye = np.array(eye, float)
-        fwd = np.array(target, float) - self.eye
-        fwd /= np.linalg.norm(fwd)
-        right = np.cross(fwd, [0, 1, 0])
-        right /= np.linalg.norm(right)
-        self.view = np.stack([right, np.cross(right, fwd), fwd])
-        self.focal = height / 2 / math.tan(math.radians(FOV / 2))
+        self.home = tuple(np.array(p, float) for p in CAMERAS[camera or build.effect.preview.camera])
+        self.aim(*self.home, FOV)
+        # A cinematic, a drained world, light on the ground or a raised arm change the stage in every frame.
+        self.shots = [ir for ir in build.layers if ir["kind"] == "camera"] if camera is None else []
+        self.worlds = [ir for ir in build.layers if ir["kind"] == "world"]
+        preview = build.effect.preview
+        self.arm = curves.sample(preview.arm) if preview.arm else None
+        self.meadow = preview.stage == "meadow"
+        self.live = bool(self.shots or self.worlds or self.arm)
+        self.opaque = set()
         lit = {ir["texture"]: build.textures[ir["maps"]["normal"]].rgba for ir in build.layers
                if "normal" in ir.get("maps", ())}
         self.textures = {k: _mipmaps(_shade(_premultiply(t.rgba), lit.get(k))) for k, t in build.textures.items()}
+        for ir in build.layers:
+            if "solid" in ir and ir["texture"] in self.textures:
+                # Its own list, because something else may use the same picture without being solid.
+                self.textures[ir["texture"], "solid"] = [np.dstack([t[..., :3] / np.maximum(t[..., 3:], 1 / 255), np.ones(t.shape[:2], np.float32)])
+                                                         for t in self.textures[ir["texture"]]]
+                self.opaque.add(id(self.textures[ir["texture"], "solid"]))
         # Beams and trails repeat their texture along u and add light instead of covering what is behind them.
         self.ribbons = {}
         for ir in build.layers:
@@ -56,55 +64,162 @@ class Renderer:
                 self.ribbons[ir["texture"]] = _mipmaps(np.concatenate([tex, tex], 1))
         self.background = self._stage()
 
+    def aim(self, eye, target, fov: float) -> None:
+        self.eye = np.array(eye, float)
+        fwd = np.array(target, float) - self.eye
+        fwd /= np.linalg.norm(fwd)
+        right = np.cross(fwd, [0, 1, 0]) if abs(fwd[1]) < 0.9999 else np.array([1.0, 0, 0])
+        right /= np.linalg.norm(right)
+        self.view = np.stack([right, np.cross(right, fwd), fwd])
+        self.focal = self.h / 2 / math.tan(math.radians(fov / 2))
+
+    def skin(self, ir: dict[str, Any], opacity: float) -> list[np.ndarray]:
+        return self.textures[ir["texture"], "solid"] if "solid" in ir and opacity >= 0.999 else self.textures[ir["texture"]]
+
     def project(self, p: np.ndarray) -> np.ndarray:
         c = (np.atleast_2d(p) - self.eye) @ self.view.T
         z = np.maximum(c[:, 2], 0.05)
         return np.stack([self.w / 2 + c[:, 0] / z * self.focal, self.h / 2 - c[:, 1] / z * self.focal, c[:, 2]], 1)
 
-    def _stage(self) -> np.ndarray:
-        ys, xs = np.mgrid[0 : self.h, 0 : self.w] + 0.5
-        rays = np.stack([(xs - self.w / 2) / self.focal, (self.h / 2 - ys) / self.focal, np.ones_like(xs)], -1) @ self.view
+    def _stage(self, story: float = 0.0) -> np.ndarray:
+        """The ground, the sky, a block figure for scale and, in the meadow, some things with colors."""
+        ys, xs = np.mgrid[0 : self.h, 0 : self.w].astype(np.float32) + 0.5
+        rays = np.stack([(xs - self.w / 2) / self.focal, (self.h / 2 - ys) / self.focal, np.ones_like(xs)], -1) @ self.view.astype(np.float32)
         t = np.where(rays[..., 1] < -1e-3, (GROUND - self.eye[1]) / np.minimum(rays[..., 1], -1e-3), np.inf)
-        hit = np.isfinite(t) & (t < 400)
+        hit = np.isfinite(t) & (t < (4000 if self.meadow else 400))
         t = np.where(hit, t, 0)
         gx, gz = self.eye[0] + rays[..., 0] * t, self.eye[2] + rays[..., 2] * t
-        fog = np.exp(-np.hypot(gx, gz) / 45)[..., None]
+        away = np.hypot(gx, gz)
         line = ((np.abs(gx / 4 - np.round(gx / 4)) < 0.012) | (np.abs(gz / 4 - np.round(gz / 4)) < 0.012))[..., None]
-        sky = np.array([0.030, 0.042, 0.075])
-        img = np.where(hit[..., None], sky + (np.array([0.075, 0.09, 0.125]) + 0.035 * line) * fog, sky)
-        img = Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8))
-        draw = ImageDraw.Draw(img)
-        # A block figure gives the effect a sense of scale.
-        boxes = [((-1, -3, -.5), (0, -1, .5)), ((0, -3, -.5), (1, -1, .5)), ((-1, -1, -.5), (1, 1, .5)),
-                 ((-2, -1, -.5), (-1, 1, .5)), ((1, -1, -.5), (2, 1, .5)), ((-.6, 1, -.6), (.6, 2.2, .6))]
-        quads = []
-        # How far away the figure is at each pixel, so that it hides what is behind it and nothing else.
+        if self.meadow:
+            up = np.clip(rays[..., 1:2] / np.linalg.norm(rays, axis=-1, keepdims=True), 0, 1) ** 0.6
+            sky = np.array([0.74, 0.86, 0.95]) * (1 - up) + np.array([0.22, 0.48, 0.86]) * up
+            patches = np.sin(gx * 0.21 + 1.3 * np.sin(gz * 0.13)) * np.sin(gz * 0.17 + np.sin(gx * 0.11))
+            grass = np.array([0.27, 0.50, 0.19]) + patches[..., None] * np.array([0.035, 0.05, 0.02]) - 0.02 * line
+            path = np.abs(gx + 2.5 * np.sin(gz * 0.06)) < 3.2
+            grass = np.where(path[..., None], np.array([0.66, 0.56, 0.38]) + patches[..., None] * 0.03, grass)
+            fog = np.exp(-t / 420)[..., None]
+            img = np.where(hit[..., None], sky + (grass - sky) * fog, sky)
+        else:
+            fog = np.exp(-away / 45)[..., None]
+            sky = np.array([0.030, 0.042, 0.075])
+            img = np.where(hit[..., None], sky + (np.array([0.075, 0.09, 0.125]) + 0.035 * line) * fog, sky)
         self.depth = np.full((self.h, self.w), np.inf)
-        for lo, hi in boxes:
-            with np.errstate(divide="ignore", invalid="ignore"):
-                ends = np.stack([(np.array(lo) - self.eye) / rays, (np.array(hi) - self.eye) / rays])
-            enter, leave = ends.min(0).max(-1), ends.max(0).min(-1)
-            self.depth = np.where((enter < leave) & (enter > 0), np.minimum(self.depth, enter), self.depth)
-            c = np.array([[(lo, hi)[i][0], (lo, hi)[j][1], (lo, hi)[k][2]] for i in (0, 1) for j in (0, 1) for k in (0, 1)])
-            for idx, n in (((0, 1, 3, 2), (-1, 0, 0)), ((4, 5, 7, 6), (1, 0, 0)), ((0, 1, 5, 4), (0, -1, 0)),
-                           ((2, 3, 7, 6), (0, 1, 0)), ((0, 2, 6, 4), (0, 0, -1)), ((1, 3, 7, 5), (0, 0, 1))):
-                f = c[list(idx)]
-                if np.dot(self.eye - f.mean(0), n) > 0:
-                    quads.append((np.linalg.norm(f.mean(0) - self.eye), f, 38 + 22 * max(0, np.dot(n, (0.3, 0.9, 0.3)))))
+        ground = np.where(hit, t, np.inf)
+        self.nearest = np.inf
+        shown = np.full((self.h, self.w), np.inf)  # how far the picture is, for the light that falls on it
+        if self.meadow:
+            shown = ground
+            self.depth = ground + 0.02  # nothing shines through the ground, but what lies on it is seen
+            img = np.array(img)
+        else:
+            img = np.asarray(Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8)), np.float32) / 255
+        lift = curves.lookup(self.arm, story / self.build.effect.duration) if self.arm else 0.0
+        for lo, hi, color, turn, pivot in [*(scenery() if self.meadow else []), *figure(lift)]:
+            self._box(img, shown, rays, np.array(lo, float), np.array(hi, float), color, turn, pivot)
         self.nearest = float(self.depth.min())
-        for _, f, s in sorted(quads, key=lambda q: -q[0]):
-            draw.polygon([tuple(p[:2]) for p in self.project(f)], fill=(int(s), int(s * 1.12), int(s * 1.45)))
-        return np.asarray(img, np.float32) / 255
+        for ir in self.worlds:
+            t = (story - ir["start"]) / ir["life"]
+            if 0 <= t < 1:
+                gone = curves.lookup(ir["amount"], t)
+                left = np.array(ir["color"]) / 255
+                gray = img @ np.array([0.30, 0.59, 0.11])
+                img = img + ((0.10 + 1.0 * gray[..., None]) * left * 0.62 - img) * gone
+        if self.live:
+            self._lights(img, np.minimum(shown, ground), rays, story)
+        return img.astype(np.float32)
+
+    def _box(self, img, shown, rays, lo, hi, color, turn, pivot):
+        """One box of the stage. `turn` turns it around `pivot`."""
+        corners = np.array([[(lo, hi)[i][0], (lo, hi)[j][1], (lo, hi)[k][2]] for i in (0, 1) for j in (0, 1) for k in (0, 1)])
+        eye = self.eye
+        if turn is not None:
+            corners, eye = (corners - pivot) @ turn.T + pivot, (self.eye - pivot) @ turn + pivot
+        p = self.project(corners)
+        if p[:, 2].max() < 0.1:
+            return
+        x0, y0, x1, y1 = 0, 0, self.w, self.h
+        if p[:, 2].min() > 0.1:
+            x0, x1 = (int(np.clip(x, 0, self.w)) for x in (p[:, 0].min(), p[:, 0].max() + 1))
+            y0, y1 = (int(np.clip(y, 0, self.h)) for y in (p[:, 1].min(), p[:, 1].max() + 1))
+        if x0 >= x1 or y0 >= y1:
+            return
+        r = rays[y0:y1, x0:x1]
+        r = r if turn is None else r @ turn.astype(np.float32)
+        r = np.where(np.abs(r) < 1e-7, 1e-7, r)
+        ends = np.stack([(lo - eye) / r, (hi - eye) / r])
+        near, far = ends.min(0), ends.max(0)
+        enter, leave = near.max(-1), far.min(-1)
+        there = (enter < leave) & (enter > 0) & (enter < self.depth[y0:y1, x0:x1])
+        if not there.any():
+            return
+        axis = near.argmax(-1)[there]
+        normal = np.eye(3)[axis] * -np.sign(np.take_along_axis(r[there], axis[:, None], 1))
+        if turn is not None:
+            normal = normal @ turn.T
+        light = np.clip(normal @ np.array([0.3, 0.9, 0.3]), 0, None)
+        if self.meadow:
+            img[y0:y1, x0:x1][there] = np.array(color) * (0.55 + 0.5 * light)[:, None]
+        else:
+            img[y0:y1, x0:x1][there] = np.array([1, 1.12, 1.45]) * np.floor(38 + 22 * light)[:, None] / 255
+        self.depth[y0:y1, x0:x1][there] = enter[there]
+        shown[y0:y1, x0:x1][there] = enter[there]
+
+    def _lights(self, img, shown, rays, story):
+        """Light layers brighten what they reach of the stage."""
+        for ir in self.build.layers:
+            if ir["kind"] != "light":
+                continue
+            t = (story - ir["start"]) / ir["life"]
+            if not 0 <= t < 1:
+                continue
+            place = rotation(*ir["rotation"]) @ self.moved(ir, t) + ir["position"] + ir.get("attach_offset", (0, 0, 0))
+            reach = ir["range"] * curves.lookup(ir["scale"], t, 3, 0)
+            c = self.project(place)[0]
+            if c[2] < -reach or reach <= 0:
+                continue
+            seen = np.isfinite(shown) & (np.abs(shown - c[2]) < reach)
+            d = np.linalg.norm(rays[seen] * shown[seen][:, None] + (self.eye - place), axis=-1)
+            power = np.clip(1 - d / reach, 0, 1) ** 2 * ir["brightness"] * curves.lookup(ir["opacity"], t) * 0.35
+            img[seen] += (img[seen] * 1.5 + 0.05) * (np.array(ir["color"]) / 255) * power[:, None]
+
+    def _shot(self, story: float) -> None:
+        """Puts the camera where a cinematic wants it."""
+        eye, target, fov = *self.home, FOV
+        for ir in self.shots:
+            age = story - ir["start"]
+            t = age / ir["life"]
+            if 0 <= t < 1:
+                turn, at = rotation(*ir["rotation"]), np.array(ir["position"], float) + ir.get("attach_offset", (0, 0, 0))
+                a, b = (turn @ [curves.lookup(ir[k], t, 3, c) for c in range(3)] + at for k in ("path", "look_at"))
+                share = min([1.0, *(x / long for x, long in zip((age, ir["life"] - age), ir["blend"]) if long)])
+                share = share * share * (3 - 2 * share)
+                eye, target = eye + (a - eye) * share, target + (b - target) * share
+                fov = fov + (curves.lookup(ir["view"], t) - fov) * share
+        self.aim(eye, target, fov)
+
+    def _shake(self, story: float) -> None:
+        """Like the game, but with other random numbers."""
+        for ir in self.build.layers:
+            t = (story - ir["start"]) / ir["life"] if ir["kind"] == "shake" else -1
+            if 0 <= t < 1:
+                amount = curves.lookup(ir["opacity"], t) * max(0, 1 - np.linalg.norm(self.eye) / ir["range"])
+                x = story * ir["frequency"]
+                n = [math.sin(x * k + p) * math.sin(x * k * 0.61 + p * 2) * amount for k, p in ((2.1, 0), (2.7, 1), (1.9, 2), (2.3, 3), (3.1, 4))]
+                turn = rotation(n[2] * ir["turn"], n[3] * ir["turn"], n[4] * ir["turn"])
+                self.eye = self.eye + (np.array([n[0], n[1], 0]) * ir["strength"]) @ self.view
+                self.view = turn @ self.view
 
     # --- Timeline, mirroring the Luau runtime ---
 
     def instances(self, time: float):
         """Yield (world vertices, uvs, faces, texture, tint, opacity, gain, normals) for everything visible."""
         effect = self.build.effect
+        time = effect.story(time)
         if effect.loop:
             time += effect.duration  # by the second round everything has started
         for ir in self.build.layers:
-            if ir["kind"] in ("light", "sound", "shake"):
+            if ir["kind"] in ("light", "sound", "shake", "camera", "world"):
                 continue
             tint = np.array(ir["color"], np.float32) / 255
             gain = max(ir["brightness"], 0.2)
@@ -126,8 +241,8 @@ class Renderer:
                 if "sweep" in ir:
                     shift = 1 - 2 * curves.lookup(ir["sweep"], t)
                     uvs = np.stack([np.clip(uvs[:, 0] + shift, 0, 1), uvs[:, 1]], 1)
-                yield (verts, uvs, m.mesh.faces, self.textures[ir["texture"]], tint, curves.lookup(ir["opacity"], t),
-                       gain, m.mesh.normals @ rot.T)
+                opacity = curves.lookup(ir["opacity"], t)
+                yield (verts, uvs, m.mesh.faces, self.skin(ir, opacity), tint, opacity, gain, m.mesh.normals @ rot.T)
                 continue
             if ir["kind"] == "take":
                 yield from self._take(ir, time, base_rot, base_pos, tint, gain)
@@ -177,7 +292,7 @@ class Renderer:
         played = t / ir.get("played", 1)
         at = ((played * ir["repeats"]) % 1 if played < 1 else 1) * ir["frames"]
         now = min(int(at), ir["frames"] - 1)
-        tex = self.textures[ir["texture"]]
+        tex = self.skin(ir, opacity)
         if "things" not in ir:
             m = self.build.meshes[ir["meshes"][now]]
             yield (((m.mesh.vertices + m.center) * scale) @ rot.T + origin, m.mesh.uvs, m.mesh.faces, tex, tint, opacity,
@@ -254,11 +369,25 @@ class Renderer:
                    tex, tint, float(fade[i] + fade[i + 1]) / 2, gain, None)
 
     def frame(self, time: float) -> Image.Image:
+        if self.live:
+            story = self.build.effect.story(time)
+            if self.shots:
+                self._shot(story)
+                self._shake(story)
+            self.background = self._stage(story)
         img = self.background.copy()
         batches = [(float((((inst[0].min(0) + inst[0].max(0)) / 2 - self.eye) @ self.view.T)[2]), inst)
                    for inst in self.instances(time)]
-        for _, inst in sorted(batches, key=lambda b: -b[0]):
+        solid = [b for b in batches if id(b[1][3]) in self.opaque]
+        if solid:
+            behind, nearest = self.depth, self.nearest
+            self.depth, self.nearest = behind.copy(), 0.0
+            for _, inst in sorted(solid, key=lambda b: b[0]):
+                self._draw(img, *inst, solid=True)
+        for _, inst in sorted((b for b in batches if id(b[1][3]) not in self.opaque), key=lambda b: -b[0]):
             self._draw(img, *inst)
+        if solid:
+            self.depth, self.nearest = behind, nearest
         self._bloom(img)
         # Soft shoulder, so overlapping highlights roll off instead of clipping.
         img = np.where(img > 0.8, 0.8 + 0.2 * (1 - np.exp(-(img - 0.8) / 0.2)), img)
@@ -276,9 +405,34 @@ class Renderer:
             total += np.asarray(blur, np.float32) / 255 * weight
         img += total
 
-    def _draw(self, img, verts, uvs, faces, tex, tint, opacity, gain, normals):
+    def _clip(self, verts, uvs, faces, normals, near=0.12):
+        """Cuts off the part of each triangle that is behind the camera."""
+        z = (verts - self.eye) @ self.view[2]
+        ahead = (z > near)[faces]
+        many = ahead.sum(1)
+        if (many == 3).all():
+            return verts, uvs, faces, normals
+        new_verts, new_uvs, new_faces, new_normals, count = [verts], [uvs], [faces[many == 3]], [normals], len(verts)
+        for f in faces[(many > 0) & (many < 3)]:
+            corners = []
+            for a, b in zip(f, np.roll(f, -1)):
+                if z[a] > near:
+                    corners.append((a, a, 0.0))
+                if (z[a] > near) != (z[b] > near):
+                    corners.append((a, b, (near - z[a]) / (z[b] - z[a])))
+            a, b, t = (np.array(x) for x in zip(*corners))
+            for old, new in ((verts, new_verts), (uvs, new_uvs), (normals, new_normals)):
+                if old is not None:
+                    new.append(old[a] + (old[b] - old[a]) * t[:, None])
+            new_faces.append(np.array([[count, count + i, count + i + 1] for i in range(1, len(a) - 1)]))
+            count += len(a)
+        return (np.concatenate(new_verts), np.concatenate(new_uvs), np.concatenate(new_faces),
+                None if normals is None else np.concatenate(new_normals))
+
+    def _draw(self, img, verts, uvs, faces, tex, tint, opacity, gain, normals, solid=False):
         if opacity <= 0.003:
             return
+        verts, uvs, faces, normals = self._clip(verts, uvs, faces, normals)
         p = self.project(verts)
         th, tw = tex[0].shape[:2]
         order = np.argsort(-p[faces, 2].mean(1))
@@ -308,6 +462,8 @@ class Renderer:
                     if not len(q):
                         continue
                     near = q.sum(1)
+            if solid:
+                self.depth[y0:y1, x0:x1][inside] = 1 / near
             uv = q @ uvs[f] / near[:, None]
             # Pick the copy with about one texel per pixel, as a graphics card does.
             e1, e2 = uvs[f[1]] - uvs[f[0]], uvs[f[2]] - uvs[f[0]]
@@ -322,6 +478,43 @@ class Renderer:
             glow = shade * (0.55 + 0.30 * gain)
             region = img[y0:y1, x0:x1]
             region[inside] = region[inside] * (1 - alpha) + px[:, :3] * opacity * tint * glow
+
+
+def scenery() -> list[tuple]:
+    """Houses and trees of the meadow: corners, color, and no turn."""
+    rng, out = np.random.default_rng(5), []
+
+    def box(x, y, z, w, h, d, color):
+        out.append(((x - w / 2, y, z - d / 2), (x + w / 2, y + h, z + d / 2), color, None, None))
+
+    for i in range(34):
+        a, r = i * 2.39996, 47 + 75 * ((i + 0.5) / 34) ** 0.8
+        x, z = math.sin(a) * r, math.cos(a) * r
+        if abs(x) < 7:
+            continue
+        if i % 4 == 0:
+            w, h, d = rng.uniform(10, 15), rng.uniform(7, 11), rng.uniform(10, 14)
+            box(x, GROUND, z, w, h, d, [(0.86, 0.80, 0.66), (0.78, 0.42, 0.34), (0.55, 0.68, 0.80)][i // 4 % 3])
+            for k in range(3):
+                box(x, GROUND + h + k * 1.4, z, w * (1.12 - 0.36 * k), 1.4, d * 1.08, [(0.62, 0.22, 0.17), (0.30, 0.34, 0.46)][i // 8 % 2])
+            box(x, GROUND, z, 2.4, 4.2, d + 0.4, (0.34, 0.22, 0.14))
+        else:
+            h = rng.uniform(6, 10)
+            green = np.array([0.20, 0.46, 0.17]) * rng.uniform(0.8, 1.25)
+            box(x, GROUND, z, 1.5, h, 1.5, (0.42, 0.29, 0.18))
+            box(x, GROUND + h * 0.55, z, 7, h * 0.55, 7, tuple(green))
+            box(x, GROUND + h * 1.05, z, 4.6, h * 0.38, 4.6, tuple(green * 1.15))
+    return out
+
+
+def figure(lift: float) -> list[tuple]:
+    """The block figure that shows how large the effect is, with its right arm held up as far as `lift` says."""
+    skin, shirt, legs = (0.93, 0.76, 0.60), (0.24, 0.26, 0.32), (0.16, 0.17, 0.22)
+    turn = rotation(math.radians(158) * lift, 0, math.radians(-10) * lift) if lift else None
+    pivot = np.array([1.5, 0.8, 0.0])
+    return [((-1, -3, -.5), (0, -1, .5), legs, None, None), ((0, -3, -.5), (1, -1, .5), legs, None, None),
+            ((-1, -1, -.5), (1, 1, .5), shirt, None, None), ((-2, -1, -.5), (-1, 1, .5), shirt, None, None),
+            ((1, -1, -.5), (2, 1, .5), shirt, turn, pivot), ((-.6, 1, -.6), (.6, 2.2, .6), skin, None, None)]
 
 
 def particle_offset(ir: dict[str, Any], row: np.ndarray, age: float) -> np.ndarray:
@@ -372,7 +565,7 @@ def contact_sheet(build: Build, frames=9, cols=3, width=480, height=270, camera=
     rows = -(-frames // cols)
     sheet = Image.new("RGB", (cols * width, rows * height))
     for i in range(frames):
-        time = build.effect.duration * (i + 0.5) / frames
+        time = build.effect.seconds * (i + 0.5) / frames
         im = r.frame(time)
         ImageDraw.Draw(im).text((8, 6), f"{time:.2f}s", fill=(200, 220, 240))
         sheet.paste(im, ((i % cols) * width, (i // cols) * height))
@@ -381,4 +574,32 @@ def contact_sheet(build: Build, frames=9, cols=3, width=480, height=270, camera=
 
 def animation(build: Build, fps=20, width=480, height=270, camera=None) -> list[Image.Image]:
     r = Renderer(build, width, height, camera)
-    return [r.frame(i / fps) for i in range(max(1, round(build.effect.duration * fps)))]
+    return [r.frame(i / fps) for i in range(max(1, round(build.effect.seconds * fps)))]
+
+
+def _begin(*settings) -> None:
+    global _renderer
+    _renderer = Renderer(*settings)
+
+
+def _picture(time: float) -> bytes:
+    return _renderer.frame(time).tobytes()
+
+
+def video(build: Build, path, fps=30, width=1280, height=720, camera=None, jobs: int | None = None) -> None:
+    """Writes an MP4 with ffmpeg, drawing on every processor core."""
+    import os
+    import subprocess
+    from concurrent.futures import ProcessPoolExecutor
+
+    times = [i / fps for i in range(max(1, round(build.effect.seconds * fps)))]
+    command = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{width}x{height}",
+               "-r", str(fps), "-i", "-", "-c:v", "libx264", "-crf", "17", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(path)]
+    with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
+        # The pool ends first: its processes hold the pipe open, and ffmpeg would wait for them for ever.
+        with ProcessPoolExecutor(jobs or os.cpu_count(), initializer=_begin, initargs=(build, width, height, camera)) as pool:
+            for picture in pool.map(_picture, times, chunksize=2):
+                encoder.stdin.write(picture)
+        encoder.stdin.close()
+        if encoder.wait():
+            raise OSError("ffmpeg could not write the video")

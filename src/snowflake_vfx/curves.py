@@ -1,6 +1,6 @@
 """Easing functions and keyframe tracks.
 
-Tracks are sampled to a fixed number of evenly spaced values at compile time. The Luau runtime and
+Tracks are sampled to evenly spaced values at compile time, more of them when a long layer needs it. The Luau runtime and
 the offline renderer both interpolate those samples linearly, so they cannot drift apart.
 """
 
@@ -94,16 +94,33 @@ def _vec(v) -> tuple[float, float, float]:
     return tuple(v) if isinstance(v, (tuple, list)) else (v, v, v)
 
 
-def sample(keys: Sequence[Sequence]) -> list[float]:
-    return [round(float(evaluate(keys, i / (SAMPLES - 1))), 4) for i in range(SAMPLES)]
+def sample(keys: Sequence[Sequence], seconds: float = 0) -> list[float]:
+    return [row[0] for row in _rows(keys, seconds)]
 
 
-def sample_vec(keys: Sequence[Sequence]) -> list[float]:
+def sample_vec(keys: Sequence[Sequence], seconds: float = 0) -> list[float]:
     """Flattened x, y, z triples."""
-    out: list[float] = []
-    for i in range(SAMPLES):
-        out += [round(float(c), 4) for c in _vec(evaluate(keys, i / (SAMPLES - 1)))]
-    return out
+    return [c for row in _rows(keys, seconds) for c in row]
+
+
+def _rows(keys: Sequence[Sequence], seconds: float) -> list[tuple[float, ...]]:
+    """The track's samples: 33, or up to 257 when it lasts longer than two seconds and 33 would blur it."""
+
+    def rows(count: int) -> list[tuple[float, ...]]:
+        return [tuple(round(float(c), 4) for c in _vec(evaluate(keys, i / (count - 1)))) for i in range(count)]
+
+    parts = min(8, 2 ** max(0, math.ceil(math.log2(max(seconds, 1e-6) / 2))))
+    if parts == 1:
+        return rows(SAMPLES)
+    fine = rows((SAMPLES - 1) * parts + 1)
+    spread = max(max(c) - min(c) for c in zip(*fine))
+    while parts > 1:
+        # Half as many samples will do if the ones between them lie on straight lines.
+        off = max(abs(b - (a + c) / 2) for x, y, z in zip(fine[::2], fine[1::2], fine[2::2]) for a, b, c in zip(x, y, z))
+        if off > 0.004 * spread + 1e-4:
+            break
+        fine, parts = fine[::2], parts // 2
+    return fine
 
 
 def lookup(samples: Sequence[float], t: float, width: int = 1, channel: int = 0) -> float:

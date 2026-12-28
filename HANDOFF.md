@@ -3,7 +3,7 @@
 For whoever continues this work, human or AI. Update this file at the end of every work session: replace what is out of
 date instead of adding a log. Everything needed to continue is in this repository.
 
-Last updated: 2026-12-28, version 0.9.0.
+Last updated: 2026-12-28, version 0.10.0.
 
 ## What this is
 
@@ -18,6 +18,7 @@ guessing: `--json`, stable error codes, the same output for the same input. `REA
 | Bake, validate, inspect, render, watch, optimize | Works; tested automatically |
 | Live preview, automatic updates, profile, publish | Works; tried in Roblox Studio 0.751 |
 | Glow, beams, trails, sound, camera shake, loops, auras | Automatic tests pass; Studio check in progress |
+| Cinematics (0.10): `camera` and `world` layers, `stops`, `solid`, `gear`/`hand`/`numeral`, `render --video`; template `last_second` | Automatic tests pass, looks right in `snowflake render`; **not yet seen in Studio** |
 | Materials, curve presets, `animation.move`, `compose` | Work in Studio, except for the faults below |
 | Auras from parts (0.8): `shell`, `bolt`, `lash` meshes, `copies`, `toward_camera`, particle `flipbook`, `recolor` | Automatic tests pass, looks right in `snowflake render`; **not yet seen in Studio** |
 | Simulations (0.9): `simulation` layers, 42 of them, `simulations`, `simulate` | Automatic tests pass, looks right in `snowflake render`; **not yet seen in Studio** |
@@ -39,6 +40,10 @@ mesh, texture, cache and Roblox modules free of effect-specific code where that 
 ## Decisions to respect
 
 - The look of `ice_combo` is approved. Do not change its output. A dimmer version is on the branch `softer-glow`.
+- `last_second` follows a prompt of the owner: gold and bronze only for the clock, white-hot only for the hands and the
+  strike, blue only when time breaks, and one climax that hits five times harder than anything before it.
+- The caster's own movement belongs to Snowflake Animation, which is not started. `preview.arm` only poses the figure that
+  `render` draws.
 - Glow is optional for each effect and layer, and off by default.
 - Uploads to Roblox are permanent and belong to the owner's account. Ask before every upload; `publish --dry-run` lists
   them. Never save or publish the owner's game without being asked.
@@ -99,5 +104,8 @@ code are skipped. CI runs on Linux and Windows for every push to `main`.
 ## Known limits
 
 - A player who has never loaded a published effect may see white shapes the first time. It was seen once, right after the upload.
+- Studio refuses scripts over 200,000 characters. Effect data longer than `roblox.CHUNK` therefore travels as zstd-packed
+  JSON in `Data_1`, `Data_2`, ... (`{ packed = n }` in `Data`); live updates always do. Shorter data stays readable.
+- Tracks have 33 samples; layers over two seconds get up to 257 when 33 would blur them (`curves._rows`).
 - `snowflake render` shows less glow than Studio, because Studio multiplies textures by `EmissiveStrength`.
 - Gravity on a layer that is tilted by `transform.rotation` tilts with it.

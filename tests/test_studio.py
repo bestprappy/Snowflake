@@ -27,6 +27,10 @@ def fake(project, monkeypatch):  # noqa: F811
     return configure
 
 
+def unpacked(parts):
+    return json.loads(zstandard.ZstdDecompressor().decompress(base64.b64decode("".join(parts))))
+
+
 def calls(log):
     return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
 
@@ -80,7 +84,7 @@ def test_live_watch_sends_only_what_changed(fake, project, monkeypatch):  # noqa
     assert "(1 of 2 textures sent)" in out and "(0 of 2 textures sent)" in out
     first, second = (json.loads((project / f"update{i}.json").read_text()) for i in (1, 2))
     assert "Texture_second_1" in first and "Texture_glow_1" not in first
-    data = json.loads("".join(second[k] for k in sorted(second) if k.startswith("Data_")))
+    data = unpacked([second[k] for k in sorted(second) if k.startswith("Data_")])
     assert data["layers"][0]["items"][8] == 7 and not any(k.startswith("Texture") for k in second)
     # The place itself was kept up to date too, without sending unchanged parts again.
     sent = json.loads((project / "sources.json").read_text(encoding="utf-8"))

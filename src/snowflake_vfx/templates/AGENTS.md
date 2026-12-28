@@ -24,6 +24,8 @@ Effects live in `effects/<name>.sfx.yaml`. Edit those files, never anything unde
 12. `snowflake simulations` lists 42 simulations (water, cloth, breaking, explosions, growth, swarms) and `snowflake
     simulations <name>` its settings. `snowflake simulate <name> <effect> --set key=value` writes an effect file with it.
     In your own file, use a layer of `type: simulation`, or `type: flipbook` for a flat one that faces the camera.
+13. For a cinematic, use layers of `type: camera` (one per shot) and `type: world` (drains the game's colors), and `stops`
+    to hold everything still; the template `last_second` shows all of it. `snowflake render <name> --video` writes an MP4.
 
 Add `--json` to get machine-readable output on stdout. Exit codes: 0 success, 1 effect or build problem, 2 wrong usage.
 The same effect file and seed always produce the same effect.

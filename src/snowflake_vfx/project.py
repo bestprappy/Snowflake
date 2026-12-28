@@ -237,7 +237,7 @@ LENGTHS = {
     "flipbook": ("size", "spawn_radius", "toward_camera"), "sprite": ("size", "toward_camera"), "light": ("range",),
     "simulation": ("scale", "toward_camera"),
     "beam": ("start_point", "end_point", "bend", "width", "end_width"), "trail": ("width", "path"), "sound": (),
-    "camera_shake": ("strength", "range"),
+    "camera_shake": ("strength", "range"), "camera": ("path", "look_at"), "world": (),
 }
 
 
@@ -252,7 +252,7 @@ def scaled(layer: Any, k: float) -> Any:
     def track(keys: Any) -> Any:
         return keys and [(key[0], grow(key[1]), *key[2:]) for key in keys]
 
-    change = {f: track(layer.path) if f == "path" else grow(getattr(layer, f)) for f in LENGTHS[layer.type]}
+    change = {f: track(getattr(layer, f)) if f in ("path", "look_at") else grow(getattr(layer, f)) for f in LENGTHS[layer.type]}
     if layer.type == "light":
         change["range"] = min(change["range"], 60.0)
     if layer.type == "camera_shake":

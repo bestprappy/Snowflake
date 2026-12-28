@@ -6,6 +6,9 @@ local AssetService = game:GetService("AssetService")
 local ContentProvider = game:GetService("ContentProvider")
 local EncodingService = game:GetService("EncodingService")
 local GuiService = game:GetService("GuiService")
+local HttpService = game:GetService("HttpService")
+local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
@@ -93,14 +96,18 @@ local function need(value, what: string)
 	return value
 end
 
-local function loadImage(container: Instance, id: string, info)
-	local parts = table.create(info.chunks)
-	for i = 1, info.chunks do
-		local part = container:WaitForChild(`Texture_{id}_{i}`)
+local function unpackParts(container: Instance, name: string, count: number): buffer
+	local parts = table.create(count)
+	for i = 1, count do
+		local part = container:WaitForChild(`{name}_{i}`)
 		parts[i] = if part:IsA("StringValue") then part.Value else require(part :: ModuleScript)
 	end
 	local packed = EncodingService:Base64Decode(buffer.fromstring(table.concat(parts)))
-	local pixels = EncodingService:DecompressBuffer(packed, Enum.CompressionAlgorithm.Zstd)
+	return EncodingService:DecompressBuffer(packed, Enum.CompressionAlgorithm.Zstd)
+end
+
+local function loadImage(container: Instance, id: string, info)
+	local pixels = unpackParts(container, `Texture_{id}`, info.chunks)
 	local size = Vector2.new(info.width, info.height)
 	local image = need(AssetService:CreateEditableImage({ Size = size }), "an image")
 	image:WritePixelsBuffer(Vector2.zero, size, pixels)
@@ -167,17 +174,41 @@ local function editableCopy(content)
 	return editable, uvs
 end
 
+-- Everything stands still at a stop, so the moment that is shown falls behind the clock.
+local function stopped(data): number
+	local seconds = 0
+	for _, stop in data.stops or {} do
+		seconds += stop.seconds
+	end
+	return seconds
+end
+
+local function story(data, time: number): number
+	for _, stop in data.stops or {} do
+		if time <= stop.at then
+			break
+		end
+		time = math.max(stop.at, time - stop.seconds)
+	end
+	return time
+end
+
 function Runtime.new(container: Instance, data)
+	if data.packed then
+		data = HttpService:JSONDecode(buffer.tostring(unpackParts(container, "Data", data.packed)))
+	end
 	return setmetatable({
 		data = data,
 		container = container,
-		duration = data.duration,
+		duration = data.duration + stopped(data),
 		images = nil,
 		editables = {}, -- what destroy has to give back
 		meshes = {},
 		idle = {},
 		active = {},
 		shaking = {}, -- camera offset per playing shake
+		shot = nil, -- what the camera layers show now
+		home = nil, -- the camera as it was before
 	}, Runtime)
 end
 
@@ -756,7 +787,7 @@ local function shakeCamera(self)
 	end)
 	RunService:BindToRenderStep("SnowflakeShake", Enum.RenderPriority.Camera.Value + 1, function()
 		local camera = Workspace.CurrentCamera
-		if camera and next(self.shaking) then
+		if camera and next(self.shaking) and not self.home then -- a cinematic shakes by itself
 			before = camera.CFrame
 			local at = before
 			for _, offset in self.shaking do
@@ -787,6 +818,117 @@ function Runtime:_updateShake(slot, t: number, time: number, dim: number)
 		self.shakes = true
 		shakeCamera(self)
 	end
+end
+
+-- A cinematic camera. It is only for the player who wears the effect, not for everybody who sees it.
+function Runtime:_updateCamera(rig, slot, t: number, dim: number)
+	local layer = slot.layer
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	if t < 0 or t >= 1 or not rig.cinematic then
+		return
+	end
+	if not self.home then
+		self.home = { kind = camera.CameraType, view = camera.FieldOfView, at = camera.CFrame }
+		camera.CameraType = Enum.CameraType.Scriptable
+	end
+	local frame = slot.origin * layerFrame(layer)
+	local function point(track): Vector3
+		return frame * Vector3.new(sampleTrack(track, t, 3, 0), sampleTrack(track, t, 3, 1), sampleTrack(track, t, 3, 2))
+	end
+	local eye, target = point(layer.path), point(layer.look_at)
+	-- Looking straight down, the way forward is the top of the picture.
+	local up = if math.abs((target - eye).Unit.Y) > 0.9999 then frame.LookVector else Vector3.yAxis
+	local at, view = CFrame.lookAt(eye, target, up), sampleTrack(layer.view, t, 1, 0)
+	local age, share = t * layer.life, dim
+	if layer.blend[1] > 0 then
+		share = math.min(share, age / layer.blend[1])
+	end
+	if layer.blend[2] > 0 then
+		share = math.min(share, (layer.life - age) / layer.blend[2])
+	end
+	if share < 1 then
+		share = share * share * (3 - 2 * share)
+		at, view = self.home.at:Lerp(at, share), self.home.view + (view - self.home.view) * share
+	end
+	self.shot = { rig = rig, at = at, view = view }
+end
+
+-- Shows what the camera layers of a rig asked for, or gives the camera back when they are over.
+function Runtime:_film(rig)
+	local shot, home = self.shot, self.home
+	local camera = Workspace.CurrentCamera
+	if shot and shot.fresh ~= false and shot.rig == rig then
+		shot.fresh = false
+		local at = shot.at
+		for _, offset in self.shaking do
+			at *= offset
+		end
+		camera.CFrame, camera.FieldOfView = at, shot.view
+	elseif home and shot and shot.rig == rig then
+		self.home, self.shot = nil, nil
+		camera.CameraType, camera.FieldOfView = home.kind, home.view
+		if home.kind == Enum.CameraType.Scriptable then
+			camera.CFrame = home.at
+		end
+	end
+end
+
+-- Takes the light out of the world. Effects shine by themselves and keep their colors.
+local DRAINED = { Brightness = 0, EnvironmentDiffuseScale = 0, EnvironmentSpecularScale = 0 }
+
+function Runtime:_updateWorld(slot, t: number, dim: number)
+	local layer = slot.layer
+	local amount = if t >= 0 and t < 1 then sampleTrack(layer.amount, t, 1, 0) * dim else 0
+	local before = slot.before
+	if amount <= 0 then
+		if before then
+			slot.before = nil
+			for name, value in before.light do
+				Lighting[name] = value
+			end
+			if before.made then
+				before.air:Destroy()
+			else
+				for name, value in before.haze do
+					before.air[name] = value
+				end
+			end
+		end
+		return
+	end
+	local color = Color3.fromRGB(layer.color[1], layer.color[2], layer.color[3])
+	if not before then
+		local light = { Ambient = Lighting.Ambient, OutdoorAmbient = Lighting.OutdoorAmbient }
+		for name in DRAINED do
+			light[name] = Lighting[name]
+		end
+		-- The haze of the air covers the sky, which has its own light.
+		local air = Lighting:FindFirstChildOfClass("Atmosphere")
+		local made = air == nil
+		if not air then
+			air = Instance.new("Atmosphere")
+			air.Density, air.Haze, air.Glare = 0, 0, 0
+			air.Parent = Lighting
+		end
+		before = { light = light, air = air, made = made, haze = {
+			Density = air.Density, Haze = air.Haze, Glare = air.Glare, Color = air.Color, Decay = air.Decay,
+		} }
+		slot.before = before
+	end
+	for name, value in DRAINED do
+		Lighting[name] = before.light[name] + (value - before.light[name]) * amount
+	end
+	Lighting.Ambient = before.light.Ambient:Lerp(color, amount)
+	Lighting.OutdoorAmbient = before.light.OutdoorAmbient:Lerp(color, amount)
+	local air, haze = before.air, before.haze
+	local dark = Color3.new(color.R * 0.35, color.G * 0.35, color.B * 0.35)
+	air.Density = haze.Density + (0.45 - haze.Density) * amount
+	air.Haze = haze.Haze + (10 - haze.Haze) * amount
+	air.Glare = haze.Glare * (1 - amount)
+	air.Color, air.Decay = haze.Color:Lerp(dark, amount), haze.Decay:Lerp(dark, amount)
 end
 
 -- Where an effect that plays on something is now, or nil once that thing is gone.
@@ -859,8 +1001,13 @@ function Runtime:_update(rig, time: number, speed: number?, dim: number, ending:
 			updateSound(slot, age, round, speed)
 		elseif kind == "shake" then
 			self:_updateShake(slot, age / layer.life, time, dim)
+		elseif kind == "camera" then
+			self:_updateCamera(rig, slot, age / layer.life, dim)
+		elseif kind == "world" then
+			self:_updateWorld(slot, age / layer.life, dim)
 		end
 	end
+	self:_film(rig)
 end
 
 -- Build the first rig ahead of time. Yields.
@@ -887,9 +1034,9 @@ end
 
 -- Play at a CFrame, where -Z is forward and the origin is the character's root, or on a character, model or part
 -- that the effect then follows. Returns { stop, setSpeed }. A looping effect plays until stop is called;
--- stop(seconds) fades it out. `time` starts partway through and `pause` holds the effect at a moment.
+-- stop(seconds) fades it out. `camera = false` leaves the camera alone. `time` starts partway through and `pause` holds the effect at a moment.
 -- ParticleEmitters cannot start partway through, so use `pause` to look at one moment of a published effect.
-function Runtime:play(target: CFrame | Instance, options: { speed: number?, time: number?, pause: number? }?)
+function Runtime:play(target: CFrame | Instance, options: { speed: number?, time: number?, pause: number?, camera: boolean? }?)
 	assert(RunService:IsClient(), "Snowflake effects play on the client; call this from a LocalScript")
 	local start = targetFrame(target)
 	assert(start, "Snowflake cannot play on something that is not in the Workspace")
@@ -898,8 +1045,12 @@ function Runtime:play(target: CFrame | Instance, options: { speed: number?, time
 	local time = if options and options.time then options.time else 0
 	local pause = options and options.pause
 	local dim, fade = 1, nil
+	-- Not for a player who only watches somebody else.
+	local wearer = if typeof(target) == "Instance" then Players:GetPlayerFromCharacter(target) else nil
+	rig.cinematic = not (options and options.camera == false) and (wearer == nil or wearer == Players.LocalPlayer)
 	local handle = {}
 	local connection
+	local shown = nil
 
 	function handle.stop(seconds: number?)
 		if not connection then
@@ -922,7 +1073,7 @@ function Runtime:play(target: CFrame | Instance, options: { speed: number?, time
 
 	self:_place(rig, target, start, true)
 	rig.folder.Parent = Workspace
-	self:_update(rig, time, nil, dim, false)
+	self:_update(rig, story(self.data, time), nil, dim, false)
 	connection = RunService.RenderStepped:Connect(function(dt)
 		time += dt * speed
 		if pause and time >= pause then
@@ -936,7 +1087,9 @@ function Runtime:play(target: CFrame | Instance, options: { speed: number?, time
 			handle.stop()
 		else
 			self:_place(rig, target, at, false)
-			self:_update(rig, time, speed, dim, fade ~= nil)
+			local now = story(self.data, time)
+			self:_update(rig, now, if now == shown then 0 else speed, dim, fade ~= nil)
+			shown = now
 		end
 	end)
 	self.active[handle] = true

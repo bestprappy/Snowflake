@@ -608,6 +608,7 @@ def render_command(
     at: Annotated[float | None, typer.Option(min=0, help="Render one frame at this time in seconds")] = None,
     fps: Annotated[int, typer.Option(min=1, max=50)] = 20,
     gif: Annotated[bool, typer.Option("--gif/--no-gif", help="Also write an animation")] = True,
+    video: Annotated[bool, typer.Option("--video", help="Write an MP4 at 1280x720 instead; needs ffmpeg and takes minutes")] = False,
     out: Annotated[Path | None, typer.Option("--out", "-o", help="Default: build/<effect>/render")] = None,
     json_out: JsonFlag = False,
 ):
@@ -620,6 +621,11 @@ def render_command(
     if at is not None:
         paths.append(folder / f"frame_{at:.2f}.png")
         render.Renderer(result.build, 960, 540, view).frame(at).save(paths[-1])
+    elif video:
+        if not shutil.which("ffmpeg"):
+            raise SnowflakeError.make("SF005", "--video needs ffmpeg", hint="Install it from ffmpeg.org, or leave out --video")
+        paths.append(folder / f"{result.effect.name}.mp4")
+        render.video(result.build, paths[-1], fps, camera=view)
     else:
         paths.append(folder / "contact_sheet.png")
         render.contact_sheet(result.build, camera=view).save(paths[-1])
