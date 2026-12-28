@@ -1,0 +1,132 @@
+{
+  "blank": {
+    "cost": {
+      "images": 1,
+      "overdraw_risk": "low",
+      "peak_particles": 1,
+      "texture_mib": 0.1,
+      "triangles": 0
+    },
+    "description": "Almost nothing, to start from",
+    "layers": 1,
+    "loop": false,
+    "recipe": "dcb4b5a066f07340",
+    "seconds": 1.0,
+    "tags": [
+      "start"
+    ],
+    "types": [
+      "sprite"
+    ]
+  },
+  "fire_burst": {
+    "cost": {
+      "images": 4,
+      "overdraw_risk": "medium",
+      "peak_particles": 40,
+      "texture_mib": 4.0,
+      "triangles": 80
+    },
+    "description": "An explosion with a flash, a shock ring, fire and embers",
+    "layers": 5,
+    "loop": false,
+    "recipe": "811440f81b925959",
+    "seconds": 1.6,
+    "tags": [
+      "fire",
+      "explosion",
+      "impact"
+    ],
+    "types": [
+      "flipbook",
+      "light",
+      "mesh",
+      "particles",
+      "sprite"
+    ]
+  },
+  "ice_combo": {
+    "cost": {
+      "images": 10,
+      "overdraw_risk": "medium",
+      "peak_particles": 59,
+      "texture_mib": 8.8,
+      "triangles": 637
+    },
+    "description": "Two crossing ice slashes and a frozen ground slam",
+    "layers": 14,
+    "loop": false,
+    "recipe": "1396e291d61e8539",
+    "seconds": 2.2,
+    "tags": [
+      "ice",
+      "slash",
+      "sword",
+      "impact"
+    ],
+    "types": [
+      "flipbook",
+      "light",
+      "mesh",
+      "particles",
+      "sprite"
+    ]
+  },
+  "last_second": {
+    "cost": {
+      "images": 25,
+      "overdraw_risk": "high",
+      "peak_particles": 258,
+      "texture_mib": 25.6,
+      "triangles": 18138
+    },
+    "description": "A cinematic ultimate: the caster stops time and a colossal clock is built around one second",
+    "layers": 99,
+    "loop": false,
+    "recipe": "10fec694a6020010",
+    "seconds": 14.3,
+    "tags": [
+      "cinematic",
+      "time",
+      "clock",
+      "explosion",
+      "sound"
+    ],
+    "types": [
+      "camera",
+      "camera_shake",
+      "flipbook",
+      "light",
+      "mesh",
+      "particles",
+      "simulation",
+      "sound",
+      "sprite",
+      "world"
+    ]
+  },
+  "slash": {
+    "cost": {
+      "images": 3,
+      "overdraw_risk": "low",
+      "peak_particles": 25,
+      "texture_mib": 5.1,
+      "triangles": 89
+    },
+    "description": "One ice blade with flying crystals and a puff of frost",
+    "layers": 3,
+    "loop": false,
+    "recipe": "e096fa35bb245fe2",
+    "seconds": 1.5,
+    "tags": [
+      "ice",
+      "slash",
+      "sword"
+    ],
+    "types": [
+      "flipbook",
+      "mesh",
+      "particles"
+    ]
+  }
+}

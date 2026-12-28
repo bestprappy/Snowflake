@@ -1,6 +1,8 @@
 # A compact slash: one blade, flying crystals and a puff of frost.
 version: 1
 name: slash
+description: One ice blade with flying crystals and a puff of frost
+tags: [ice, slash, sword]
 target: roblox
 seed: 42
 duration: 1.5

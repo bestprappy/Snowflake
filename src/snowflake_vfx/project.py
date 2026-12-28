@@ -141,7 +141,7 @@ def load_with_sources(path: Path, inside: tuple[Path, ...] = ()) -> tuple[Effect
 
 def find_part(name: str, folder: Path, where: str | None = None) -> Path:
     """An effect that another one uses: from the same folder, or a template."""
-    for place in (folder, TEMPLATES, AURAS, AURA_PARTS):
+    for place in (folder, folder.parent / "templates", TEMPLATES, AURAS, AURA_PARTS):
         for suffix in SUFFIXES:
             if (place / (name + suffix)).is_file():
                 return place / (name + suffix)

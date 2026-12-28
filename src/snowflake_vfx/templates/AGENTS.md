@@ -2,7 +2,8 @@
 
 Effects live in `effects/<name>.sfx.yaml`. Edit those files, never anything under `build/`.
 
-1. `snowflake schema` prints the JSON schema of the effect format; `snowflake templates` lists starting points.
+1. `snowflake schema` prints the JSON schema of the effect format; `snowflake templates` lists starting points
+   with their tags and costs.
 2. `snowflake new <name> --template ice_combo` creates an effect.
 3. `snowflake validate <name> --json` reports problems with stable codes and the path of the field to fix.
 4. `snowflake render <name> --json` draws a contact sheet and a GIF. Look at them and adjust the effect.

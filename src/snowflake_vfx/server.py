@@ -145,8 +145,18 @@ def make_server(folder: Path) -> MCPServer:
             return run(cli.simulations, name)
         if kind == "materials":
             return run(cli.material_list, project=root)
-        return run({"templates": cli.templates_command, "sounds": cli.sound_list, "curves": cli.animate,
+        if kind == "templates":
+            return run(cli.templates_list, project=root)
+        return run({"sounds": cli.sound_list, "curves": cli.animate,
                     "aura_styles": cli.aura_styles, "aura_parts": cli.aura_parts}[kind])
+
+    @server.tool(annotations=READS, structured_output=False)
+    def look_at_template(name: Annotated[str, Field(description="See list_items templates")]) -> list:
+        """See what a template looks like over time, before you start from it."""
+        item = cli.library.everything(root).get(name)
+        if not item or not item["picture"]:
+            raise fail([{"code": "SF005", "message": f"No picture of a template named '{name}'"}])
+        return [item.get("description", ""), Image(path=item["picture"])]
 
     @server.tool(annotations=READS)
     def read_effect(name: Name) -> str:

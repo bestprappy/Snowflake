@@ -100,7 +100,8 @@ from sweeping slashes. Sprites and flipbooks up to 40 studs become real `Particl
 
 | Command | Purpose |
 | --- | --- |
-| `init`, `new`, `templates` | Set up a project; create an effect from a template |
+| `init`, `new` | Set up a project; create an effect from a template |
+| `templates`, `templates gallery`, `templates install` | Browse templates; get more from a folder or Git |
 | `bake` | Compile an effect into `build/<name>/` |
 | `preview` | Play the effect in Studio: in a separate place, or with `--live` in the open one |
 | `render` | Draw a contact sheet and GIF without Studio |
@@ -122,6 +123,20 @@ from sweeping slashes. Sprites and flipbooks up to 40 studs become real `Particl
 | `schema`, `codes`, `doctor` | Effect format, error codes, installed tools |
 
 `--help` works on every command. `--quality mobile` builds a cheaper version of the same effect.
+
+### Templates
+
+```
+snowflake templates --tag ice                                   # what there is, with its cost
+snowflake templates gallery                                     # the same with pictures, as a web page
+snowflake templates install https://github.com/someone/effects  # or a folder; add names when it holds several
+snowflake new my_effect --template <name>
+```
+
+`install` copies a template to `templates/` and what it uses to `materials/`. It copies only effect files, materials and
+PNGs, builds every template once before it writes anything, and does not replace your own files unless you pass `--force`.
+Anyone can share templates: a repository with `.sfx.yaml` files in `templates/` or `effects/` is enough. Give each a
+`description` and `tags`.
 
 ### Sounds
 

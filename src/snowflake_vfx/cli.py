@@ -30,6 +30,7 @@ from . import (
     aura,
     compiler,
     curves,
+    library,
     material,
     mesh,
     opencloud,
@@ -79,6 +80,8 @@ app.add_typer(mesh_app, name="mesh")
 app.add_typer(aura_app, name="aura")
 sound_app = typer.Typer(no_args_is_help=True, help="Make sounds from numbers, hear an effect without Studio, and measure it.")
 app.add_typer(sound_app, name="sound")
+templates_app = typer.Typer(invoke_without_command=True, help="Browse the templates, and install more from a folder or from Git.")
+app.add_typer(templates_app, name="templates")
 
 JsonFlag = Annotated[bool, typer.Option("--json", help="Print one JSON object to stdout")]
 Root = Annotated[Path, typer.Option("--project", "-C", help="Project folder", file_okay=False)]
@@ -241,7 +244,7 @@ def new(name: Annotated[str, typer.Argument(help="Name of the effect")],
         project: Root = Path("."), force: Annotated[bool, typer.Option("--force")] = False,
         json_out: JsonFlag = False):
     """Create an effect specification from a template."""
-    path = _write_effect(_template_text(TEMPLATES, template, "template"), name, project, force)
+    path = _write_effect(library.find(template, project).read_text(encoding="utf-8"), name, project, force)
     if json_out:
         return emit({"status": "success", "effect": name, "path": str(path)})
     say(f"Created {path}\nNext: snowflake bake {name}")
@@ -263,18 +266,59 @@ def _write_effect(text: str, name: str, project: Path, force: bool) -> Path:
     return path
 
 
-@command(app, "templates")
-def templates_command(json_out: JsonFlag = False):
-    """List effect templates."""
-    items = {}
-    for name in files.names(TEMPLATES):
-        effect = files.load_effect(TEMPLATES / f"{name}.sfx.yaml")
-        items[name] = f"{len(effect.layers)} layers, {effect.duration:g}s: " + ", ".join(
-            sorted({layer.type for layer in effect.layers}))
+@templates_app.callback()
+def _templates(ctx: typer.Context, tag: Annotated[str | None, typer.Option(help="Only templates with this tag")] = None,
+               project: Root = Path("."), json_out: JsonFlag = False):
+    if ctx.invoked_subcommand is None:
+        templates_list(tag=tag, project=project, json_out=json_out)
+
+
+def _cost(item: dict[str, Any]) -> str:
+    c = item["cost"]
+    return f"{c['triangles']:,} triangles, {c['texture_mib']} MiB of textures, up to {c['peak_particles']} particles"
+
+
+@command(templates_app, "list")
+def templates_list(tag: Annotated[str | None, typer.Option(help="Only templates with this tag")] = None,
+                    project: Root = Path("."), json_out: JsonFlag = False):
+    """List the templates with what they show and cost."""
+    items = {k: v for k, v in library.everything(project).items() if tag is None or tag in v.get("tags", [])}
     if json_out:
         return emit({"status": "success", "templates": items})
-    for name, text in items.items():
-        say(f"{name:<14}{text}")
+    for name, item in items.items():
+        say(f"{name:<14}{item.get('description', '')}")
+        if "cost" in item:
+            say(f"{'':<14}{item['seconds']:g}s, {item['layers']} layers, {_cost(item)}")
+            say(f"{'':<14}tags: {', '.join(item['tags']) or '-'}")
+    say("\nSee them with: snowflake templates gallery")
+
+
+@command(templates_app, "gallery")
+def templates_gallery(project: Root = Path("."), open_page: Annotated[bool, typer.Option("--open/--no-open")] = True,
+                      json_out: JsonFlag = False):
+    """Write a web page with a picture of every template, and open it."""
+    path = project / "build" / "templates.html"
+    write_file(path, library.gallery(library.everything(project)).encode(), True)
+    opened = open_page and not json_out and typer.launch(str(path.resolve())) == 0
+    if json_out:
+        return emit({"status": "success", "path": str(path)})
+    say(f"Wrote {path}" + (" and opened it" if opened else ""))
+
+
+@command(templates_app, "install")
+def templates_install(
+    source: Annotated[str, typer.Argument(help="A folder, or a Git address such as https://github.com/someone/effects")],
+    names: Annotated[list[str] | None, typer.Argument(help="Which templates. Not needed when there is only one")] = None,
+    ref: Annotated[str | None, typer.Option(help="Branch or tag of the Git address")] = None,
+    project: Root = Path("."), force: Force = False, json_out: JsonFlag = False,
+):
+    """Copy templates into the project, with the materials and effects they use. Each is built once to check it."""
+    done = library.install(source, names or [], project, ref, force)
+    if json_out:
+        return emit({"status": "success", "installed": done})
+    for item in done:
+        say(f"Installed {item['name']}: {item['description'] or 'no description'}\n  {_cost(item)}\n  {', '.join(item['files'])}")
+    say(f"\nNext: snowflake new my_effect --template {done[0]['name']}")
 
 
 @command(app)

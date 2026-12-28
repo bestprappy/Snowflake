@@ -1,6 +1,8 @@
 # An explosion: flash, shock ring, fire and embers.
 version: 1
 name: fire_burst
+description: An explosion with a flash, a shock ring, fire and embers
+tags: [fire, explosion, impact]
 target: roblox
 seed: 7
 duration: 1.6

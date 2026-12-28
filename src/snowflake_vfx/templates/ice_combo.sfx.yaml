@@ -2,6 +2,7 @@
 version: 1
 name: ice_combo
 description: Two crossing ice slashes and a frozen ground slam
+tags: [ice, slash, sword, impact]
 target: roblox
 seed: 42
 duration: 2.2

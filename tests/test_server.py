@@ -80,6 +80,8 @@ def test_an_agent_makes_an_effect(folder):
         assert "Coordinates" in (await call("guide"))[1][0].text
         assert "spin" in json.dumps(data(await call("schema", layer="mesh")))
         assert "slash" in data(await call("list_items", kind="templates"))["templates"]
+        assert (await call("look_at_template", name="slash"))[1][1].mime_type == "image/jpeg"
+        assert problem(await call("look_at_template", name="nope"))["code"] == "SF005"
 
         assert data(await call("create_effect", name="spark", content=EFFECT))["layers"] == ["flare", "hit"]
         assert data(await call("list_items", kind="effects"))["effects"] == ["spark"]

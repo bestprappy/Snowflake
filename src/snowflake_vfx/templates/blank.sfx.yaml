@@ -1,5 +1,7 @@
 version: 1
 name: blank
+description: Almost nothing, to start from
+tags: [start]
 target: roblox
 seed: 1
 duration: 1.0

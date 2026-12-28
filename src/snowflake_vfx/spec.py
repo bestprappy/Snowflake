@@ -567,6 +567,8 @@ class Effect(Strict):
     version: Literal[1]
     name: Name
     description: str | None = None
+    tags: Annotated[list[Annotated[str, Field(min_length=1, max_length=30)]], Field(max_length=12)] = Field(
+        [], description="Words that help to find it as a template")
     target: Literal["roblox"] = "roblox"
     seed: Annotated[int, Field(ge=0, lt=2**32)] = 0
     duration: Positive

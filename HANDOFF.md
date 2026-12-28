@@ -24,6 +24,7 @@ guessing: `--json`, stable error codes, the same output for the same input. `REA
 | Simulations (0.9): `simulation` layers, 42 of them, `simulations`, `simulate` | Automatic tests pass, looks right in `snowflake render`; **not yet seen in Studio** |
 | Designed sounds (`sounds.py`): `design`/`recipe` layers, `mix`, `sound list/render/check/link`, sound in `render --video` | Automatic tests pass, also of the runtime under Lune. **Nobody has listened to it critically yet, and the soundtrack was never imported or played in Studio** |
 | MCP server (`server.py`, `snowflake mcp`) | Tested with a real client over stdio. `preview_in_studio` and `upload_plan` were not tried with a real Studio; no agent of the owner uses it yet |
+| Template library (`library.py`, `snowflake templates`) | Works; tested with folders and a local Git repository. No public collection of templates exists yet |
 | `aura breakdown` | Read-only design plans from reusable styles and parts or the Abyssal Cosmic brief. Reports planning targets and checks for review after rendering. |
 | `void_resonance` | Looping Abyssal Cosmic example with a procedural ground sigil, tendrils, mist, shards and a timed pulse. |
 | `cinder_crown`, `astral_rift`, `aureate_ascension` | Offline GIF previews. The first two use video-inspired masks and preview.framing for wide and portrait renders. The Heavenly study uses `docs/heavenly_aura_prompt.md`. |
@@ -37,7 +38,7 @@ guessing: `--json`, stable error codes, the same output for the same input. `REA
    in Studio, above all the loading time of the ones with one mesh per frame.
 3. Known faults in Studio: `preview --shots` leaves some mesh layers out of the frozen pictures (normal playback shows
    them); the relief of materials (`NormalMap`) is hardly visible.
-4. The MCP server exists. Next: a template library. Plugins and Houdini only after the owner says so.
+4. The MCP server and the template library exist. Plugins and Houdini only after the owner says so.
 
 Snowflake Model (3D models) and Snowflake Animation (characters) are future products. **Do not build them yet.** Keep the
 mesh, texture, cache and Roblox modules free of effect-specific code where that costs nothing, so they can share them.
@@ -82,6 +83,8 @@ render.py draws the same layers without Studio. It must match Runtime.luau; test
   `Build.score`; `soundtrack(score)` mixes them into one stereo file as long as the effect takes to watch, silence of
   `stops` included. Loops wrap around. `Runtime.luau` plays that file next to the effect and corrects drift. Raise
   `sounds.CODE` when something sounds different, because `snowflake.assets.json` finds an imported file by its recipe.
+- `library.py`: templates with picture, cost and tags in `templates/library.json` and `templates/pictures/`. After a change to a
+  template, or to what it compiles to, run `python -m snowflake_vfx.library`; a test checks it.
 - `server.py`: the MCP tools. Each one calls the command function of `cli.py` through `cli.answer`, which returns what `--json`
   prints. While a tool runs, `project.files_root` limits every file that an effect refers to; a new place that opens a file
   named by an effect must go through `project.inside`.

@@ -2,6 +2,7 @@
 version: 1
 name: last_second
 description: 'A cinematic ultimate: the caster stops time and a colossal clock is built around one second'
+tags: [cinematic, time, clock, explosion, sound]
 target: roblox
 seed: 12
 duration: 14.3

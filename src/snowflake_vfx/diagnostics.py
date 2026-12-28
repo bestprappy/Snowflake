@@ -44,6 +44,7 @@ CODES: dict[str, str] = {
     "SF701": "The soundtrack is not imported into Roblox yet",
     "SF702": "The effect has no designed sounds",
     "SF703": "A sound could not be uploaded",
+    "SF801": "Templates could not be fetched or are not usable",
 }
 
 
