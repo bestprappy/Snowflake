@@ -1,3 +1,3 @@
 """Snowflake: a command-line VFX compiler for Roblox."""
 
-__version__ = "0.10.0"
+__version__ = "0.10.1"

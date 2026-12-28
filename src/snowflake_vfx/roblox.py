@@ -210,7 +210,7 @@ def preview_script(build: Build) -> str:
     """The LocalScript that binds the effect to a key and reports whether it loaded."""
     script = (RUNTIME / "Preview.client.luau").read_text(encoding="utf-8")
     for key, value in (("TRIGGER", build.effect.preview.trigger), ("CAMERA", build.effect.preview.camera),
-                       ("EFFECT", build.effect.name)):
+                       ("STAGE", build.effect.preview.stage), ("EFFECT", build.effect.name)):
         script = script.replace(f"__{key}__", value)
     return script
 

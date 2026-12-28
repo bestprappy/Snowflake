@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local TRIGGER = Enum.KeyCode["__TRIGGER__"]
 local CAMERA = "__CAMERA__"
+local STAGE = "__STAGE__"
 
 local module = ReplicatedStorage:WaitForChild("Snowflake"):WaitForChild("__EFFECT__")
 local effect = require(module)
@@ -31,9 +32,39 @@ label.Font = Enum.Font.GothamMedium
 label.TextSize = 16
 label.Text = "Loading __EFFECT__..."
 label.Parent = gui
+-- The same as the key, for a touch screen or when the game window does not have the keyboard.
+local button = Instance.new("TextButton")
+button.AnchorPoint = Vector2.new(0.5, 1)
+button.Position = UDim2.new(0.5, 0, 1, -72)
+button.Size = UDim2.fromOffset(220, 48)
+button.BackgroundColor3 = Color3.fromRGB(213, 245, 255)
+button.TextColor3 = Color3.fromRGB(12, 18, 32)
+button.Font = Enum.Font.GothamBold
+button.TextSize = 20
+button.Text = "Play"
+button.Visible = false
+button.Parent = gui
 gui.Parent = player:WaitForChild("PlayerGui")
 
+-- An effect that moves the camera is a film: it starts when asked, one at a time, with nothing in the picture.
+local function isFilm(): boolean
+	for _, layer in effect.data.layers do
+		if layer.kind == "camera" then
+			return true
+		end
+	end
+	return false
+end
+
+local shown = 0
+local function showControls(visible: boolean)
+	shown += 1
+	label.Visible = visible
+	button.Visible = visible
+end
+
 local function showHelp()
+	button.Visible = label.Visible
 	label.Text = `[{TRIGGER.Name}] Play __EFFECT__    [R] Reset    [G] Slow motion: {if slow then "on" else "off"}`
 end
 
@@ -88,9 +119,25 @@ local function play()
 		end
 		table.insert(handles, effect:play(player.Character :: Model, { speed = if slow then 0.2 else 1 }))
 	else
-		table.insert(handles, effect:play(at, { speed = if slow then 0.2 else 1 }))
+		local speed = if slow then 0.2 else 1
+		local film = isFilm()
+		if film then
+			effect:stopAll()
+			table.clear(handles)
+			showControls(false)
+		end
+		table.insert(handles, effect:play(at, { speed = speed }))
+		if film then
+			local turn = shown
+			task.delay(effect.duration / speed, function()
+				if turn == shown then
+					showControls(true)
+				end
+			end)
+		end
 	end
 end
+button.Activated:Connect(play)
 
 UserInputService.InputBegan:Connect(function(input, processed)
 	if processed then
@@ -101,6 +148,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	elseif input.KeyCode == Enum.KeyCode.R then
 		effect:stopAll()
 		table.clear(handles)
+		showControls(true)
 	elseif input.KeyCode == Enum.KeyCode.G then
 		slow = not slow
 		for _, handle in handles do
@@ -115,7 +163,7 @@ gui:GetAttributeChangedSignal("Freeze"):Connect(function()
 	effect:stopAll()
 	table.clear(handles)
 	local at = gui:GetAttribute("Freeze")
-	label.Visible = at == nil
+	showControls(at == nil)
 	if at then
 		local where = origin()
 		local _, yaw = where:ToOrientation()
@@ -180,7 +228,7 @@ gui:GetAttributeChangedSignal("Profile"):Connect(function()
 	end
 	effect:stopAll()
 	table.clear(handles)
-	label.Visible = false
+	showControls(false)
 	local at = origin()
 	-- Time spent in Snowflake's own code, summed per frame.
 	local own, spent = { total = 0, worst = 0 }, 0
@@ -220,14 +268,18 @@ gui:GetAttributeChangedSignal("Profile"):Connect(function()
 	end)
 	effect._update = nil -- back to the runtime's own
 	effect:stopAll()
-	label.Visible = true
+	showControls(true)
 	if not played then
 		gui:SetAttribute("ProfileResult", HttpService:JSONEncode({ problem = tostring(problem) }))
 	end
 end)
 
-Lighting.ClockTime = 0
+if STAGE == "grid" then
+	Lighting.ClockTime = 0 -- light shows best in the dark
+end
 origin() -- wait for the character
-task.wait(1)
-play()
+if not isFilm() then
+	task.wait(1)
+	play()
+end
 gui:SetAttribute("Status", "ready")

@@ -3,7 +3,7 @@
 For whoever continues this work, human or AI. Update this file at the end of every work session: replace what is out of
 date instead of adding a log. Everything needed to continue is in this repository.
 
-Last updated: 2026-12-28, version 0.10.0.
+Last updated: 2026-12-28, version 0.10.1.
 
 ## What this is
 

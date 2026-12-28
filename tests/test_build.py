@@ -66,7 +66,7 @@ def test_script_sources_stay_below_the_studio_limit(ice):
     root = ET.fromstring(ice.files["ice_combo.preview.rbxlx"])
     sources = [n.text for n in root.iter("ProtectedString")]
     assert len(sources) > 10 and max(map(len, sources)) < 200_000
-    assert not any("__EFFECT__" in s or "__TRIGGER__" in s for s in sources)
+    assert not any("__EFFECT__" in s or "__TRIGGER__" in s or "__STAGE__" in s for s in sources)
 
 
 def test_write_removes_only_its_own_stale_files(tmp_path):
