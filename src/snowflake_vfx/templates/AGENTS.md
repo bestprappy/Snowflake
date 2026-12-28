@@ -33,6 +33,11 @@ Effects live in `effects/<name>.sfx.yaml`. Edit those files, never anything unde
     In your own file, use a layer of `type: simulation`, or `type: flipbook` for a flat one that faces the camera.
 13. For a cinematic, use layers of `type: camera` (one per shot) and `type: world` (drains the game's colors), and `stops`
     to hold everything still; the template `last_second` shows all of it. `snowflake render <name> --video` writes an MP4.
+14. Give an effect sound with layers of `type: sound` and a `design` or `recipe` (`snowflake sound list`). `start` is the
+    moment of the hit. Make one moment clearly the loudest, put `hush` or a `stops` before it, and keep the rest quiet.
+    You cannot hear it, so run `snowflake sound check <name> --json`: look at `loudest_at`, `loudest_times_the_rest`, the
+    offsets of the hits and `problems`. Then let the person listen to `snowflake sound render <name>` and say that you
+    only measured it. Never ask for an API key in chat.
 
 Add `--json` to get machine-readable output on stdout. Exit codes: 0 success, 1 effect or build problem, 2 wrong usage.
 The same effect file and seed always produce the same effect.

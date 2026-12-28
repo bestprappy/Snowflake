@@ -29,13 +29,15 @@ class Result:
     """A compiled effect with every output file held in memory."""
 
     def __init__(self, effect: Effect, quality: str = "high", cache: Cache | None = None,
-                 find_assets: Callable[[Build], dict[tuple[str, str], int]] | None = None):
+                 find_assets: Callable[[Build], dict[tuple[str, str], int]] | None = None,
+                 find_sound: Callable[[Build], int | None] | None = None):
         started = time.perf_counter()
         cache = cache or Cache(None)
         self.effect = effect
         self.build: Build = compile_effect(effect, quality, cache)
         assets = find_assets(self.build) if find_assets else None
-        self.data, self.pixels = roblox.effect_data(self.build, cache, assets)
+        self.sound = find_sound(self.build) if find_sound else None
+        self.data, self.pixels = roblox.effect_data(self.build, cache, assets, self.sound)
         module, sources = roblox.effect_module(effect.name, self.data, self.pixels, cache)
         self.published = bool(assets)
         self.module = module
@@ -65,6 +67,12 @@ class Result:
             self.notes.append(Diagnostic(
                 "SF401", "info", "Turn on Allow Mesh / Image APIs in Experience Settings > Security of every saved or "
                 "published game that uses this effect, or upload its assets with `snowflake publish`."))
+        if self.build.score and not self.sound:
+            heard = "plays stock sounds instead" if any(ir.get("stand_in") for ir in self.build.layers) else "is silent"
+            self.notes.append(Diagnostic(
+                "SF701", "info", f"The soundtrack is not in Roblox yet, so the game {heard}",
+                hint=f"Run `snowflake sound render {effect.name}`, import the WAV in Studio's Asset Manager, then "
+                f"`snowflake sound link {effect.name} <asset id>`"))
         files["manifest.json"] = (json.dumps(self.manifest(), indent=2) + "\n").encode()
         self.seconds = time.perf_counter() - started
         self.cache = cache

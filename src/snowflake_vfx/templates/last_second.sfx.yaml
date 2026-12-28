@@ -7,6 +7,7 @@ seed: 12
 duration: 14.3
 stops: [{at: 10.49, seconds: 0.7}]
 palette: {primary: '#6E4718', secondary: '#B98A3A', core: '#E9CB86', shadow: '#140C05'}
+mix: {loudness: -17}
 
 layers:
 
@@ -801,114 +802,168 @@ layers:
     brightness: 2.5
     transform: {position: [0, 5, -1]}
 
-  # --- Sounds ---
-  - name: tick_1
+  # --- Sounds: one soundtrack, made by Snowflake. Start is always the moment of the hit ---
+  - name: ordinary_air
     type: sound
-    sound: snap
-    start: 3.05
-    volume: 0.25
-    pitch: 0.7
-  - name: tick_2
+    recipe: [{generator: wind, seconds: 2.4, pitch: 620, brightness: 0.35, weight: 0.2, fade_out: 0.5}]
+    start: 0.6
+    volume: 0.15
+  - name: gathering
     type: sound
-    sound: snap
-    start: 3.25
-    volume: 0.25
-    pitch: 0.7
-  - name: tick_3
-    type: sound
-    sound: snap
-    start: 3.45
-    volume: 0.25
-    pitch: 0.7
-  - name: tick_4
-    type: sound
-    sound: snap
-    start: 3.65
-    volume: 0.25
-    pitch: 0.7
-  - name: tick_5
-    type: sound
-    sound: snap
-    start: 3.85
-    volume: 0.25
-    pitch: 0.7
-  - name: tick_6
-    type: sound
-    sound: snap
-    start: 4.05
-    volume: 0.25
-    pitch: 0.7
-  - name: tick_7
-    type: sound
-    sound: snap
-    start: 4.25
-    volume: 0.25
-    pitch: 0.7
-  - name: tick_8
-    type: sound
-    sound: snap
-    start: 4.45
-    volume: 0.25
-    pitch: 0.7
-  - name: tick_9
-    type: sound
-    sound: snap
-    start: 4.65
-    volume: 0.25
-    pitch: 0.7
-  - name: tick_10
-    type: sound
-    sound: snap
-    start: 4.85
-    volume: 0.25
-    pitch: 0.7
-  - name: tick_11
-    type: sound
-    sound: snap
-    start: 5.05
-    volume: 0.25
-    pitch: 0.7
-  - name: tick_12
-    type: sound
-    sound: snap
-    start: 5.25
-    volume: 0.25
-    pitch: 0.7
+    recipe:
+      - {generator: riser, seconds: 0.9, pitch: 260, brightness: 0.2, weight: 0.2, gain: -8}
+      - {generator: shimmer, at: -0.75, seconds: 0.8, reverse: true, gain: -14}
+    start: 1.12
+    volume: 0.16
   - name: first_tick
     type: sound
-    sound: ping
+    recipe:
+      - {generator: tick, pitch: 760, weight: 1, brightness: 0.1, high_cut: 3200}
+      - {generator: metal, pitch: 210, weight: 0.6, brightness: 0, seconds: 0.5, gain: -9, high_cut: 2200}
     start: 1.17
-    volume: 0.5
-    pitch: 0.5
-  - name: drain
+    volume: 0.32
+    room: 0.12
+    fallback: {sound: ping, volume: 0.5, pitch: 0.5}
+  - name: air_sucked_away
     type: sound
-    sound: bass
-    start: 1.25
-    volume: 0.5
-    pitch: 0.5
-  - name: last_tick
+    recipe:
+      - {generator: whoosh, seconds: 1.5, pitch: 420, brightness: 0.3, weight: 0.8, reverse: true, high_cut: 5200}
+      - {generator: sub, seconds: 1.6, pitch: 40, gain: -7}
+    start: 1.5
+    volume: 0.26
+    width: 1.3
+    fallback: {sound: bass, volume: 0.5, pitch: 0.5}
+  - name: stopped_world
     type: sound
-    sound: snap
-    start: 10.55
-    volume: 1.2
-    pitch: 0.5
-  - name: boom
+    recipe:
+      - {generator: hum, seconds: 9, pitch: 55, weight: 0.9, brightness: 0.05}
+      - {generator: rumble, seconds: 8, weight: 0.2, brightness: 0, gain: -10}
+    start: 3.4
+    volume: 0.085
+  - name: dials_lock
     type: sound
-    sound: boom
+    design: gear_lock
+    start: 2.0
+    times: [0, 0.4, 0.85]
+    volume: 0.26
+    variation: 0.6
+    room: 0.18
+    room_seconds: 2.6
+  - name: numerals_lock
+    type: sound
+    recipe:
+      - {generator: tick, pitch: 1150, weight: 0.9, brightness: 0.25}
+      - {generator: metal, pitch: 330, weight: 0.5, brightness: 0.15, seconds: 0.45, gain: -7}
+    start: 3.05
+    repeats: 12
+    every: 0.2
+    volume: 0.17
+    variation: 0.5
+    room: 0.14
+    room_seconds: 2.6
+    fallback: {sound: snap, volume: 0.25, pitch: 0.7}
+  - name: gears_lock
+    type: sound
+    recipe:
+      - {generator: metal, pitch: 98, weight: 1, brightness: 0.2, seconds: 1.3}
+      - {generator: body, pitch: 52, weight: 0.7, gain: -5}
+      - {generator: tick, at: 0.05, pitch: 620, weight: 0.8, gain: -10}
+    start: 3.7
+    times: [0, 0.36, 0.45, 0.72, 0.81, 1.07, 1.16, 1.43]
+    volume: 0.27
+    variation: 1
+    room: 0.2
+    room_seconds: 2.6
+  - name: great_rings
+    type: sound
+    design: heavy_swing
+    start: 4.95
+    times: [0, 0.3]
+    volume: 0.2
+    pitch: 0.62
+    room: 0.2
+  - name: hands_appear
+    type: sound
+    recipe:
+      - {generator: whoosh, seconds: 0.4, pitch: 700}
+      - {generator: bell, seconds: 1.6, pitch: 392, gain: -12, high_cut: 4000}
+    start: 6.42
+    times: [0, 0.2, 0.4]
+    volume: 0.13
+    variation: 0.4
+    room: 0.2
+  - name: second_ticks
+    type: sound
+    recipe: [{generator: tick, pitch: 1500, weight: 0.6, brightness: 0.5}]
+    start: 6.941
+    times: [0, 0.272, 0.543, 0.815, 1.086, 1.358, 1.629, 1.9, 2.172, 2.443, 2.715, 2.986, 3.257, 3.529]
+    volume: 0.2
+    variation: 0.25
+    room: 0.1
+  - name: tension
+    type: sound
+    recipe:
+      - {generator: riser, seconds: 3.6, pitch: 82, brightness: 0.45, weight: 0.9}
+      - {generator: rumble, at: -2.4, seconds: 2.9, gain: -10, weight: 0.6}
+    start: 10.47
+    volume: 0.46
+    width: 1.3
+  # The stop from 10.49 on is complete silence.
+  - name: the_hand_falls
+    type: sound
+    recipe: [{generator: whoosh, seconds: 0.26, pitch: 380, weight: 1, brightness: 0.2}]
+    start: 10.645
+    volume: 0.16
+  - name: strike
+    type: sound
+    recipe:
+      - {generator: crack, weight: 1, brightness: 0.7, seconds: 0.4, gain: -1}
+      - {generator: body, pitch: 46, weight: 1, seconds: 0.9, drive: 0.5}
+      - {generator: body, pitch: 150, weight: 1, brightness: 0.9, seconds: 0.7, drive: 0.8, gain: -4}
+      - {generator: sub, pitch: 33, seconds: 2.4, weight: 1, brightness: 0.4}
+      - {generator: bell, pitch: 98, seconds: 3.4, weight: 0.8, brightness: 0.7, gain: -2}
+      - {generator: metal, pitch: 110, seconds: 1.8, weight: 0.8, brightness: 0.75, gain: 0}
+      - {generator: fire, at: 0.0, seconds: 1.0, pitch: 520, weight: 0.7, gain: -2}
+      - {generator: rumble, at: 0.06, seconds: 1.9, weight: 0.8, gain: -8}
+      - {generator: debris, at: 0.2, seconds: 2.4, weight: 0.9, gain: -14}
     start: 10.66
-    volume: 3
-    pitch: 0.6
-  - name: boom_low
+    volume: 0.85
+    room: 0.13
+    room_seconds: 2.4
+    duck: 0.9
+    duck_seconds: 0.5
+    fallback: {sound: boom, volume: 3, pitch: 0.6}
+  - name: time_breaks
     type: sound
-    sound: bass
-    start: 10.66
-    volume: 3
-    pitch: 0.35
-  - name: glass
-    type: sound
-    sound: snap
+    design: glass_break
     start: 11.3
-    volume: 1.5
-    pitch: 1.6
+    times: [0, 0.1, 0.16]
+    volume: 0.25
+    variation: 0.8
+    width: 1.4
+    room: 0.25
+    room_seconds: 2.2
+    fallback: {sound: snap, volume: 1.5, pitch: 1.6}
+  - name: cold_dust
+    type: sound
+    recipe:
+      - {generator: shimmer, seconds: 2.4, pitch: 1568, brightness: 0.8}
+      - {generator: glass, at: 0.3, seconds: 1.8, pitch: 4400, gain: -8, low_cut: 1500}
+    start: 11.55
+    volume: 0.085
+    width: 1.5
+    room: 0.3
+  - name: air_returns
+    type: sound
+    recipe: [{generator: wind, seconds: 2.6, pitch: 640, brightness: 0.35, weight: 0.2}]
+    start: 13.1
+    volume: 0.21
+  - name: time_goes_on
+    type: sound
+    recipe: [{generator: tick, pitch: 1050, weight: 0.7, brightness: 0.3}]
+    start: 13.25
+    times: [0, 0.6]
+    volume: 0.13
+    room: 0.1
 
 preview: {trigger: F, camera: third_person, stage: meadow, arm: [[0.0, 0], [0.0175, 0], [0.0664, 1, smooth], [0.9126, 1], [0.9685, 0, smooth], [1.0, 0]]}

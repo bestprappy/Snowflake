@@ -16,6 +16,7 @@ from typing import Any
 
 import numpy as np
 
+from .cache import digest
 from .compiler import Build
 from .diagnostics import SnowflakeError
 
@@ -77,6 +78,15 @@ class AssetStore:
             if entry and a.recipe and "recipe" not in entry:
                 self.add(owner, a, entry["id"])
 
+    def find_sound(self, build: Build) -> int | None:
+        entry = self.data.get("sounds", {}).get(sound_key(build)) if build.score else None
+        return entry["id"] if entry else None
+
+    def add_sound(self, build: Build, asset_id: int) -> None:
+        """Roblox lets nobody but a person import sounds, so the id comes from them."""
+        self.data.setdefault("sounds", {})[sound_key(build)] = {"id": asset_id, "name": f"{build.effect.name}_soundtrack"}
+        self.save()
+
     def add(self, owner: str, asset: Asset, asset_id: int) -> None:
         """Record one upload at once, so that a later failure cannot lose it."""
         kinds = self.data["owners"].setdefault(owner, {})
@@ -84,9 +94,17 @@ class AssetStore:
         if asset.recipe:
             entry["recipe"] = asset.recipe
         kinds.setdefault(asset.kind, {})[asset.key] = entry
+        self.save()
+
+    def save(self) -> None:
         temporary = self.path.with_suffix(".tmp")
         temporary.write_text(json.dumps(self.data, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
         os.replace(temporary, self.path)
+
+
+def sound_key(build: Build) -> str:
+    """Names a soundtrack by what it is made from, so that a changed one is noticed."""
+    return digest({k: v for k, v in build.score.items()})[:32]
 
 
 def needed(build: Build) -> list[Asset]:

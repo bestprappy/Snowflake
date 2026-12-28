@@ -9,7 +9,7 @@ from typing import Any
 
 import numpy as np
 
-from . import curves, material, mesh, sims, simulation, textures
+from . import curves, material, mesh, sims, simulation, sounds, textures
 from .cache import Cache, digest, recipe
 from .diagnostics import Diagnostic, SnowflakeError
 from .sims import base
@@ -86,6 +86,7 @@ class Build:
     layers: list[dict[str, Any]] = field(default_factory=list)
     diagnostics: list[Diagnostic] = field(default_factory=list)
     decisions: list[dict[str, str]] = field(default_factory=list)
+    score: dict[str, Any] | None = None  # the designed sounds; `sounds.soundtrack` mixes them
 
 
 def derive_seed(*parts: Any) -> int:
@@ -126,6 +127,9 @@ class Compiler:
                        BeamLayer: self.beam_layer, TrailLayer: self.trail_layer,
                        SoundLayer: self.sound_layer, ShakeLayer: self.shake_layer,
                        CameraLayer: self.camera_layer, WorldLayer: self.world_layer}[type(layer)]
+            if isinstance(layer, SoundLayer) and layer.designed:
+                self.designed_sound(layer)
+                continue
             ir = handler(layer)
             end = layer_end(ir)
             if self.effect.loop:
@@ -677,6 +681,27 @@ class Compiler:
         return self.common(layer, "sound") | {
             "sound": SOUNDS.get(layer.sound, layer.sound), "volume": layer.volume, "pitch": layer.pitch,
             "start": layer.start, "life": 0.0}
+
+    def designed_sound(self, layer: SoundLayer) -> None:
+        """Goes into the soundtrack. In the game, stock sounds stand in for it until that file is imported."""
+        e = self.effect
+        if self.build.score is None:
+            self.build.score = {"code": sounds.CODE, "seconds": round(e.seconds, 6), "loop": e.loop,
+                                "stops": [s.model_dump() for s in sorted(e.stops, key=lambda s: s.at)],
+                                "loudness": e.mix.loudness, "silent_stops": e.mix.stops == "silent", "layers": []}
+        last = max(layer.hits)
+        if last > e.duration + 1e-6:
+            self.warn("SF101", f"Sound '{layer.name}' hits at {last:.2f}s, after the effect's {e.duration:.2f}s duration",
+                      self.path, "Raise duration, or let it start earlier")
+        self.build.score["layers"].append({
+            "name": layer.name, "seed": self.seed("sound/" + layer.name), "parts": [p.model_dump() for p in layer.parts],
+            **{k: getattr(layer, k) for k in ("hits", "volume", "pitch", "variation", "room",
+                                              "room_seconds", "width", "duck", "duck_seconds", "hush")}})
+        if layer.fallback:
+            for i, at in enumerate(layer.hits, 1):
+                ir = self.sound_layer(layer.model_copy(update={"start": at, **dict(layer.fallback)}))
+                self.build.layers.append(ir | {"name": f"{layer.name}_{i}" if len(layer.hits) > 1 else layer.name,
+                                               "stand_in": True})
 
     def shake_layer(self, layer: ShakeLayer) -> dict[str, Any]:
         out = self.common(layer, "shake", layer.animation, [(0, 1), (1, 0, "out_quad")])

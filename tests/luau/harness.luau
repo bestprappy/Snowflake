@@ -15,6 +15,7 @@ local emitted, scales = {}, {} -- what ParticleEmitters were told to do
 local clock = 0
 local surfaces, normals = 0, 0
 local ribbons, played = {}, {}
+local sounds, tracks = {}, {}
 
 local function instance(class: string)
 	local children, props = {}, { ClassName = class }
@@ -66,8 +67,17 @@ local function instance(class: string)
 		table.insert(ribbons, object)
 		props.Clear = function() end
 	elseif class == "Sound" then
-		props.Stop = function() end
+		props.TimeLength, props.TimePosition = request.trackSeconds or 0, 0
+		table.insert(sounds, object)
+		props.Stop = function()
+			props.running = false
+		end
+		props.Pause = props.Stop
+		props.Resume = function()
+			props.running = true
+		end
 		props.Play = function(self)
+			props.running, props.TimePosition = true, 0
 			table.insert(played, { id = self.SoundId, time = clock, pitch = self.PlaybackSpeed })
 		end
 	elseif class == "Model" then
@@ -436,6 +446,12 @@ for _, time in request.times do
 	for step in stepped do
 		step(time - now)
 	end
+	for _, sound in sounds do
+		if sound.running and sound.TimeLength > 0 then
+			table.insert(tracks, { time = time, at = sound.TimePosition, speed = sound.PlaybackSpeed, volume = sound.Volume })
+			sound.TimePosition += (request.times[#frames + 2] or time) - time
+		end
+	end
 	now = time
 	local frame = { meshes = {}, boards = {}, ribbons = {}, light = light.Brightness }
 	local camera = services.Workspace.CurrentCamera
@@ -533,6 +549,7 @@ print(serde.encode("json", {
 	surfaces = surfaces,
 	paused = paused,
 	played = played,
+	tracks = tracks,
 	restored = { light = light.Brightness, air = next(light._children) ~= nil },
 	maps = normals,
 	emitted = emitted,

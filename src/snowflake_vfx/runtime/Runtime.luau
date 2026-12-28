@@ -495,7 +495,17 @@ function Runtime:_makeRig()
 		end
 		slots[index] = slot
 	end
-	return { folder = folder, root = root, slots = slots }
+	local track
+	if self.data.soundtrack then
+		track = Instance.new("Sound")
+		track.Name = "Soundtrack"
+		track.SoundId = self.data.soundtrack
+		track.Looped = self.data.loop
+		track.Volume = 1
+		track.RollOffMinDistance = 30
+		track.Parent = root
+	end
+	return { folder = folder, root = root, slots = slots, track = track }
 end
 
 -- Playback -----------------------------------------------------------------------------------------
@@ -769,6 +779,48 @@ local function updateSound(slot, age: number, round: number, speed: number?)
 	end
 end
 
+-- The one file that holds all designed sounds. It runs along with the effect: slower, paused, or from partway through.
+-- The silence of a stop is part of the file.
+local function updateTrack(rig, time: number, speed: number, dim: number)
+	local track = rig.track
+	if not track then
+		return
+	end
+	track.Volume = math.clamp(dim, 0, 1)
+	if speed <= 0 then
+		if rig.sounding and not rig.held then
+			rig.held = true
+			track:Pause()
+		end
+		return
+	end
+	track.PlaybackSpeed = speed
+	if not rig.sounding then
+		rig.sounding = true
+		-- A film is heard like music. Anything else sounds from where it is.
+		local film = false
+		for _, slot in rig.slots do
+			film = film or slot.layer.kind == "camera"
+		end
+		track.Parent = if film and rig.cinematic then rig.folder else rig.root
+		track:Play()
+		rig.tuned = -math.huge
+	elseif rig.held then
+		track:Resume()
+	end
+	rig.held = false
+	-- It may load late or drift, so bring it back to the picture. Not too often, because every jump can be heard.
+	local length = track.TimeLength
+	if length > 0 and math.abs(time - rig.tuned) > 0.5 then
+		local wanted = time % length
+		local off = math.abs(track.TimePosition - wanted)
+		if math.min(off, length - off) > 0.1 then
+			track.TimePosition = wanted
+			rig.tuned = time
+		end
+	end
+end
+
 -- Offsets the camera after the game placed it and takes the offset back before it is placed again, because the
 -- default camera continues from where it finds itself.
 local function shakeCamera(self)
@@ -1014,7 +1066,7 @@ end
 function Runtime:preload()
 	if #self.idle == 0 then
 		local rig = self:_makeRig()
-		if self.data.white then
+		if self.data.white or self.data.soundtrack then
 			-- Fetch uploaded assets now, so that the first playback does not pop in. A failure is not worth
 			-- stopping for. Hidden parts have no parent, so list them too.
 			local list = { rig.folder }
@@ -1063,6 +1115,10 @@ function Runtime:play(target: CFrame | Instance, options: { speed: number?, time
 		connection = nil
 		self.active[handle] = nil
 		self:_update(rig, math.huge, 0, 0, true) -- hides everything
+		if rig.track then
+			rig.track:Stop()
+			rig.sounding, rig.held = false, false
+		end
 		rig.folder.Parent = nil
 		table.insert(self.idle, rig)
 	end
@@ -1089,6 +1145,7 @@ function Runtime:play(target: CFrame | Instance, options: { speed: number?, time
 			self:_place(rig, target, at, false)
 			local now = story(self.data, time)
 			self:_update(rig, now, if now == shown then 0 else speed, dim, fade ~= nil)
+			updateTrack(rig, time, speed, dim)
 			shown = now
 		end
 	end)

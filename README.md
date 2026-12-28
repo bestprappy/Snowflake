@@ -108,10 +108,11 @@ from sweeping slashes. Sprites and flipbooks up to 40 studs become real `Particl
 | `profile` | Measure frame time, script time and draw calls in a Studio playtest |
 | `optimize` | Write a cheaper copy of an effect that looks the same |
 | `validate`, `inspect` | Check limits and budgets; show assets, costs and compiler choices |
-| `publish` | Upload an effect's textures and meshes to Roblox |
+| `publish` | Upload an effect's textures and meshes to Roblox (and its sound, with an Open Cloud key) |
 | `export` | Write a single `.rbxmx` for your game |
 | `aura styles`, `aura parts`, `aura breakdown`, `aura new`, `aura export` | Plan and build looping effects that a character wears |
 | `compose` | Join several effects into one, each at its own time, place and size |
+| `sound list`, `sound render`, `sound check`, `sound link` | Make sounds from numbers, hear and measure them, use them in the game |
 | `material list`, `material new`, `material render` | Combine textures into materials that effects share |
 | `animate` | Ready-made curves such as pulse, flicker, spring and bounce |
 | `texture generate` | One procedural texture |
@@ -120,6 +121,43 @@ from sweeping slashes. Sprites and flipbooks up to 40 studs become real `Particl
 | `schema`, `codes`, `doctor` | Effect format, error codes, installed tools |
 
 `--help` works on every command. `--quality mobile` builds a cheaper version of the same effect.
+
+### Sounds
+
+Snowflake makes sounds itself: 17 generators such as `whoosh`, `crack`, `sub`, `riser`, `glass` and `bell`, and 15 designs
+that combine them, such as `heavy_impact`. No recording is used. `start` is always the moment of the hit; a build-up comes
+before it by itself.
+
+```yaml
+mix: { loudness: -18, stops: silent }      # what is heard while a `stops` holds the picture
+layers:
+  - { name: strike, type: sound, design: heavy_impact, start: 1.2, hush: 0.3, room: 0.2, fallback: { sound: boom } }
+  - name: ticks
+    type: sound
+    recipe:                                 # your own mix; `at` counts from the hit, `gain` is in decibels
+      - { generator: tick, pitch: 1500, weight: 0.6 }
+      - { generator: metal, pitch: 330, seconds: 0.4, gain: -9, at: 0.02 }
+    start: 0.2
+    repeats: 5                              # or times: [0, 0.3, 0.5]
+    every: 0.2
+    variation: 0.4
+```
+
+`hush` is complete silence before the hit, `duck` lowers the other sounds at it, `room` adds reverb. A part also takes
+`brightness`, `drive`, `low_cut`, `high_cut`, `fade_in`, `fade_out`, `pan` and `reverse`.
+
+```
+snowflake sound render glass            # listen to one generator or design
+snowflake sound render my_effect        # the whole soundtrack as WAV
+snowflake sound check my_effect         # level, clipping, and each hit against the picture
+snowflake render my_effect --video      # an MP4 with the sound
+```
+
+All designed sounds of an effect become **one** file, so the game needs one asset and plays exactly what you heard.
+Studio's scripts cannot upload sounds. Import the WAV in Studio's Asset Manager, then run
+`snowflake sound link my_effect <asset id>`. If the environment variable `ROBLOX_API_KEY` holds an Open Cloud key,
+`publish` uploads it instead, after the same question as for pictures. Until then the game plays each layer's `fallback`,
+or nothing. A changed soundtrack needs a new import, and `bake` says so.
 
 ### Make an effect cheaper
 
@@ -260,7 +298,7 @@ for a full example, and `snowflake schema` for every field.
 | `trail` | A ribbon along a path or an orbit | `Trail` |
 | `camera` | Shots of a cinematic | The camera |
 | `world` | A world without light and color | `Lighting` and `Atmosphere` |
-| `sound` | One of Roblox's built-in sounds, or your own asset | `Sound` |
+| `sound` | A designed sound (see above), one of Roblox's built-in sounds, or your own asset | `Sound` |
 | `camera_shake` | Shakes the camera, less with distance; off for players who reduce motion | The camera |
 
 - Positions are studs from the character's root: +X right, +Y up, -Z forward. The floor is at Y = -3.

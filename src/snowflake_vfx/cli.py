@@ -31,11 +31,13 @@ from . import (
     curves,
     material,
     mesh,
+    opencloud,
     optimize,
     render,
     roblox,
     sims,
     simulation,
+    sounds,
     spec,
     studio,
     textures,
@@ -74,6 +76,8 @@ app.add_typer(texture_app, name="texture")
 app.add_typer(material_app, name="material")
 app.add_typer(mesh_app, name="mesh")
 app.add_typer(aura_app, name="aura")
+sound_app = typer.Typer(no_args_is_help=True, help="Make sounds from numbers, hear an effect without Studio, and measure it.")
+app.add_typer(sound_app, name="sound")
 
 JsonFlag = Annotated[bool, typer.Option("--json", help="Print one JSON object to stdout")]
 Root = Annotated[Path, typer.Option("--project", "-C", help="Project folder", file_okay=False)]
@@ -138,7 +142,7 @@ def compile_named(name: str, root: Path, quality: Quality, no_cache: bool = Fals
         data["preview"]["trigger"] = key.upper()
         effect = spec.parse_effect(data)
     find = (lambda build: assets.resolve(build, assets.AssetStore(root), owner)) if published or owner else None
-    return Result(effect, quality.value, cache_for(root, no_cache), find)
+    return Result(effect, quality.value, cache_for(root, no_cache), find, assets.AssetStore(root).find_sound)
 
 
 def payload(result: Result, **extra) -> dict[str, Any]:
@@ -611,7 +615,8 @@ def render_command(
     at: Annotated[float | None, typer.Option(min=0, help="Render one frame at this time in seconds")] = None,
     fps: Annotated[int, typer.Option(min=1, max=50)] = 20,
     gif: Annotated[bool, typer.Option("--gif/--no-gif", help="Also write an animation")] = True,
-    video: Annotated[bool, typer.Option("--video", help="Write an MP4 with 720 lines instead; needs ffmpeg and takes minutes")] = False,
+    video: Annotated[bool, typer.Option("--video", help="Write an MP4 with 720 lines and its designed sounds; needs ffmpeg, takes minutes")] = False,
+    jobs: Annotated[int | None, typer.Option(min=1, help="With --video: how many processes draw. Fewer need less memory")] = None,
     out: Annotated[Path | None, typer.Option("--out", "-o", help="Default: build/<effect>/render")] = None,
     json_out: JsonFlag = False,
 ):
@@ -635,7 +640,12 @@ def render_command(
         paths.append(folder / f"{result.effect.name}.mp4")
         # A framed effect keeps its shape, with 720 pixels on the short side.
         scale = 720 / min(sizes.values()) if sizes else 1
-        render.video(result.build, paths[-1], fps, camera=view, **{k: round(v * scale) for k, v in sizes.items()})
+        track = None
+        if result.build.score:
+            track = folder / f"{result.effect.name}.wav"
+            track.write_bytes(sounds.wav(sounds.soundtrack(result.build.score, result.cache)))
+        render.video(result.build, paths[-1], fps, camera=view, jobs=jobs, sound=track,
+                     **{k: round(v * scale) for k, v in sizes.items()})
     else:
         paths.append(folder / "contact_sheet.png")
         render.contact_sheet(result.build, camera=view, **sizes).save(paths[-1])
@@ -664,6 +674,105 @@ def export(name: EffectName, quality: QualityOpt = Quality.high, project: Root =
     say(f"Wrote {path} ({size_text(path.stat().st_size)})")
     for d in [*result.warnings, *result.notes]:
         say(describe(d))
+
+
+# --- Sounds ---
+
+
+def _only_sounds(name: str, project: Path) -> tuple[spec.Effect, compiler.Build]:
+    """The effect, and a build of nothing but its designed sounds, which takes no pictures and little time."""
+    effect = files.load_effect(files.find_effect(name, project))
+    layers = [layer for layer in effect.layers if layer.type == "sound" and layer.designed and layer.enabled]
+    if not layers:
+        raise SnowflakeError.make("SF702", f"'{effect.name}' has no sound layer with a design or recipe",
+                                  hint="See `snowflake sound list`")
+    return effect, compiler.compile_effect(effect.model_copy(update={"layers": layers}))
+
+
+def _write_soundtrack(build: compiler.Build, project: Path, out: Path | None = None) -> Path:
+    name = build.effect.name
+    path = out or project / "build" / name / "sound" / f"{name}_soundtrack.wav"
+    write_file(path, sounds.wav(sounds.soundtrack(build.score, cache_for(project, False))), True)
+    return path
+
+
+@command(sound_app, "list")
+def sound_list(json_out: JsonFlag = False):
+    """List the generators and the ready-made designs."""
+    made = {g.name: {"summary": g.summary, "seconds": g.seconds, "pitch": g.pitch} for g in sounds.GENERATORS.values()}
+    ready = {k: {"summary": text, "parts": [p["generator"] for p in parts]} for k, (text, parts) in sounds.DESIGNS.items()}
+    if json_out:
+        return emit({"status": "success", "generators": made, "designs": ready, "stock": spec.SOUNDS})
+    say("Generators (recipe: [{ generator: <name> }])")
+    for k, g in made.items():
+        say(f"  {k:<14}{g['summary']}. {g['seconds']:g}s, {g['pitch']:g} Hz")
+    say("\nDesigns (design: <name>)")
+    for k, d in ready.items():
+        say(f"  {k:<14}{d['summary']} ({', '.join(d['parts'])})")
+
+
+@command(sound_app, "render")
+def sound_render(name: Annotated[str, typer.Argument(help="An effect, a design or a generator")], project: Root = Path("."),
+                 seed: Seed = 0, out: Annotated[Path | None, typer.Option("--out", "-o")] = None, json_out: JsonFlag = False):
+    """Write a WAV: the soundtrack of an effect, or one design or generator to listen to."""
+    if name in sounds.GENERATORS or name in sounds.DESIGNS:
+        path = out or project / "build" / "sounds" / f"{name}.wav"
+        write_file(path, sounds.wav(sounds.sample(name, seed)), True)
+    else:
+        path = _write_soundtrack(_only_sounds(name, project)[1], project, out)
+    if json_out:
+        return emit({"status": "success", "sound": name, "path": str(path)})
+    say(f"Wrote {path}")
+
+
+@command(sound_app, "check")
+def sound_check(name: EffectName, project: Root = Path("."), json_out: JsonFlag = False):
+    """Measure a soundtrack: level, loudness, broken samples, and whether each hit falls together with the picture."""
+    effect, build = _only_sounds(name, project)
+    score = build.score
+    track = sounds.soundtrack(score, cache_for(project, False))
+    starts = [layer.timing.start if hasattr(layer, "timing") else layer.start for layer in effect.layers
+              if layer.enabled and layer.type not in ("sound", "camera", "world", "effect")]
+    seen = sorted({round(sounds.real_time(score["stops"], t), 3) for t in starts})
+    hits = []
+    for layer in score["layers"]:
+        for moment in layer["hits"]:
+            at = sounds.real_time(score["stops"], moment)
+            heard = sounds.onset(track, at)
+            near = min(seen, key=lambda t: abs(t - at), default=None)
+            hits.append({"name": layer["name"], "hit": round(at, 3), "heard": None if heard is None else round(heard, 3),
+                         "nearest_visual": near, "visual_offset": None if near is None else round(at - near, 3)})
+    numbers = sounds.measure(track)
+    problems = []
+    if numbers["true_peak_db"] > -0.1:
+        problems.append("The true peak is close to full scale and may distort")
+    if numbers["clipped_samples"]:
+        problems.append(f"{numbers['clipped_samples']} samples are clipped")
+    if numbers["dc_offset"] > 0.002:
+        problems.append("The waveform is not centered")
+    if json_out:
+        return emit({"status": "success", "effect": effect.name, **numbers, "hits": hits, "problems": problems})
+    for k, v in numbers.items():
+        say(f"  {k:<24}{v}")
+    say(f"\n  {'sound':<20}{'hit':>8}{'heard':>8}{'nearest picture':>17}")
+    for h in hits:
+        say(f"  {h['name']:<20}{h['hit']:>8}{h['heard'] if h['heard'] is not None else '-':>8}{h['nearest_visual'] or '-':>17}")
+    for p in problems or ["No problems found"]:
+        say(p)
+
+
+@command(sound_app, "link")
+def sound_link(name: EffectName, asset: Annotated[str, typer.Argument(help="Asset id of the imported WAV")],
+               project: Root = Path("."), json_out: JsonFlag = False):
+    """Remember the asset id of an imported soundtrack, so that the game plays it."""
+    match = re.fullmatch(r"(?:rbxassetid://)?(\d+)", asset.strip())
+    if not match:
+        raise SnowflakeError.make("SF005", f"'{asset}' is not an asset id", hint="Copy it in Studio's Asset Manager")
+    effect, build = _only_sounds(name, project)
+    assets.AssetStore(project).add_sound(build, int(match[1]))
+    if json_out:
+        return emit({"status": "success", "effect": effect.name, "asset": f"rbxassetid://{match[1]}"})
+    say(f"{effect.name} now plays rbxassetid://{match[1]}. Change its sounds, and it needs a new import.")
 
 
 # --- Materials ---
@@ -1196,10 +1305,24 @@ def publish(
             say(f"{effect}: {len(fresh)} to upload, {plan['already_uploaded']} already uploaded")
             for a in fresh:
                 say(f"  {a.kind:<6}{a.name}")
+        sound = None
+        if result.build.score and not result.sound:
+            # Studio lets scripts upload pictures and meshes, but no sounds.
+            path = _write_soundtrack(result.build, project)
+            if opencloud.available():
+                sound = path
+                plan["to_upload"].append({"kind": "sound", "name": path.stem})
+                if not json_out:
+                    say(f"  sound {path.stem}, through Open Cloud")
+            else:
+                plan["to_import"] = [{"kind": "sound", "path": str(path)}]
+            if not sound and not json_out:
+                say(f"  sound {path}: import it yourself in Studio's Asset Manager, then run\n"
+                    f"        snowflake sound link {name} <asset id>")
         if dry_run:
             return emit({"status": "success", "dry_run": True, **plan}) if json_out else None
-        if fresh and not yes:
-            question = (f"Create {len(fresh)} permanent assets owned by {owner}, the owner of {title}?")
+        if plan["to_upload"] and not yes:
+            question = (f"Create {len(plan['to_upload'])} permanent assets owned by {owner}, the owner of {title}?")
             if json_out or not sys.stdin.isatty():
                 raise SnowflakeError.make("SF605", question, hint="Look at them with --dry-run, then pass --yes")
             if not typer.confirm(question):
@@ -1216,6 +1339,8 @@ def publish(
             store.add(owner, a, asset_id)
             if not json_out:
                 say(f"  [{i}/{len(fresh)}] {a.name}: rbxassetid://{asset_id}")
+        if sound:
+            store.add_sound(result.build, opencloud.upload_sound(sound.stem, sound.read_bytes(), owner))
     result = compile_named(name, project, quality, owner=owner)
     path = project / "build" / effect / f"{effect}.published.rbxmx"
     path.parent.mkdir(parents=True, exist_ok=True)

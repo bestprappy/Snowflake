@@ -39,6 +39,9 @@ CODES: dict[str, str] = {
     "SF603": "snowflake.assets.json is damaged",
     "SF604": "An upload may or may not have gone through",
     "SF605": "Uploading needs a confirmation",
+    "SF701": "The soundtrack is not imported into Roblox yet",
+    "SF702": "The effect has no designed sounds",
+    "SF703": "A sound could not be uploaded",
 }
 
 

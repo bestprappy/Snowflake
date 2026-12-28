@@ -7,7 +7,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from . import curves
+from . import curves, sounds
 from .curves import EASINGS
 from .diagnostics import Diagnostic, SnowflakeError
 
@@ -395,6 +395,44 @@ class TrailLayer(LayerBase):
         return self
 
 
+class SoundPart(Strict):
+    """One generated sound in a recipe."""
+
+    generator: str = Field(description="See `snowflake sound list`")
+    at: Annotated[float, Field(ge=-20, le=20)] = Field(0.0, description="Seconds after the hit; negative comes before it")
+    gain: Annotated[float, Field(ge=-60, le=12)] = Field(0.0, description="Decibels; -6 is about half")
+    seconds: Annotated[float, Field(ge=0.02, le=20)] | None = None
+    pitch: Annotated[float, Field(ge=15, le=12000)] | None = Field(None, description="Main tone in Hz")
+    brightness: Unit = 0.5
+    weight: Unit = Field(0.5, description="How heavy and deep it is")
+    seed: Annotated[int, Field(ge=0)] | None = None
+    fade_in: NonNegative = 0.0
+    fade_out: NonNegative = 0.0
+    low_cut: Annotated[float, Field(ge=20, le=20000)] | None = Field(None, description="Removes what is below, in Hz")
+    high_cut: Annotated[float, Field(ge=20, le=20000)] | None = Field(None, description="Removes what is above, in Hz")
+    drive: Unit = Field(0.0, description="Saturation, which makes it rough and dense")
+    pan: Annotated[float, Field(ge=-1, le=1)] = Field(0.0, description="-1 is left, 1 is right")
+    reverse: bool = Field(False, description="Play it backwards, to be sucked into the hit")
+
+    @model_validator(mode="after")
+    def _known(self):
+        if self.generator not in sounds.GENERATORS:
+            raise ValueError(f"unknown generator '{self.generator}'; use one of: {', '.join(sounds.GENERATORS)}")
+        return self
+
+
+def _check_stock(v: str) -> str:
+    if v not in SOUNDS:
+        raise ValueError(f"unknown sound '{v}'; use one of: {', '.join(SOUNDS)}")
+    return v
+
+
+class StandIn(Strict):
+    sound: Annotated[str, AfterValidator(_check_stock)]
+    volume: Annotated[float, Field(ge=0, le=10)] = 0.5
+    pitch: Annotated[float, Field(ge=0.1, le=10)] = 1.0
+
+
 class SoundLayer(LayerBase):
     type: Literal["sound"]
     sound: Annotated[str, AfterValidator(_check_sound)] = Field("swing", description="rbxassetid://<id>, or a sound "
@@ -402,6 +440,51 @@ class SoundLayer(LayerBase):
     start: NonNegative = 0.0
     volume: Annotated[float, Field(ge=0, le=10)] = 0.5
     pitch: Annotated[float, Field(ge=0.1, le=10)] = 1.0
+    # Everything below belongs to sounds that Snowflake makes itself.
+    design: str | None = Field(None, description="A ready-made sound, see `snowflake sound list`. Its hit is at `start`")
+    recipe: Annotated[list[SoundPart], Field(min_length=1, max_length=32)] | None = Field(
+        None, description="Your own sound, from generators. Their hits are at `start`")
+    fallback: StandIn | None = Field(None, description="A sound that ships with Roblox, heard in the game until the soundtrack "
+                                 "is imported")
+    times: Annotated[list[NonNegative], Field(min_length=1, max_length=200)] | None = Field(
+        None, description="Several hits, in seconds after `start`")
+    repeats: Annotated[int, Field(ge=1, le=200)] = 1
+    every: Annotated[float, Field(gt=0)] = Field(0.25, description="Seconds between repeats")
+    variation: Unit = Field(0.0, description="How much repeats differ in tone and loudness")
+    room: Unit = Field(0.0, description="Reverb")
+    room_seconds: Annotated[float, Field(ge=0.1, le=10)] = Field(1.8, description="How long the reverb rings")
+    width: Annotated[float, Field(ge=0, le=2)] = Field(1.0, description="0 is mono, 1 as generated")
+    duck: Unit = Field(0.0, description="How far the other designed sounds are lowered at the hit")
+    duck_seconds: Annotated[float, Field(ge=0.05, le=10)] = 0.8
+    hush: Annotated[float, Field(ge=0, le=10)] = Field(0.0, description="Seconds of complete silence before the hit")
+
+    @model_validator(mode="after")
+    def _one_source(self):
+        if self.design and self.recipe:
+            raise ValueError("use either design or recipe, not both")
+        if self.design and self.design not in sounds.DESIGNS:
+            raise ValueError(f"unknown design '{self.design}'; use one of: {', '.join(sounds.DESIGNS)}")
+        if self.designed and "sound" in self.model_fields_set:
+            raise ValueError("use `fallback` instead of `sound` next to a design or recipe")
+        if self.times and self.repeats > 1:
+            raise ValueError("use either times or repeats, not both")
+        extra = self.model_fields_set & {"fallback", "times", "repeats", "every", "variation", "room", "room_seconds", "width", "duck",
+                                         "duck_seconds", "hush"}
+        if extra and not self.designed:
+            raise ValueError(f"{', '.join(sorted(extra))}: only for a sound with a design or recipe")
+        return self
+
+    @property
+    def designed(self) -> bool:
+        return bool(self.design or self.recipe)
+
+    @property
+    def hits(self) -> list[float]:
+        return [round(self.start + t, 6) for t in self.times or [i * self.every for i in range(self.repeats)]]
+
+    @property
+    def parts(self) -> list[SoundPart]:
+        return self.recipe or [SoundPart(**p) for p in sounds.DESIGNS[self.design][1]]
 
 
 class ShakeLayer(LayerBase):
@@ -469,6 +552,12 @@ class Preview(Strict):
                                     "effect. In the game, your own animation does that")
 
 
+class Mix(Strict):
+    loudness: Annotated[float, Field(ge=-40, le=-8)] = Field(-18.0, description="Of the whole soundtrack, in LUFS. It may stay "
+                                                             "quieter to keep the difference between quiet and loud")
+    stops: Literal["silent", "ring"] = Field("silent", description="What is heard while everything stands still")
+
+
 class Stop(Strict):
     at: NonNegative
     seconds: Annotated[float, Field(gt=0, le=20)]
@@ -486,6 +575,7 @@ class Effect(Strict):
     loop: bool = Field(False, description="Repeat without a seam until the game stops it, as an aura does")
     glow: Glow | bool = Field(False, description="Give every layer a glow, unless the layer sets its own")
     palette: Palette = Palette()
+    mix: Mix = Field(Mix(), description="The soundtrack made from the sound layers with a design or recipe")
     layers: Annotated[list[Layer], Field(min_length=1, max_length=128)]
     budget: Budget = Budget()
     preview: Preview = Preview()

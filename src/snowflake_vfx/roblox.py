@@ -126,8 +126,8 @@ def mesh_data(m: Mesh) -> dict[str, Any]:
             "faces": [int(i) + 1 for i in m.faces.ravel()]}
 
 
-def effect_data(build: Build, cache: Cache | None = None, assets: dict[tuple[str, str], int] | None = None
-                ) -> tuple[dict[str, Any], dict[str, list[str]]]:
+def effect_data(build: Build, cache: Cache | None = None, assets: dict[tuple[str, str], int] | None = None,
+                sound: int | None = None) -> tuple[dict[str, Any], dict[str, list[str]]]:
     """What the runtime needs to play an effect: its data, and each texture's packed pixels in pieces.
 
     The effect carries its textures and meshes itself, unless `assets` names their uploaded copies.
@@ -160,6 +160,9 @@ def effect_data(build: Build, cache: Cache | None = None, assets: dict[tuple[str
             data["white"] = f"rbxassetid://{assets['image', '']}"
     else:
         data["layers"] = build.layers
+    if sound:
+        data["layers"] = [ir for ir in data["layers"] if not ir.get("stand_in")]
+        data["soundtrack"] = f"rbxassetid://{sound}"
     return data, pixels
 
 

@@ -594,15 +594,15 @@ def _picture(time: float) -> bytes:
     return _renderer.frame(time).tobytes()
 
 
-def video(build: Build, path, fps=30, width=1280, height=720, camera=None, jobs: int | None = None) -> None:
-    """Writes an MP4 with ffmpeg, drawing on every processor core."""
+def video(build: Build, path, fps=30, width=1280, height=720, camera=None, jobs: int | None = None, sound=None) -> None:
+    """Writes an MP4 with ffmpeg, drawing on every processor core. `sound` is a WAV that goes with it."""
     import os
     import subprocess
     from concurrent.futures import ProcessPoolExecutor
 
     times = [i / fps for i in range(max(1, round(build.effect.seconds * fps)))]
     command = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{width}x{height}",
-               "-r", str(fps), "-i", "-", "-c:v", "libx264", "-crf", "17", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(path)]
+               "-r", str(fps), "-i", "-", *(["-i", str(sound), "-c:a", "aac", "-b:a", "256k"] if sound else []), "-c:v", "libx264", "-crf", "17", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(path)]
     with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
         # The pool ends first: its processes hold the pipe open, and ffmpeg would wait for them for ever.
         with ProcessPoolExecutor(jobs or os.cpu_count(), initializer=_begin, initargs=(build, width, height, camera)) as pool:

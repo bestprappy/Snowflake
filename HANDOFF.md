@@ -22,6 +22,7 @@ guessing: `--json`, stable error codes, the same output for the same input. `REA
 | Materials, curve presets, `animation.move`, `compose` | Work in Studio, except for the faults below |
 | Auras from parts (0.8): `shell`, `bolt`, `lash` meshes, `copies`, `toward_camera`, particle `flipbook`, `recolor` | Automatic tests pass, looks right in `snowflake render`; **not yet seen in Studio** |
 | Simulations (0.9): `simulation` layers, 42 of them, `simulations`, `simulate` | Automatic tests pass, looks right in `snowflake render`; **not yet seen in Studio** |
+| Designed sounds (`sounds.py`): `design`/`recipe` layers, `mix`, `sound list/render/check/link`, sound in `render --video` | Automatic tests pass, also of the runtime under Lune. **Nobody has listened to it critically yet, and the soundtrack was never imported or played in Studio** |
 | `aura breakdown` | Read-only design plans from reusable styles and parts or the Abyssal Cosmic brief. Reports planning targets and checks for review after rendering. |
 | `void_resonance` | Looping Abyssal Cosmic example with a procedural ground sigil, tendrils, mist, shards and a timed pulse. |
 | `cinder_crown`, `astral_rift`, `aureate_ascension` | Offline GIF previews. The first two use video-inspired masks and preview.framing for wide and portrait renders. The Heavenly study uses `docs/heavenly_aura_prompt.md`. |
@@ -76,6 +77,11 @@ render.py draws the same layers without Studio. It must match Runtime.luau; test
   with `@simulation(...)` whose arguments are its settings, and a line in `usage.py`; commands, checks and tests find it.
 - `emitters.py`: turns sprite layers into ParticleEmitters for published effects.
 - `assets.py`: remembers uploads in `snowflake.assets.json`. `studio.py`: talks to Roblox Studio's own MCP server.
+- `sounds.py`: generators, designs, the mixer and the measurements. `compiler.py` collects designed sound layers in
+  `Build.score`; `soundtrack(score)` mixes them into one stereo file as long as the effect takes to watch, silence of
+  `stops` included. Loops wrap around. `Runtime.luau` plays that file next to the effect and corrects drift. Raise
+  `sounds.CODE` when something sounds different, because `snowflake.assets.json` finds an imported file by its recipe.
+- `opencloud.py`: uploads a sound when `ROBLOX_API_KEY` is set. Tested only with a fake server.
 - `optimize.py`: finds smaller textures that look the same. `cli.py`: the commands.
 - `aura.py`: design plans and per-aura budget targets. The Abyssal Cosmic brief lives in `templates/aura_breakdowns/`.
 
@@ -103,6 +109,9 @@ code are skipped. CI runs on Linux and Windows for every push to `main`.
 - `CreateSurfaceAppearanceAsync` refuses uploaded images. Published modules carry finished `SurfaceAppearance`s that the
   runtime copies.
 - `AssetService:CreatePlatformContentAsync` uploads from Studio in Edit mode without an API key.
+- Studio's scripts cannot upload audio (`CreatePlatformContentAsync`); a person imports it in the Asset Manager or the
+  Creator Dashboard, or Open Cloud does it with a key. Files: .mp3, .ogg, .wav or .flac, under 20 MB and 7 minutes. Roblox's
+  `audio/assets.md` and `cloud/guides/usage-assets.md` name different monthly quotas, so the code states none.
 - The same texture can differ in its last bit between computers. Uploads are therefore also matched by their inputs.
 
 ## Known limits
