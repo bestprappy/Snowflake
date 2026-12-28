@@ -43,19 +43,19 @@ layers:
     view: [[0.0, 54], [1.0, 57]]
   - name: shot_strike
     type: camera
-    timing: {start: 10.5, lifetime: 1.1}
-    path: [[0.0, [8.5, -0.2, 16.5]], [1.0, [12.0, 2.2, 23.0], out_quad]]
+    timing: {start: 10.5, lifetime: 1.45}
+    path: [[0.0, [8.5, -0.2, 16.5]], [1.0, [12.5, 2.4, 24.0], out_quad]]
     look_at: [[0.0, [-0.5, 10.0, -19.0]], [1.0, [-0.5, 6.0, -19.0]]]
-    view: [[0.0, 68], [0.1455, 74, in_quad], [1.0, 66, out_quad]]
+    view: [[0.0, 68], [0.1103, 74, in_quad], [1.0, 65, out_quad]]
   - name: shot_break
     type: camera
-    timing: {start: 11.6, lifetime: 1.0}
+    timing: {start: 11.95, lifetime: 1.05}
     path: [[0.0, [46.0, 22.0, 44.0]], [1.0, [38.0, 16.0, 36.0], out_quad]]
     look_at: [[0.0, [0.0, 5.0, -6.0]], [1.0, [0.0, 2.0, -4.0]]]
     view: [[0.0, 58], [1.0, 52]]
   - name: shot_after
     type: camera
-    timing: {start: 12.6, lifetime: 1.7}
+    timing: {start: 13.0, lifetime: 1.3}
     path: [[0.0, [6.5, 1.0, -11.0]], [1.0, [4.8, 1.4, -8.0], smooth]]
     look_at: [[0.0, [0.2, 1.0, 0.0]], [1.0, [0.4, 0.9, 0.0]]]
     view: [[0.0, 46], [1.0, 42]]
@@ -63,9 +63,9 @@ layers:
   # --- The world loses its color ---
   - name: drained
     type: world
-    color: '#33230F'
-    timing: {start: 1.2, lifetime: 11.7}
-    amount: [[0.0, 0], [0.0641, 1, smooth], [0.8803, 1], [1.0, 0, smooth]]
+    color: '#5A3E1C'
+    timing: {start: 1.2, lifetime: 12.0}
+    amount: [[0.0, 0], [0.0625, 1, smooth], [0.8875, 1], [1.0, 0, smooth]]
 
   # --- 0 to 2 s: the first tick, in dull gold ---
   - name: caught
@@ -397,9 +397,9 @@ layers:
     solid: true
     palette: {primary: '#6E4718', secondary: '#B98A3A', core: '#E9CB86', shadow: '#140C05'}
     brightness: 1.0
-    timing: {start: 2.6, lifetime: 10.1}
+    timing: {start: 2.6, lifetime: 10.4}
     transform: {position: [0.0, 7.08, -57.0], rotation: [90.0, 0.0, 0.0]}
-    animation: {opacity: [[0, 1]], spin: [[0.0, 0], [0.3663, 49.333333333333336, linear], [0.5842, 139.33333333333334, linear], [0.7822, 379.3333333333333, in_quad], [0.7881, 380.3333333333333], [1.0, -370.6666666666667, out_quad]], move: [[0.0, [0.0, 0.0, 38.4]], [0.1089, [0.0, 0.0, 0.0], out_quad], [0.8317, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 40.8], in_quad]]}
+    animation: {opacity: [[0, 1]], spin: [[0.0, 0], [0.3558, 49.333333333333336, linear], [0.5673, 139.33333333333334, linear], [0.7596, 379.3333333333333, in_quad], [0.7654, 380.3333333333333], [1.0, -370.6666666666667, out_quad]], move: [[0.0, [0.0, 0.0, 38.4]], [0.1058, [0.0, 0.0, 0.0], out_quad], [0.8365, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 40.8], in_quad]]}
   - name: gear_2
     type: mesh
     geometry: {shape: gear, radius: 13, teeth: 20, hole: 0.13, spokes: 5, height: 1.43, segments: 48}
@@ -407,9 +407,9 @@ layers:
     solid: true
     palette: {primary: '#5A3A18', secondary: '#9C7231', core: '#E9CB86', shadow: '#140C05'}
     brightness: 1.0
-    timing: {start: 3.0, lifetime: 9.7}
+    timing: {start: 3.0, lifetime: 10.0}
     transform: {position: [28.866, 2.46, -44.45], rotation: [90.0, 0.0, 33.0]}
-    animation: {opacity: [[0, 1]], spin: [[0.0, 0], [0.3402, -81.23076923076924, linear], [0.567, -247.38461538461542, linear], [0.7732, -690.4615384615386, in_quad], [0.7794, -692.3076923076924], [1.0, 694.1538461538462, out_quad]], move: [[0.0, [0.0, 0.0, 20.8]], [0.1134, [0.0, 0.0, 0.0], out_quad], [0.8247, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 22.1], in_quad]]}
+    animation: {opacity: [[0, 1]], spin: [[0.0, 0], [0.33, -81.23076923076924, linear], [0.55, -247.38461538461542, linear], [0.75, -690.4615384615386, in_quad], [0.756, -692.3076923076924], [1.0, 694.1538461538462, out_quad]], move: [[0.0, [0.0, 0.0, 20.8]], [0.11, [0.0, 0.0, 0.0], out_quad], [0.83, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 22.1], in_quad]]}
   - name: gear_3
     type: mesh
     geometry: {shape: gear, radius: 15, teeth: 24, hole: 0.13, spokes: 5, height: 1.65, segments: 48}
@@ -417,9 +417,9 @@ layers:
     solid: true
     palette: {primary: '#6E4718', secondary: '#B98A3A', core: '#E9CB86', shadow: '#140C05'}
     brightness: 1.0
-    timing: {start: 3.1, lifetime: 9.6}
+    timing: {start: 3.1, lifetime: 9.9}
     transform: {position: [-30.565, 3.3, -42.069], rotation: [90.0, 0.0, -36.0]}
-    animation: {opacity: [[0, 1]], spin: [[0.0, 0], [0.3333, 68.26666666666667, linear], [0.5625, 212.26666666666665, linear], [0.7708, 596.2666666666667, in_quad], [0.7771, 597.8666666666667], [1.0, -603.7333333333333, out_quad]], move: [[0.0, [0.0, 0.0, 24.0]], [0.1146, [0.0, 0.0, 0.0], out_quad], [0.8229, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 25.5], in_quad]]}
+    animation: {opacity: [[0, 1]], spin: [[0.0, 0], [0.3232, 68.26666666666667, linear], [0.5455, 212.26666666666665, linear], [0.7475, 596.2666666666667, in_quad], [0.7535, 597.8666666666667], [1.0, -603.7333333333333, out_quad]], move: [[0.0, [0.0, 0.0, 24.0]], [0.1111, [0.0, 0.0, 0.0], out_quad], [0.8283, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 25.5], in_quad]]}
   - name: gear_4
     type: mesh
     geometry: {shape: gear, radius: 17, teeth: 26, hole: 0.13, spokes: 6, height: 1.87, segments: 48}
@@ -427,9 +427,9 @@ layers:
     solid: true
     palette: {primary: '#5A3A18', secondary: '#9C7231', core: '#E9CB86', shadow: '#140C05'}
     brightness: 1.0
-    timing: {start: 3.4, lifetime: 9.3}
+    timing: {start: 3.4, lifetime: 9.6}
     transform: {position: [50.864, 4.14, -10.811], rotation: [90.0, 0.0, 78.0]}
-    animation: {opacity: [[0, 1]], spin: [[0.0, 0], [0.3118, -54.58823529411765, linear], [0.5484, -181.64705882352942, linear], [0.7634, -520.4705882352941, in_quad], [0.7699, -521.8823529411765], [1.0, 538.3529411764706, out_quad]], move: [[0.0, [0.0, 0.0, 27.2]], [0.1183, [0.0, 0.0, 0.0], out_quad], [0.8172, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 28.9], in_quad]]}
+    animation: {opacity: [[0, 1]], spin: [[0.0, 0], [0.3021, -54.58823529411765, linear], [0.5312, -181.64705882352942, linear], [0.7396, -520.4705882352941, in_quad], [0.7458, -521.8823529411765], [1.0, 538.3529411764706, out_quad]], move: [[0.0, [0.0, 0.0, 27.2]], [0.1146, [0.0, 0.0, 0.0], out_quad], [0.8229, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 28.9], in_quad]]}
   - name: gear_5
     type: mesh
     geometry: {shape: gear, radius: 12, teeth: 18, hole: 0.13, spokes: 4, height: 1.32, segments: 48}
@@ -437,9 +437,9 @@ layers:
     solid: true
     palette: {primary: '#6E4718', secondary: '#B98A3A', core: '#E9CB86', shadow: '#140C05'}
     brightness: 1.0
-    timing: {start: 3.5, lifetime: 9.2}
+    timing: {start: 3.5, lifetime: 9.5}
     transform: {position: [-50.504, 2.04, -7.098], rotation: [90.0, 0.0, -82.0]}
-    animation: {opacity: [[0, 1]], spin: [[0.0, 0], [0.3043, 74.66666666666667, linear], [0.5435, 254.66666666666669, linear], [0.7609, 734.6666666666666, in_quad], [0.7674, 736.6666666666666], [1.0, -765.3333333333334, out_quad]], move: [[0.0, [0.0, 0.0, 19.2]], [0.1196, [0.0, 0.0, 0.0], out_quad], [0.8152, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 20.4], in_quad]]}
+    animation: {opacity: [[0, 1]], spin: [[0.0, 0], [0.2947, 74.66666666666667, linear], [0.5263, 254.66666666666669, linear], [0.7368, 734.6666666666666, in_quad], [0.7432, 736.6666666666666], [1.0, -765.3333333333334, out_quad]], move: [[0.0, [0.0, 0.0, 19.2]], [0.1158, [0.0, 0.0, 0.0], out_quad], [0.8211, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 20.4], in_quad]]}
   - name: gear_6
     type: mesh
     geometry: {shape: gear, radius: 14, teeth: 22, hole: 0.13, spokes: 5, height: 1.54, segments: 48}
@@ -447,9 +447,9 @@ layers:
     solid: true
     palette: {primary: '#5A3A18', secondary: '#9C7231', core: '#E9CB86', shadow: '#140C05'}
     brightness: 1.0
-    timing: {start: 3.8, lifetime: 8.9}
+    timing: {start: 3.8, lifetime: 9.2}
     transform: {position: [44.947, 2.88, 28.086], rotation: [90.0, 0.0, 122.0]}
-    animation: {opacity: [[0, 1]], spin: [[0.0, 0], [0.2809, -57.14285714285714, linear], [0.5281, -211.42857142857142, linear], [0.7528, -622.8571428571428, in_quad], [0.7596, -624.5714285714286], [1.0, 662.8571428571429, out_quad]], move: [[0.0, [0.0, 0.0, 22.4]], [0.1236, [0.0, 0.0, 0.0], out_quad], [0.809, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 23.8], in_quad]]}
+    animation: {opacity: [[0, 1]], spin: [[0.0, 0], [0.2717, -57.14285714285714, linear], [0.5109, -211.42857142857142, linear], [0.7283, -622.8571428571428, in_quad], [0.7348, -624.5714285714286], [1.0, 662.8571428571429, out_quad]], move: [[0.0, [0.0, 0.0, 22.4]], [0.1196, [0.0, 0.0, 0.0], out_quad], [0.8152, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 23.8], in_quad]]}
   - name: gear_7
     type: mesh
     geometry: {shape: gear, radius: 19, teeth: 30, hole: 0.13, spokes: 6, height: 2.09, segments: 48}
@@ -457,9 +457,9 @@ layers:
     solid: true
     palette: {primary: '#6E4718', secondary: '#B98A3A', core: '#E9CB86', shadow: '#140C05'}
     brightness: 1.0
-    timing: {start: 3.9, lifetime: 8.8}
+    timing: {start: 3.9, lifetime: 9.1}
     transform: {position: [-43.687, 4.98, 31.74], rotation: [90.0, 0.0, -126.0]}
-    animation: {opacity: [[0, 1]], spin: [[0.0, 0], [0.2727, 40.421052631578945, linear], [0.5227, 154.10526315789474, linear], [0.75, 457.2631578947368, in_quad], [0.7568, 458.5263157894737], [1.0, -490.1052631578947, out_quad]], move: [[0.0, [0.0, 0.0, 30.4]], [0.125, [0.0, 0.0, 0.0], out_quad], [0.8068, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 32.3], in_quad]]}
+    animation: {opacity: [[0, 1]], spin: [[0.0, 0], [0.2637, 40.421052631578945, linear], [0.5055, 154.10526315789474, linear], [0.7253, 457.2631578947368, in_quad], [0.7319, 458.5263157894737], [1.0, -490.1052631578947, out_quad]], move: [[0.0, [0.0, 0.0, 30.4]], [0.1209, [0.0, 0.0, 0.0], out_quad], [0.8132, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 32.3], in_quad]]}
   - name: gear_8
     type: mesh
     geometry: {shape: gear, radius: 16, teeth: 24, hole: 0.13, spokes: 5, height: 1.76, segments: 48}
@@ -467,9 +467,9 @@ layers:
     solid: true
     palette: {primary: '#5A3A18', secondary: '#9C7231', core: '#E9CB86', shadow: '#140C05'}
     brightness: 1.0
-    timing: {start: 4.2, lifetime: 8.5}
+    timing: {start: 4.2, lifetime: 8.8}
     transform: {position: [0.0, 3.72, 58.0], rotation: [90.0, 0.0, 180.0]}
-    animation: {opacity: [[0, 1]], spin: [[0.0, 0], [0.2471, -41.99999999999999, linear], [0.5059, -177.0, linear], [0.7412, -537.0, in_quad], [0.7482, -538.5], [1.0, 588.0, out_quad]], move: [[0.0, [0.0, 0.0, 25.6]], [0.1294, [0.0, 0.0, 0.0], out_quad], [0.8, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 27.2], in_quad]]}
+    animation: {opacity: [[0, 1]], spin: [[0.0, 0], [0.2386, -41.99999999999999, linear], [0.4886, -177.0, linear], [0.7159, -537.0, in_quad], [0.7227, -538.5], [1.0, 588.0, out_quad]], move: [[0.0, [0.0, 0.0, 25.6]], [0.125, [0.0, 0.0, 0.0], out_quad], [0.8068, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 27.2], in_quad]]}
 
   # --- Rings around everything ---
   - name: great_ring_1
@@ -597,9 +597,9 @@ layers:
     texture: {generator: matte, resolution: 64, mask: none}
     solid: true
     brightness: 9.0
-    timing: {start: 10.5, lifetime: 1.25}
+    timing: {start: 10.5, lifetime: 1.6}
     transform: {position: [0, 59, -17], rotation: [-90, 0, 0]}
-    animation: {opacity: [[0, 1], [0.55, 1], [1, 0]], scale: [[0, 1], [0.45, 1], [1, [0.15, 1, 1], in_quad]], move: [[0.0, [0.0, 0.0, 120.0]], [0.128, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 0.0]]]}
+    animation: {opacity: [[0, 1], [0.55, 1], [1, 0]], scale: [[0, 1], [0.45, 1], [1, [0.15, 1, 1], in_quad]], move: [[0.0, [0.0, 0.0, 120.0]], [0.1, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 0.0]]]}
   - name: great_hand_heat
     type: mesh
     palette: {primary: '#FFB02E', secondary: '#FFE29A', core: '#FFFFFF', shadow: '#8A4A08'}
@@ -607,9 +607,9 @@ layers:
     texture: {generator: gleam, resolution: 512}
     representation: mesh
     brightness: 5.0
-    timing: {start: 10.5, lifetime: 1.25}
+    timing: {start: 10.5, lifetime: 1.6}
     transform: {position: [0, 59, -17], rotation: [-90, 0, 0]}
-    animation: {opacity: [[0, 1], [0.55, 1], [1, 0]], scale: [[0, 1], [0.45, 1], [1, [0.15, 1, 1], in_quad]], move: [[0.0, [0.0, 0.0, 120.0]], [0.128, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 0.0]]]}
+    animation: {opacity: [[0, 1], [0.55, 1], [1, 0]], scale: [[0, 1], [0.45, 1], [1, [0.15, 1, 1], in_quad]], move: [[0.0, [0.0, 0.0, 120.0]], [0.1, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 0.0]]]}
   - name: white_out
     type: sprite
     texture: {generator: glow, resolution: 128}
@@ -709,7 +709,7 @@ layers:
     simulation: crack
     settings: {branches: 13, width: 1.1}
     size: 86
-    start: 10.85
+    start: 11.200000000000001
     lifetime: 0.4
     hold: 1.5
     palette: {primary: '#2F7BFF', secondary: '#9FD0FF', core: '#F2FAFF', shadow: '#06183A'}
@@ -720,7 +720,7 @@ layers:
     type: simulation
     simulation: shatter
     settings: {width: 50.0, height: 34.0, depth: 0.5, pieces: 52, force: 30.0, reach: 26.0, hit: [0, -0.1, 0], direction: [0, 0.25, 1.0], gravity: 20.0, seconds: 1.9, seed: 3}
-    start: 10.95
+    start: 11.3
     lifetime: 1.9
     texture: {generator: crystal, resolution: 256}
     palette: {primary: '#2F7BFF', secondary: '#9FD0FF', core: '#F2FAFF', shadow: '#06183A'}
@@ -731,7 +731,7 @@ layers:
     type: simulation
     simulation: shatter
     settings: {width: 34.0, height: 26.0, depth: 0.5, pieces: 52, force: 30.0, reach: 26.0, hit: [0, -0.1, 0], direction: [0, 0.25, 1.0], gravity: 20.0, seconds: 1.9, seed: 4}
-    start: 11.049999999999999
+    start: 11.4
     lifetime: 1.9
     texture: {generator: crystal, resolution: 256}
     palette: {primary: '#2F7BFF', secondary: '#9FD0FF', core: '#F2FAFF', shadow: '#06183A'}
@@ -742,7 +742,7 @@ layers:
     type: simulation
     simulation: shatter
     settings: {width: 34.0, height: 26.0, depth: 0.5, pieces: 52, force: 30.0, reach: 26.0, hit: [0, -0.1, 0], direction: [0, 0.25, 1.0], gravity: 20.0, seconds: 1.9, seed: 5}
-    start: 11.11
+    start: 11.46
     lifetime: 1.9
     texture: {generator: crystal, resolution: 256}
     palette: {primary: '#2F7BFF', secondary: '#9FD0FF', core: '#F2FAFF', shadow: '#06183A'}
@@ -755,7 +755,7 @@ layers:
     size: 70
     palette: {primary: '#2F7BFF', secondary: '#9FD0FF', core: '#F2FAFF', shadow: '#06183A'}
     brightness: 6
-    timing: {start: 10.95, lifetime: 0.5}
+    timing: {start: 11.3, lifetime: 0.5}
     transform: {position: [0, 8, -20]}
     animation: {opacity: [[0, 0.9], [1, 0, out_quad]]}
   - name: blue_light
@@ -763,7 +763,7 @@ layers:
     color: '#5C9DFF'
     range: 60
     brightness: 6
-    timing: {start: 10.95, lifetime: 1.65}
+    timing: {start: 11.3, lifetime: 1.65}
     transform: {position: [0, 8, -12]}
     animation: {opacity: [[0, 1], [0.3, 0.7], [1, 0]]}
   - name: blue_dust
@@ -773,7 +773,7 @@ layers:
     area: column
     area_height: 22
     spawn_radius: 24
-    start: 11.0
+    start: 11.35
     emit_duration: 1.2
     velocity: [0.4, 2]
     spread: 180
@@ -791,7 +791,7 @@ layers:
     count: 22
     area: disc
     spawn_radius: 9
-    start: 12.0
+    start: 12.35
     emit_duration: 0.6
     velocity: [0.2, 1]
     gravity: 3.2
@@ -907,8 +907,8 @@ layers:
   - name: glass
     type: sound
     sound: snap
-    start: 10.95
+    start: 11.3
     volume: 1.5
     pitch: 1.6
 
-preview: {trigger: F, camera: third_person, stage: meadow, arm: [[0.0, 0], [0.0175, 0], [0.0664, 1, smooth], [0.8916, 1], [0.951, 0, smooth], [1.0, 0]]}
+preview: {trigger: F, camera: third_person, stage: meadow, arm: [[0.0, 0], [0.0175, 0], [0.0664, 1, smooth], [0.9126, 1], [0.9685, 0, smooth], [1.0, 0]]}
