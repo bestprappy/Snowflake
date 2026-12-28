@@ -18,7 +18,7 @@ guessing: `--json`, stable error codes, the same output for the same input. `REA
 | Bake, validate, inspect, render, watch, optimize | Works; tested automatically |
 | Live preview, automatic updates, profile, publish | Works; tried in Roblox Studio 0.751 |
 | Glow, beams, trails, sound, camera shake, loops, auras | Automatic tests pass; Studio check in progress |
-| Cinematics (0.10): `camera` and `world` layers, `stops`, `solid`, `gear`/`hand`/`numeral`, `render --video`; template `last_second` | Automatic tests pass, looks right in `snowflake render`; **not yet seen in Studio** |
+| Cinematics (0.10): `camera` and `world` layers, `stops`, `solid`, `gear`/`hand`/`numeral`, `render --video`; template `last_second` | Automatic tests pass, looks right in `snowflake render`. Seen in Studio with `examples/fighter_duel`: `camera`, `solid`, `gear`. Not checked there: `world`, `stops`, `hand`, `numeral` |
 | Materials, curve presets, `animation.move`, `compose` | Work in Studio, except for the faults below |
 | Auras from parts (0.8): `shell`, `bolt`, `lash` meshes, `copies`, `toward_camera`, particle `flipbook`, `recolor` | Automatic tests pass, looks right in `snowflake render`; **not yet seen in Studio** |
 | Simulations (0.9): `simulation` layers, 42 of them, `simulations`, `simulate` | Automatic tests pass, looks right in `snowflake render`; **not yet seen in Studio** |
@@ -26,6 +26,7 @@ guessing: `--json`, stable error codes, the same output for the same input. `REA
 | MCP server (`server.py`, `snowflake mcp`) | Tested with a real client over stdio. `preview_in_studio` and `upload_plan` were not tried with a real Studio; no agent of the owner uses it yet |
 | Template library (`library.py`, `snowflake templates`) | Works; tested with folders and a local Git repository. No public collection of templates exists yet |
 | `aura breakdown` | Read-only design plans from reusable styles and parts or the Abyssal Cosmic brief. Reports planning targets and checks for review after rendering. |
+| `examples/fighter_duel` | A 12 s fight made after a reference video of the owner (key 3 in the place "Testing AI Capabilities"). See below. **Only on the branch `fighter-combo`; the last changes are not yet seen in Studio.** |
 | `void_resonance` | Looping Abyssal Cosmic example with a procedural ground sigil, tendrils, mist, shards and a timed pulse. |
 | `cinder_crown`, `astral_rift`, `aureate_ascension` | Offline GIF previews. The first two use video-inspired masks and preview.framing for wide and portrait renders. The Heavenly study uses `docs/heavenly_aura_prompt.md`. |
 
@@ -42,6 +43,20 @@ guessing: `--json`, stable error codes, the same output for the same input. `REA
 
 Snowflake Model (3D models) and Snowflake Animation (characters) are future products. **Do not build them yet.** Keep the
 mesh, texture, cache and Roblox modules free of effect-specific code where that costs nothing, so they can share them.
+
+## The fighter duel (`examples/fighter_duel`)
+
+- `make_effect.py` holds every time, place and colour. It writes the five acts in `effects/` and `Dashes.luau`; never edit
+  those by hand. Snowflake makes all effects, the floor, the camera, lights, shake and sounds. `FighterDuel.luau` moves the
+  bodies, the glowing afterimages and the spear (Roblox parts), and sets and restores the light of the place.
+- `python install.py Testing` puts it into the open place, without touching the preview script of `last_second`. It uploads
+  and saves nothing. Studio was closed on 2026-12-28 after the last test, apparently without saving: install it again.
+- Keys: 3 plays, R stops. To look at one moment, set the attribute `Freeze` of `FighterDuelController` to a time, and to
+  nil to go on. The ice bow (key 2) places the camera in every frame, so the controller puts it away and brings it back.
+- `python texture_sheet.py [stills]` draws the textures of each act with the layers that use them. The owner wants to see
+  such pictures with every animation.
+- Open: the wakes of the comets (`dash*_wake`) showed when frozen, but could not be seen in recordings of normal playback.
+  They are now thinner, pointed and brighter; check them in a recording. Then check that keys 1 and 2 still work.
 
 ## Decisions to respect
 
@@ -110,6 +125,10 @@ code are skipped. CI runs on Linux and Windows for every push to `main`.
 - `ParticleEmitter`, `Beam` and `Trail` accept only uploaded textures. An unpublished effect uses `BillboardGui`s, and
   plain ribbons.
 - A `ParticleEmitter` draws two studs per unit of `Size`. Its `Brightness` matches a `BillboardGui`'s.
+- A part with any transparency is drawn with the see-through things, sorted by its middle. A large floor then hides the
+  effects behind its middle, so `Runtime.luau` gives opaque `solid` meshes a transparency of exactly 0.
+- A `PointLight` is about six times stronger than in `snowflake render`. Large flat sprites near the floor are cut by it in
+  a straight line; bring them closer with `toward_camera` and make them smaller.
 - `EditableImage` holds at most 1024x1024 pixels. A playtest has about 80 MiB for editable content, and each resizable
   `EditableMesh` reserves about 10, so the runtime makes them static one at a time.
 - Every saved or published game must allow Mesh / Image APIs in Experience Settings > Security, unless the effect is published.

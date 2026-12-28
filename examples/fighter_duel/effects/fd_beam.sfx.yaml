@@ -1,0 +1,1091 @@
+# Written by make_effect.py; change that file instead.
+version: 1
+name: fd_beam
+target: roblox
+seed: 31
+duration: 12.05
+palette: &id001 {primary: '#B4AC7C', secondary: '#F1ECCB', core: '#FFFFFF', shadow: '#38341F'}
+layers:
+- name: beam_white
+  type: sprite
+  texture: {generator: glow, resolution: 128}
+  size: 25
+  palette: *id001
+  brightness: 9
+  toward_camera: 24
+  timing: {start: 9.12, lifetime: 0.2}
+  transform:
+    position: [0, 0, -4]
+  animation:
+    opacity:
+    - [0, 1]
+    - [0.35, 0.95]
+    - [1, 0]
+    scale:
+    - [0, 0.5]
+    - [0.3, 1]
+    - [1, 0.8]
+- name: beam_star
+  type: sprite
+  texture: {generator: flare, resolution: 512}
+  size: 21
+  palette: *id001
+  brightness: 10
+  toward_camera: 20
+  timing: {start: 9.12, lifetime: 0.34}
+  transform:
+    position: [0, 0, -2.2]
+  animation:
+    opacity:
+    - [0, 1]
+    - [0.4, 1]
+    - [1, 0]
+    scale:
+    - [0, 0.4]
+    - [0.2, 1]
+    - [1, 0.45]
+- name: beam_star_blue
+  type: sprite
+  texture: {generator: flare, resolution: 256}
+  size: 17
+  palette: &id003 {primary: '#4F78D0', secondary: '#C4D8FF', core: '#FFFFFF', shadow: '#14224A'}
+  brightness: 6
+  toward_camera: 14
+  timing: {start: 9.17, lifetime: 0.42}
+  transform:
+    position: [0, 0, -2.2]
+  animation:
+    opacity:
+    - [0, 0.8]
+    - [0.4, 0.8]
+    - [1, 0]
+    scale:
+    - [0, 0.6]
+    - [1, 0.8]
+- name: beam_light
+  type: light
+  color: '#FFFBE6'
+  range: 60
+  brightness: 1.04
+  timing: {start: 9.12, lifetime: 0.8}
+  transform:
+    position: [2, 1, -5]
+  animation:
+    opacity:
+    - [0, 1]
+    - [0.4, 0.8]
+    - [1, 0]
+- name: beam_light2
+  type: light
+  color: '#FFFBE6'
+  range: 60
+  brightness: 1.04
+  timing: {start: 9.12, lifetime: 0.8}
+  transform:
+    position: [3, 1, -22]
+  animation:
+    opacity:
+    - [0, 1]
+    - [0.4, 0.8]
+    - [1, 0]
+- name: beam0
+  type: mesh
+  geometry: {shape: shell, height: 60, segments: 28, radius: 1.0, top_radius: 1.35, twist: 0}
+  texture: {resolution: 256, generator: matte, mask: none}
+  timing: {start: 9.12, lifetime: 0.5}
+  palette: &id002 {primary: '#F3F0E2', secondary: '#FBFAF2', core: '#FFFFFF', shadow: '#B9B49A'}
+  transform:
+    position: [0, 0, -2.2]
+    rotation: [-90, 0, 0]
+  brightness: 10
+  animation:
+    spin:
+    - [0, 0]
+    - [1, 420]
+    opacity:
+    - [0, 1.0]
+    - [0.55, 1.0]
+    - [1, 0]
+    scale:
+    - - 0
+      - [0.5, 0.35, 0.5]
+    - - 0.12
+      - [1.25, 1, 1.25]
+      - out_quad
+    - - 0.5
+      - [0.8, 1, 0.8]
+    - - 1
+      - [0.12, 1, 0.12]
+      - in_quad
+- name: beam1
+  type: mesh
+  geometry: {shape: shell, height: 60, segments: 28, radius: 1.9, top_radius: 2.565, twist: 200}
+  texture: {resolution: 256, generator: flames, mask: none}
+  timing: {start: 9.12, lifetime: 0.52}
+  palette: *id002
+  transform:
+    position: [0, 0, -2.2]
+    rotation: [-90, 0, 0]
+  brightness: 7
+  animation:
+    spin:
+    - [0, 0]
+    - [1, 230]
+    opacity:
+    - [0, 0.95]
+    - [0.55, 0.95]
+    - [1, 0]
+    scale:
+    - - 0
+      - [0.5, 0.35, 0.5]
+    - - 0.12
+      - [1.25, 1, 1.25]
+      - out_quad
+    - - 0.5
+      - [0.8, 1, 0.8]
+    - - 1
+      - [0.12, 1, 0.12]
+      - in_quad
+- name: beam2
+  type: mesh
+  geometry: {shape: shell, height: 60, segments: 28, radius: 2.8, top_radius: 3.78, twist: 320}
+  texture: {resolution: 256, generator: shockwave, mask: none}
+  timing: {start: 9.12, lifetime: 0.5}
+  palette: *id001
+  transform:
+    position: [0, 0, -2.2]
+    rotation: [-90, 0, 0]
+  brightness: 5
+  animation:
+    spin:
+    - [0, 0]
+    - [1, 40]
+    opacity:
+    - [0, 0.85]
+    - [0.55, 0.85]
+    - [1, 0]
+    scale:
+    - - 0
+      - [0.5, 0.35, 0.5]
+    - - 0.12
+      - [1.25, 1, 1.25]
+      - out_quad
+    - - 0.5
+      - [0.8, 1, 0.8]
+    - - 1
+      - [0.12, 1, 0.12]
+      - in_quad
+- name: beam3
+  type: mesh
+  geometry: {shape: shell, height: 60, segments: 28, radius: 3.8, top_radius: 5.13, twist: -260}
+  texture: {resolution: 256, generator: wisp, mask: none}
+  timing: {start: 9.12, lifetime: 0.46}
+  palette: *id003
+  transform:
+    position: [0, 0, -2.2]
+    rotation: [-90, 0, 0]
+  brightness: 3
+  animation:
+    spin:
+    - [0, 0]
+    - [1, -150]
+    opacity:
+    - [0, 0.7]
+    - [0.55, 0.7]
+    - [1, 0]
+    scale:
+    - - 0
+      - [0.5, 0.35, 0.5]
+    - - 0.12
+      - [1.25, 1, 1.25]
+      - out_quad
+    - - 0.5
+      - [0.8, 1, 0.8]
+    - - 1
+      - [0.12, 1, 0.12]
+      - in_quad
+- name: beam4
+  type: mesh
+  geometry: {shape: shell, height: 60, segments: 28, radius: 4.8, top_radius: 6.48, twist: 140}
+  texture: {resolution: 256, generator: rapids, mask: none}
+  timing: {start: 9.12, lifetime: 0.4}
+  palette: *id001
+  transform:
+    position: [0, 0, -2.2]
+    rotation: [-90, 0, 0]
+  brightness: 2
+  animation:
+    spin:
+    - [0, 0]
+    - [1, -340]
+    opacity:
+    - [0, 0.5]
+    - [0.55, 0.5]
+    - [1, 0]
+    scale:
+    - - 0
+      - [0.5, 0.35, 0.5]
+    - - 0.12
+      - [1.25, 1, 1.25]
+      - out_quad
+    - - 0.5
+      - [0.8, 1, 0.8]
+    - - 1
+      - [0.12, 1, 0.12]
+      - in_quad
+- name: beam_thread
+  type: mesh
+  geometry: {shape: shell, height: 60, segments: 28, radius: 0.09, top_radius: 0.16}
+  texture: {resolution: 128, generator: matte, mask: none}
+  timing: {start: 9.54, lifetime: 0.75}
+  palette: *id002
+  transform:
+    position: [0, 0, -2.2]
+    rotation: [-90, 0, 0]
+  brightness: 5
+  animation:
+    opacity:
+    - [0, 1]
+    - [0.5, 0.7]
+    - [1, 0]
+    scale:
+    - - 0
+      - [1.6, 1, 1.6]
+    - - 1
+      - [0.3, 1, 0.3]
+- name: beam_ring0
+  type: mesh
+  geometry: {shape: ring, radius: 4.5, width: 1.6, segments: 48}
+  texture: {resolution: 256, generator: shockwave}
+  timing: {start: 9.149999999999999, lifetime: 0.4}
+  palette: *id003
+  transform:
+    position: [0, 0, -4]
+    rotation: [-90, 0, 0]
+  brightness: 5
+  animation:
+    spin:
+    - [0, 0]
+    - [1, 90]
+    opacity:
+    - [0, 0.9]
+    - [0.4, 0.8]
+    - [1, 0]
+    scale:
+    - [0, 0.35]
+    - [1, 1.35, out_quad]
+    move:
+    - - 0
+      - [0, 0, 0]
+    - - 1
+      - [0, 5, 0]
+      - out_quad
+- name: beam_ring1
+  type: mesh
+  geometry: {shape: ring, radius: 5.5, width: 1.6, segments: 48}
+  texture: {resolution: 256, generator: shockwave}
+  timing: {start: 9.19, lifetime: 0.4}
+  palette: *id001
+  transform:
+    position: [0, 0, -8]
+    rotation: [-90, 0, 0]
+  brightness: 5
+  animation:
+    spin:
+    - [0, 0]
+    - [1, 90]
+    opacity:
+    - [0, 0.9]
+    - [0.4, 0.8]
+    - [1, 0]
+    scale:
+    - [0, 0.35]
+    - [1, 1.35, out_quad]
+    move:
+    - - 0
+      - [0, 0, 0]
+    - - 1
+      - [0, 5, 0]
+      - out_quad
+- name: beam_ring2
+  type: mesh
+  geometry: {shape: ring, radius: 6.0, width: 1.6, segments: 48}
+  texture: {resolution: 256, generator: shockwave}
+  timing: {start: 9.229999999999999, lifetime: 0.4}
+  palette: *id003
+  transform:
+    position: [0, 0, -13]
+    rotation: [-90, 0, 0]
+  brightness: 5
+  animation:
+    spin:
+    - [0, 0]
+    - [1, 90]
+    opacity:
+    - [0, 0.9]
+    - [0.4, 0.8]
+    - [1, 0]
+    scale:
+    - [0, 0.35]
+    - [1, 1.35, out_quad]
+    move:
+    - - 0
+      - [0, 0, 0]
+    - - 1
+      - [0, 5, 0]
+      - out_quad
+- name: beam_ring3
+  type: mesh
+  geometry: {shape: ring, radius: 3.25, width: 1.6, segments: 48}
+  texture: {resolution: 256, generator: shockwave}
+  timing: {start: 9.28, lifetime: 0.4}
+  palette: *id003
+  transform:
+    position: [0, 0, -3]
+    rotation: [-90, 0, 0]
+  brightness: 5
+  animation:
+    spin:
+    - [0, 0]
+    - [1, 90]
+    opacity:
+    - [0, 0.9]
+    - [0.4, 0.8]
+    - [1, 0]
+    scale:
+    - [0, 0.35]
+    - [1, 1.35, out_quad]
+    move:
+    - - 0
+      - [0, 0, 0]
+    - - 1
+      - [0, 5, 0]
+      - out_quad
+- name: beam_floor
+  type: mesh
+  geometry: {shape: plane, width: 92}
+  texture: {resolution: 128, mask: none, generator: glow}
+  timing: {start: 9.12, lifetime: 0.62}
+  palette: *id001
+  transform:
+    position: [0, -2.82, -16]
+    rotation: [0, 0, 0]
+  brightness: 1.6
+  animation:
+    opacity:
+    - [0, 0.95]
+    - [0.45, 0.6]
+    - [1, 0]
+- name: beam_sparks
+  type: particles
+  start: 9.17
+  count: 60
+  palette: *id001
+  brightness: 6
+  transform:
+    position: [0, -0.6, -3]
+  animation:
+    opacity:
+    - [0, 1]
+    - [0.7, 0.9]
+    - [1, 0]
+    scale:
+    - [0, 1]
+    - [1, 0.3]
+  texture: {generator: streak, resolution: 64}
+  velocity: [25, 70]
+  direction: [0, 0.12, -1]
+  spread: 24
+  drag: 1.2
+  gravity: 16
+  size: [0.3, 0.9]
+  lifetime: [0.3, 0.9]
+  spawn_radius: 1.6
+  emit_duration: 0.3
+  floor: -2.9
+  tilt: 20
+- name: trail_sparks0
+  type: particles
+  start: 9.27
+  count: 24
+  palette: *id001
+  brightness: 4
+  transform:
+    position: [0, -2.0, -5]
+  animation:
+    opacity:
+    - [0, 1]
+    - [0.7, 0.9]
+    - [1, 0]
+    scale:
+    - [0, 1]
+    - [1, 0.3]
+  texture: {generator: spark, resolution: 64}
+  area: disc
+  spawn_radius: 5
+  velocity: [4, 15]
+  spread: 60
+  gravity: 15
+  size: [0.14, 0.42]
+  lifetime: [0.6, 1.7]
+  emit_duration: 0.4
+  floor: -2.9
+- name: trail_smoke0a
+  type: particles
+  start: 9.2
+  count: 7
+  palette: &id004 {primary: '#6E6A68', secondary: '#9C9893', core: '#C4C0B8', shadow: '#2C2A2C'}
+  brightness: 1.0
+  transform:
+    position: [-3.4, -1.4, -5]
+  animation:
+    opacity:
+    - [0, 0]
+    - [0.12, 0.5]
+    - [0.5, 0.3]
+    - [1, 0]
+    scale:
+    - [0, 0.5]
+    - [1, 1.5, out_quad]
+  flipbook: {simulation: smoke, frames: 16, resolution: 128}
+  size: [6, 10]
+  lifetime: [1.2, 2.3]
+  area: disc
+  spawn_radius: 3.6
+  velocity: [2, 6]
+  spread: 80
+  drag: 1.5
+  emit_duration: 0.25
+  spin: 25
+- name: trail_smoke0b
+  type: particles
+  start: 9.2
+  count: 7
+  palette: *id004
+  brightness: 1.0
+  transform:
+    position: [3.4, -1.4, -5]
+  animation:
+    opacity:
+    - [0, 0]
+    - [0.12, 0.5]
+    - [0.5, 0.3]
+    - [1, 0]
+    scale:
+    - [0, 0.5]
+    - [1, 1.5, out_quad]
+  flipbook: {simulation: smoke, frames: 16, resolution: 128}
+  size: [6, 10]
+  lifetime: [1.2, 2.3]
+  area: disc
+  spawn_radius: 3.6
+  velocity: [2, 6]
+  spread: 80
+  drag: 1.5
+  emit_duration: 0.25
+  spin: 25
+- name: trail_sparks1
+  type: particles
+  start: 9.32
+  count: 24
+  palette: *id001
+  brightness: 4
+  transform:
+    position: [0, -2.0, -14]
+  animation:
+    opacity:
+    - [0, 1]
+    - [0.7, 0.9]
+    - [1, 0]
+    scale:
+    - [0, 1]
+    - [1, 0.3]
+  texture: {generator: spark, resolution: 64}
+  area: disc
+  spawn_radius: 5
+  velocity: [4, 15]
+  spread: 60
+  gravity: 15
+  size: [0.14, 0.42]
+  lifetime: [0.6, 1.7]
+  emit_duration: 0.4
+  floor: -2.9
+- name: trail_smoke1a
+  type: particles
+  start: 9.25
+  count: 7
+  palette: *id004
+  brightness: 1.0
+  transform:
+    position: [-3.4, -1.4, -14]
+  animation:
+    opacity:
+    - [0, 0]
+    - [0.12, 0.5]
+    - [0.5, 0.3]
+    - [1, 0]
+    scale:
+    - [0, 0.5]
+    - [1, 1.5, out_quad]
+  flipbook: {simulation: smoke, frames: 16, resolution: 128}
+  size: [6, 10]
+  lifetime: [1.2, 2.3]
+  area: disc
+  spawn_radius: 3.6
+  velocity: [2, 6]
+  spread: 80
+  drag: 1.5
+  emit_duration: 0.25
+  spin: 25
+- name: trail_smoke1b
+  type: particles
+  start: 9.25
+  count: 7
+  palette: *id004
+  brightness: 1.0
+  transform:
+    position: [3.4, -1.4, -14]
+  animation:
+    opacity:
+    - [0, 0]
+    - [0.12, 0.5]
+    - [0.5, 0.3]
+    - [1, 0]
+    scale:
+    - [0, 0.5]
+    - [1, 1.5, out_quad]
+  flipbook: {simulation: smoke, frames: 16, resolution: 128}
+  size: [6, 10]
+  lifetime: [1.2, 2.3]
+  area: disc
+  spawn_radius: 3.6
+  velocity: [2, 6]
+  spread: 80
+  drag: 1.5
+  emit_duration: 0.25
+  spin: 25
+- name: trail_sparks2
+  type: particles
+  start: 9.37
+  count: 24
+  palette: *id001
+  brightness: 4
+  transform:
+    position: [0, -2.0, -23]
+  animation:
+    opacity:
+    - [0, 1]
+    - [0.7, 0.9]
+    - [1, 0]
+    scale:
+    - [0, 1]
+    - [1, 0.3]
+  texture: {generator: spark, resolution: 64}
+  area: disc
+  spawn_radius: 5
+  velocity: [4, 15]
+  spread: 60
+  gravity: 15
+  size: [0.14, 0.42]
+  lifetime: [0.6, 1.7]
+  emit_duration: 0.4
+  floor: -2.9
+- name: trail_smoke2a
+  type: particles
+  start: 9.299999999999999
+  count: 7
+  palette: *id004
+  brightness: 1.0
+  transform:
+    position: [-3.4, -1.4, -23]
+  animation:
+    opacity:
+    - [0, 0]
+    - [0.12, 0.5]
+    - [0.5, 0.3]
+    - [1, 0]
+    scale:
+    - [0, 0.5]
+    - [1, 1.5, out_quad]
+  flipbook: {simulation: smoke, frames: 16, resolution: 128}
+  size: [6, 10]
+  lifetime: [1.2, 2.3]
+  area: disc
+  spawn_radius: 3.6
+  velocity: [2, 6]
+  spread: 80
+  drag: 1.5
+  emit_duration: 0.25
+  spin: 25
+- name: trail_smoke2b
+  type: particles
+  start: 9.299999999999999
+  count: 7
+  palette: *id004
+  brightness: 1.0
+  transform:
+    position: [3.4, -1.4, -23]
+  animation:
+    opacity:
+    - [0, 0]
+    - [0.12, 0.5]
+    - [0.5, 0.3]
+    - [1, 0]
+    scale:
+    - [0, 0.5]
+    - [1, 1.5, out_quad]
+  flipbook: {simulation: smoke, frames: 16, resolution: 128}
+  size: [6, 10]
+  lifetime: [1.2, 2.3]
+  area: disc
+  spawn_radius: 3.6
+  velocity: [2, 6]
+  spread: 80
+  drag: 1.5
+  emit_duration: 0.25
+  spin: 25
+- name: back_smoke
+  type: particles
+  start: 9.18
+  count: 9
+  palette: *id004
+  brightness: 1.0
+  transform:
+    position: [0, -1.4, 3]
+  animation:
+    opacity:
+    - [0, 0]
+    - [0.12, 0.55]
+    - [0.5, 0.33]
+    - [1, 0]
+    scale:
+    - [0, 0.5]
+    - [1, 1.5, out_quad]
+  flipbook: {simulation: smoke, frames: 16, resolution: 128}
+  size: [5, 9]
+  lifetime: [1.1, 2.0]
+  area: disc
+  spawn_radius: 3
+  velocity: [3, 8]
+  spread: 80
+  drag: 1.5
+  emit_duration: 0.1
+  spin: 25
+- name: wisp0
+  type: mesh
+  geometry: {shape: lash, radius: 4.0, top_radius: 3, height: 4, twist: 120, width: 0.6, segments: 22}
+  texture: {resolution: 256, generator: lash}
+  timing: {start: 9.37, lifetime: 0.8}
+  palette: &id005 {primary: '#2B2829', secondary: '#454142', core: '#5E595A', shadow: '#121112'}
+  transform:
+    position: [0, -2.0, -5.0]
+    rotation: [0, 0, 20]
+  brightness: 0.6
+  animation:
+    spin:
+    - [0, 0]
+    - [1, 90]
+    opacity:
+    - [0, 0]
+    - [0.3, 0.55]
+    - [1, 0]
+    move:
+    - - 0
+      - [0, 0, 0]
+    - - 1
+      - [0, 3, 0]
+- name: wisp1
+  type: mesh
+  geometry: {shape: lash, radius: 4.6, top_radius: 3, height: 4, twist: 120, width: 0.6, segments: 22}
+  texture: {resolution: 256, generator: lash}
+  timing: {start: 9.45, lifetime: 0.8}
+  palette: *id005
+  transform:
+    position: [0, -2.0, -10.5]
+    rotation: [0, 80, 20]
+  brightness: 0.6
+  animation:
+    spin:
+    - [0, 0]
+    - [1, 90]
+    opacity:
+    - [0, 0]
+    - [0.3, 0.55]
+    - [1, 0]
+    move:
+    - - 0
+      - [0, 0, 0]
+    - - 1
+      - [0, 3, 0]
+- name: wisp2
+  type: mesh
+  geometry: {shape: lash, radius: 5.2, top_radius: 3, height: 4, twist: 120, width: 0.6, segments: 22}
+  texture: {resolution: 256, generator: lash}
+  timing: {start: 9.53, lifetime: 0.8}
+  palette: *id005
+  transform:
+    position: [0, -2.0, -16.0]
+    rotation: [0, 160, 20]
+  brightness: 0.6
+  animation:
+    spin:
+    - [0, 0]
+    - [1, 90]
+    opacity:
+    - [0, 0]
+    - [0.3, 0.55]
+    - [1, 0]
+    move:
+    - - 0
+      - [0, 0, 0]
+    - - 1
+      - [0, 3, 0]
+- name: wisp3
+  type: mesh
+  geometry: {shape: lash, radius: 5.8, top_radius: 3, height: 4, twist: 120, width: 0.6, segments: 22}
+  texture: {resolution: 256, generator: lash}
+  timing: {start: 9.61, lifetime: 0.8}
+  palette: *id005
+  transform:
+    position: [0, -2.0, -21.5]
+    rotation: [0, 240, 20]
+  brightness: 0.6
+  animation:
+    spin:
+    - [0, 0]
+    - [1, 90]
+    opacity:
+    - [0, 0]
+    - [0.3, 0.55]
+    - [1, 0]
+    move:
+    - - 0
+      - [0, 0, 0]
+    - - 1
+      - [0, 3, 0]
+- name: beam_shake
+  type: camera_shake
+  timing: {start: 9.12, lifetime: 1.0}
+  strength: 1.3
+  rotation: 1.5
+  frequency: 16
+  range: 400
+  animation:
+    opacity:
+    - [0, 1]
+    - [1, 0, out_quad]
+- {name: s_beam, type: sound, sound: boom, start: 9.12, volume: 1.6, pitch: 0.6}
+- {name: s_beam2, type: sound, sound: bass, start: 9.159999999999998, volume: 1.2, pitch: 0.5}
+- name: scorch0
+  type: mesh
+  geometry: {shape: plane, width: 8.64}
+  texture: {resolution: 256, mask: none, generator: smoke}
+  timing: {start: 9.17, lifetime: 2.8600000000000003}
+  palette: &id006 {primary: '#0B0A0B', secondary: '#0E0D0E', core: '#121011', shadow: '#070607'}
+  transform:
+    position: [0.15, -2.95, -3.5]
+    rotation: [0, 0, 0]
+  brightness: 0.0
+  animation:
+    opacity:
+    - [0, 0]
+    - [0.03, 0.7]
+    - [1, 0.7]
+- name: scorch_hot0
+  type: mesh
+  geometry: {shape: plane, width: 6.75}
+  texture:
+    resolution: 256
+    mask: radial
+    material: &id007
+      layers:
+      - {generator: lava, scale: 3.0}
+      - {generator: noise, blend: mask, amount: 0.92, scale: 1.8}
+      - {generator: noise, blend: distort, amount: 0.5}
+  timing: {start: 9.17, lifetime: 2.8600000000000003}
+  palette: *id001
+  transform:
+    position: [0, -2.66, -3.5]
+    rotation: [0, 0, 0]
+  brightness: 2.8
+  animation:
+    opacity:
+    - [0, 0]
+    - [0.03, 1]
+    - [0.25, 0.4]
+    - [0.45, 0.5]
+    - [0.65, 0.34]
+    - [0.8, 0.42]
+    - [1, 0.2]
+- name: scorch1
+  type: mesh
+  geometry: {shape: plane, width: 10.160000000000002}
+  texture: {resolution: 256, mask: none, generator: smoke}
+  timing: {start: 9.17, lifetime: 2.8600000000000003}
+  palette: *id006
+  transform:
+    position: [-0.15, -2.938, -8.1]
+    rotation: [0, 65, 0]
+  brightness: 0.0
+  animation:
+    opacity:
+    - [0, 0]
+    - [0.03, 0.7]
+    - [1, 0.7]
+- name: scorch_hot1
+  type: mesh
+  geometry: {shape: plane, width: 7.937500000000001}
+  texture:
+    resolution: 256
+    mask: radial
+    material: *id007
+  timing: {start: 9.17, lifetime: 2.8600000000000003}
+  palette: *id001
+  transform:
+    position: [0, -2.648, -8.1]
+    rotation: [0, 47, 0]
+  brightness: 2.8
+  animation:
+    opacity:
+    - [0, 0]
+    - [0.03, 1]
+    - [0.25, 0.4]
+    - [0.45, 0.5]
+    - [0.65, 0.34]
+    - [0.8, 0.42]
+    - [1, 0.2]
+- name: scorch2
+  type: mesh
+  geometry: {shape: plane, width: 11.680000000000001}
+  texture: {resolution: 256, mask: none, generator: smoke}
+  timing: {start: 9.17, lifetime: 2.8600000000000003}
+  palette: *id006
+  transform:
+    position: [0.15, -2.926, -12.7]
+    rotation: [0, 130, 0]
+  brightness: 0.0
+  animation:
+    opacity:
+    - [0, 0]
+    - [0.03, 0.7]
+    - [1, 0.7]
+- name: scorch_hot2
+  type: mesh
+  geometry: {shape: plane, width: 9.125}
+  texture:
+    resolution: 256
+    mask: radial
+    material: *id007
+  timing: {start: 9.17, lifetime: 2.8600000000000003}
+  palette: *id001
+  transform:
+    position: [0, -2.636, -12.7]
+    rotation: [0, 94, 0]
+  brightness: 2.8
+  animation:
+    opacity:
+    - [0, 0]
+    - [0.03, 1]
+    - [0.25, 0.4]
+    - [0.45, 0.5]
+    - [0.65, 0.34]
+    - [0.8, 0.42]
+    - [1, 0.2]
+- name: scorch3
+  type: mesh
+  geometry: {shape: plane, width: 13.200000000000001}
+  texture: {resolution: 256, mask: none, generator: smoke}
+  timing: {start: 9.17, lifetime: 2.8600000000000003}
+  palette: *id006
+  transform:
+    position: [-0.15, -2.914, -17.299999999999997]
+    rotation: [0, 195, 0]
+  brightness: 0.0
+  animation:
+    opacity:
+    - [0, 0]
+    - [0.03, 0.7]
+    - [1, 0.7]
+- name: scorch_hot3
+  type: mesh
+  geometry: {shape: plane, width: 10.3125}
+  texture:
+    resolution: 256
+    mask: radial
+    material: *id007
+  timing: {start: 9.17, lifetime: 2.8600000000000003}
+  palette: *id001
+  transform:
+    position: [0, -2.624, -17.299999999999997]
+    rotation: [0, 141, 0]
+  brightness: 2.8
+  animation:
+    opacity:
+    - [0, 0]
+    - [0.03, 1]
+    - [0.25, 0.4]
+    - [0.45, 0.5]
+    - [0.65, 0.34]
+    - [0.8, 0.42]
+    - [1, 0.2]
+- name: scorch4
+  type: mesh
+  geometry: {shape: plane, width: 14.719999999999999}
+  texture: {resolution: 256, mask: none, generator: smoke}
+  timing: {start: 9.17, lifetime: 2.8600000000000003}
+  palette: *id006
+  transform:
+    position: [0.15, -2.902, -21.9]
+    rotation: [0, 260, 0]
+  brightness: 0.0
+  animation:
+    opacity:
+    - [0, 0]
+    - [0.03, 0.7]
+    - [1, 0.7]
+- name: scorch_hot4
+  type: mesh
+  geometry: {shape: plane, width: 11.5}
+  texture:
+    resolution: 256
+    mask: radial
+    material: *id007
+  timing: {start: 9.17, lifetime: 2.8600000000000003}
+  palette: *id001
+  transform:
+    position: [0, -2.612, -21.9]
+    rotation: [0, 188, 0]
+  brightness: 2.8
+  animation:
+    opacity:
+    - [0, 0]
+    - [0.03, 1]
+    - [0.25, 0.4]
+    - [0.45, 0.5]
+    - [0.65, 0.34]
+    - [0.8, 0.42]
+    - [1, 0.2]
+- name: scorch5
+  type: mesh
+  geometry: {shape: plane, width: 16.240000000000002}
+  texture: {resolution: 256, mask: none, generator: smoke}
+  timing: {start: 9.17, lifetime: 2.8600000000000003}
+  palette: *id006
+  transform:
+    position: [-0.15, -2.89, -26.5]
+    rotation: [0, 325, 0]
+  brightness: 0.0
+  animation:
+    opacity:
+    - [0, 0]
+    - [0.03, 0.7]
+    - [1, 0.7]
+- name: scorch_hot5
+  type: mesh
+  geometry: {shape: plane, width: 12.6875}
+  texture:
+    resolution: 256
+    mask: radial
+    material: *id007
+  timing: {start: 9.17, lifetime: 2.8600000000000003}
+  palette: *id001
+  transform:
+    position: [0, -2.6, -26.5]
+    rotation: [0, 235, 0]
+  brightness: 2.8
+  animation:
+    opacity:
+    - [0, 0]
+    - [0.03, 1]
+    - [0.25, 0.4]
+    - [0.45, 0.5]
+    - [0.65, 0.34]
+    - [0.8, 0.42]
+    - [1, 0.2]
+- name: trail_slabs0
+  type: simulation
+  simulation: ground_break
+  start: 9.17
+  palette: *id005
+  brightness: 0.0
+  hold: 1.4
+  settings: {radius: 2.6, pieces: 70, force: 10, thickness: 0.32, hole: 0.4, seconds: 1.4, fps: 15, outward: 0.5, gravity: 60, seed: 0}
+  texture: {generator: matte, resolution: 128, mask: none}
+  transform:
+    position: [0, -2.86, -8]
+- name: trail_slabs1
+  type: simulation
+  simulation: ground_break
+  start: 9.2
+  palette: *id005
+  brightness: 0.0
+  hold: 1.4
+  settings: {radius: 2.95, pieces: 70, force: 10, thickness: 0.32, hole: 0.4, seconds: 1.4, fps: 15, outward: 0.5, gravity: 60, seed: 1}
+  texture: {generator: matte, resolution: 128, mask: none}
+  transform:
+    position: [0, -2.86, -17]
+- name: trail_slabs2
+  type: simulation
+  simulation: ground_break
+  start: 9.23
+  palette: *id005
+  brightness: 0.0
+  hold: 1.4
+  settings: {radius: 3.3, pieces: 70, force: 10, thickness: 0.32, hole: 0.4, seconds: 1.4, fps: 15, outward: 0.5, gravity: 60, seed: 2}
+  texture: {generator: matte, resolution: 128, mask: none}
+  transform:
+    position: [0, -2.86, -25]
+- name: dissolve
+  type: particles
+  start: 10.55
+  count: 60
+  palette: *id001
+  brightness: 5
+  transform:
+    position: [0.6, -2.9, -20]
+  animation:
+    opacity:
+    - [0, 1]
+    - [0.7, 0.9]
+    - [1, 0]
+    scale:
+    - [0, 1]
+    - [1, 0.3]
+  texture: {generator: spark, resolution: 64}
+  area: disc
+  spawn_radius: 2.2
+  velocity: [1.5, 6]
+  spread: 25
+  size: [0.16, 0.5]
+  lifetime: [0.5, 1.1]
+  emit_duration: 0.75
+  gravity: -2
+- name: dissolve_glow
+  type: sprite
+  texture: {generator: glow, resolution: 128}
+  size: 8
+  palette: *id001
+  brightness: 1.6
+  toward_camera: 1.0
+  timing: {start: 10.55, lifetime: 0.9}
+  transform:
+    position: [0.6, -2.0, -20]
+  animation:
+    opacity:
+    - [0, 0]
+    - [0.4, 0.55]
+    - [1, 0]
+- name: dissolve_light
+  type: light
+  color: '#F1EABB'
+  range: 18
+  brightness: 0.4
+  timing: {start: 10.55, lifetime: 1.0}
+  transform:
+    position: [0.6, 0, -20]
+  animation:
+    opacity:
+    - [0, 0]
+    - [0.4, 1]
+    - [1, 0]
+- {name: s_dissolve, type: sound, sound: ping, start: 10.6, volume: 0.2, pitch: 0.35}

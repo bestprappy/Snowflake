@@ -543,7 +543,11 @@ local function updateMesh(rig, slot, info, t: number, dim: number)
 		opacity *= math.min(1, t / 0.2)
 	end
 	slot.part.CFrame = slot.origin * layerFrame(layer) * CFrame.new(moved(layer, t)) * CFrame.Angles(0, spin, 0) * CFrame.new(center * scale)
-	setTransparency(slot.part, opacity)
+	if layer.solid and opacity >= 0.999 then
+		slot.part.Transparency = 0 -- anything more is drawn with the see-through things, and hides those behind its middle
+	else
+		setTransparency(slot.part, opacity)
+	end
 	if slot.editable then
 		local shift = 1 - 2 * sampleTrack(layer.sweep, t, 1, 0)
 		for _, uv in slot.uvs do
