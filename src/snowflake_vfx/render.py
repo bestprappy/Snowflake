@@ -43,7 +43,7 @@ class Renderer:
         right /= np.linalg.norm(right)
         self.view = np.stack([right, np.cross(right, fwd), fwd])
         self.focal = height / 2 / math.tan(math.radians(FOV / 2))
-        self.textures = {k: _premultiply(t.rgba) for k, t in build.textures.items()}
+        self.textures = {k: _mipmaps(_premultiply(t.rgba)) for k, t in build.textures.items()}
         self.background = self._stage()
 
     def project(self, p: np.ndarray) -> np.ndarray:
@@ -160,7 +160,7 @@ class Renderer:
         if opacity <= 0.003:
             return
         p = self.project(verts)
-        th, tw = tex.shape[:2]
+        th, tw = tex[0].shape[:2]
         order = np.argsort(-p[faces, 2].mean(1))
         for f in faces[order]:
             a, b, c = p[f]
@@ -181,7 +181,11 @@ class Renderer:
                 continue
             q = np.stack([w0[inside] / a[2], w1[inside] / b[2], w2[inside] / c[2]], 1)  # perspective-correct
             uv = q @ uvs[f] / q.sum(1, keepdims=True)
-            px = _sample(tex, uv[:, 0] * tw - 0.5, uv[:, 1] * th - 0.5)
+            # Pick the copy with about one texel per pixel, as a graphics card does.
+            e1, e2 = uvs[f[1]] - uvs[f[0]], uvs[f[2]] - uvs[f[0]]
+            texels = abs(e1[0] * e2[1] - e1[1] * e2[0]) * tw * th / abs(det)
+            level = tex[min(max(round(math.log2(max(texels, 1e-9)) / 2), 0), len(tex) - 1)]
+            px = _sample(level, uv[:, 0] * level.shape[1] - 0.5, uv[:, 1] * level.shape[0] - 0.5)
             shade = 1.0
             if normals is not None:
                 n = normals[f].mean(0)
@@ -206,6 +210,14 @@ def _premultiply(rgba: np.ndarray) -> np.ndarray:
     out = rgba.astype(np.float32) / 255
     out[..., :3] *= out[..., 3:]
     return out
+
+
+def _mipmaps(tex: np.ndarray) -> list[np.ndarray]:
+    levels = [tex]
+    while min(tex.shape[:2]) >= 16 and not (tex.shape[0] % 2 or tex.shape[1] % 2):
+        tex = (tex[::2, ::2] + tex[1::2, ::2] + tex[::2, 1::2] + tex[1::2, 1::2]) / 4
+        levels.append(tex)
+    return levels
 
 
 def _sample(tex: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:

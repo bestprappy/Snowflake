@@ -12,6 +12,8 @@ Effects live in `effects/<name>.sfx.yaml`. Edit those files, never anything unde
    Only use it on a place the person chose. `--live --remove` takes it out again.
 8. `snowflake publish <name> --dry-run --json` lists what would be uploaded to Roblox. Uploads are permanent and belong
    to the owner of the open game, so only run it with `--yes` after the person agreed to that list.
+9. `snowflake optimize <name> --json` writes `<name>_light`, which looks the same and costs less. `snowflake profile
+   <name> --json` measures an effect in a Studio playtest.
 
 Add `--json` to get machine-readable output on stdout. Exit codes: 0 success, 1 effect or build problem, 2 wrong usage.
 The same effect file and seed always produce the same bytes.

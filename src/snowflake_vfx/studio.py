@@ -207,7 +207,8 @@ def install(client: StudioClient, module: Node, preview_script: str) -> None:
     Every script carries a key of its source, so parts that are already in the place are copied, not sent.
     """
     name = json.dumps(module.name)
-    keys = {c.name: _key(c.props[0][2]) for c in module.children}
+    scripts = [c for c in module.children if c.cls == "ModuleScript"]
+    keys = {c.name: _key(c.props[0][2]) for c in scripts}
     kept = client.luau(f"""-- snowflake: begin
 local HttpService = game:GetService("HttpService")
 local storage = game:GetService("ServerStorage")
@@ -229,9 +230,19 @@ for child, key in HttpService:JSONDecode({lua_string(json.dumps(keys))}) do
 end
 return HttpService:JSONEncode(kept)""")
     write_source(client, 'game:GetService("ServerStorage").SnowflakeIncoming', module.name, module.props[0][2])
-    for child in module.children:
+    for child in scripts:
         if child.name not in json.loads(kept):
             stage(client, "SnowflakeIncoming", child.name, child.props[0][2])
+    if surfaces := {c.name: {name: uri for _, name, uri in c.props} for c in module.children if c not in scripts}:
+        client.luau(f"""-- snowflake: surfaces
+local parent = game:GetService("ServerStorage").SnowflakeIncoming
+for name, maps in game:GetService("HttpService"):JSONDecode({lua_string(json.dumps(surfaces))}) do
+	local surface = Instance.new("SurfaceAppearance")
+	surface.Name = name
+	for property, uri in maps do surface[property] = Content.fromUri(uri) end
+	surface.Parent = parent
+end
+return "ok\"""")
     client.luau(f"""-- snowflake: commit
 local history = game:GetService("ChangeHistoryService")
 local replicated = game:GetService("ReplicatedStorage")
@@ -488,6 +499,27 @@ return "ok\"""", "Client")
                 raise SnowflakeError.make("SF504", f"The new version failed to load in Studio: {status}")
             sleep(0.3)
         raise SnowflakeError.make("SF504", "The new version did not finish loading in the playtest")
+
+
+def profile(client: StudioClient, copies: int, patience: float = 60,
+            sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
+    """Measure a running playtest without the effect and with several copies of it."""
+    gui = 'game:GetService("Players").LocalPlayer.PlayerGui.SnowflakePreview'
+    client.luau(f"""-- snowflake: profile
+{gui}:SetAttribute("ProfileResult", nil)
+{gui}:SetAttribute("Profile", nil)
+{gui}:SetAttribute("Profile", {copies})
+return "ok\"""", "Client")
+    deadline = time.monotonic() + patience
+    while time.monotonic() < deadline:
+        sleep(1)
+        text = client.luau(f'-- snowflake: result\nreturn {gui}:GetAttribute("ProfileResult") or ""', "Client").strip()
+        if text:
+            result = json.loads(text)
+            if "problem" in result:
+                raise SnowflakeError.make("SF504", f"The effect failed while it was measured: {result['problem']}")
+            return result
+    raise SnowflakeError.make("SF504", "The measurement did not finish", hint="Look at the Output window in Studio")
 
 
 def capture(client: StudioClient, times: list[float], camera: str, folder: Path) -> list[Path]:

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "snowflake-vfx"
-version = "0.4.0"
+version = "0.5.0"
 description = "The command-line VFX compiler for Roblox: describe, simulate, bake, play."
 readme = "README.md"
 requires-python = ">=3.10"

@@ -71,6 +71,8 @@ def _value(kind: str, v: Any) -> str:
         return "".join(f"<{a}>{c:g}</{a}>" for a, c in zip("XYZ", v)) + rows
     if kind == "Color3":
         return "".join(f"<{a}>{c / 255:.6g}</{a}>" for a, c in zip("RGB", v))
+    if kind == "Content":
+        return f"<uri>{escape(v)}</uri>"
     if kind == "bool":
         return "true" if v else "false"
     return escape(str(v))
@@ -153,8 +155,12 @@ def effect_module(name: str, data: dict[str, Any], pixels: dict[str, list[str]])
     }
     chunks = [module(f"Texture_{tid}_{i}", f'return "{p}"\n') for tid, parts in pixels.items()
               for i, p in enumerate(parts, 1)]
+    # Scripts may not put an uploaded image on a SurfaceAppearance, but they may copy one that already has it.
+    surfaces = [Node("SurfaceAppearance", f"Surface_{tid}", [
+        ("Content", "ColorMapContent", data["textures"][tid]["asset"]), ("Content", "EmissiveMaskContent", data["white"])])
+        for tid in sorted({ir["texture"] for ir in data["layers"] if "mesh" in ir})] if "white" in data else []
     node = module(name, sources["init.luau"], module("Runtime", sources["Runtime.luau"]),
-                  module("Data", sources["Data.luau"]), *chunks)
+                  module("Data", sources["Data.luau"]), *chunks, *surfaces)
     return node, sources
 
 

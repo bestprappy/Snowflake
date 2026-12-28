@@ -90,7 +90,7 @@ saved to Roblox, and its owner owns the uploads. **Uploads are permanent**: `pub
 `--yes`), and you can only archive them on the [Creator Dashboard](https://create.roblox.com/dashboard/creations).
 
 The result is `build/ice_combo/ice_combo.published.rbxmx`: about 50 KB instead of 2 MB, and no editable memory apart
-from sweeping slashes. Sprites and flipbooks up to 10 studs become real `ParticleEmitter`s. `bake`, `export` and
+from sweeping slashes. Sprites and flipbooks up to 20 studs become real `ParticleEmitter`s. `bake`, `export` and
 `preview` build the same version with `--published`.
 
 `snowflake.assets.json` records what was uploaded. Keep it in version control, so nothing is uploaded twice.
@@ -104,6 +104,8 @@ from sweeping slashes. Sprites and flipbooks up to 10 studs become real `Particl
 | `preview` | Play the effect in Studio: in a separate place, or with `--live` in the open one |
 | `render` | Draw a contact sheet and GIF without Studio |
 | `watch` | Rebuild when the effect file changes |
+| `profile` | Measure frame time, script time and draw calls in a Studio playtest |
+| `optimize` | Write a cheaper copy of an effect that looks the same |
 | `validate`, `inspect` | Check limits and budgets; show assets, costs and compiler choices |
 | `publish` | Upload an effect's textures and meshes to Roblox |
 | `export` | Write a single `.rbxmx` for your game |
@@ -113,6 +115,18 @@ from sweeping slashes. Sprites and flipbooks up to 10 studs become real `Particl
 | `schema`, `codes`, `doctor` | Effect format, error codes, installed tools |
 
 `--help` works on every command. `--quality mobile` builds a cheaper version of the same effect.
+
+### Make an effect cheaper
+
+```
+snowflake optimize ice_combo
+snowflake profile ice_combo_light --copies 5
+```
+
+`optimize` halves textures, flipbooks and mesh segments, draws every layer again and keeps the smallest version that
+looks the same (`--tolerance` sets how strict it is). `ice_combo` goes from 8.8 to 1.7 MiB of texture memory. The result
+is a new effect file; the original stays. `profile` measures several copies at once in a playtest. The numbers are for
+your computer, so test on a phone too.
 
 ### Texture to mesh
 
@@ -158,7 +172,7 @@ within the ranges in the effect file.
 
 Phase 1 is done, plus the parts of Phase 2 that play an effect in Studio and publish its assets.
 
-- **Next:** `profile` and `optimize`, glow, sound, trails, beams and character auras.
+- **Next:** glow, sound, camera shake, trails, beams and character auras.
 - **Later:** `material`, `animate`, cloth, liquids, destruction, Blender and Houdini backends,
   a Snowflake MCP server and an extension SDK. These commands do not exist yet.
 

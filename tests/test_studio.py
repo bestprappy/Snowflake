@@ -89,6 +89,14 @@ def test_live_watch_sends_only_what_changed(fake, project, monkeypatch):  # noqa
     assert sum("snowflake: module" in str(c[1].get("code")) for c in calls(log)) == 4 + 2 + 1
 
 
+def test_profile_reports_cost_per_copy(fake):
+    log = fake()
+    info = run_json("profile", "puff")
+    assert info["per_copy"] == {"script_ms": 0.2, "script_worst_ms": 0.5, "cpu_ms": 0.4, "gpu_ms": 0, "draw_calls": 10}
+    assert calls(log)[-1][1]["is_start"] is False
+    assert "Per copy" in run("profile", "puff").stdout
+
+
 def test_load_failure_in_studio_is_reported(fake):
     log = fake(status="EditableMesh is not accessible.")
     error = run_json("preview", "puff", "--live", code=1)["errors"][0]
@@ -184,6 +192,7 @@ def test_published_builds(fake, project):  # noqa: F811
     assert run_json("bake", "puff", "--published")["stats"]["package_bytes"] < run_json("bake", "puff")["stats"]["package_bytes"]
     run_json("preview", "puff", "--live", "--published", "--shots", "0")
     sent = json.loads((project / "sources.json").read_text(encoding="utf-8"))
+    assert not any("Surface" in k for k in sent)
     assert "rbxassetid://9000" in sent["Data"] and not any(k.startswith("Texture_") for k in sent if k != "main")
     store = project / "snowflake.assets.json"
     store.write_text("{")

@@ -13,7 +13,7 @@ import numpy as np
 
 from .compiler import Build, item_rows
 
-MAX_SIZE = 10.0  # studs; Roblox does not draw particles larger than this
+MAX_SIZE = 20.0  # studs; the largest size seen drawn correctly in Studio 0.751
 MAX_FPS = 30.0
 MAX_KEYS = 20  # keypoints that a NumberSequence holds
 GROUPS = 6  # emitters that stand in for a wide spawn area

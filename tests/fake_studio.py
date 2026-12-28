@@ -60,6 +60,11 @@ def luau(code: str, model: str) -> tuple[str, bool]:
         return json.dumps({"uri": f"rbxassetid://{9000 + count}&version=1"}), False
     if op == "owner":
         return "User,77,0" if status == "unsaved" else "User,77,5", False
+    if op == "result":
+        side = {"cpu": {"median": 2, "p95": 3}, "gpu": {"median": 1, "p95": 2}, "frame": {"median": 16.6, "p95": 17},
+                "draws": 20, "triangles": 100, "frames": 100}
+        return json.dumps({"copies": 5, "empty": side, "playing": side | {"draws": 70, "cpu": {"median": 4, "p95": 5}},
+                           "script": {"mean": 1.0, "worst": 2.5}, "load_seconds": 0.4}), False
     return {"status": status, "freeze": "10,3,-5,0.5"}.get(op, "ok"), False
 
 

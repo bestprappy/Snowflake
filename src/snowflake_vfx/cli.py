@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import time
+from dataclasses import asdict
 from enum import Enum
 from functools import wraps
 from pathlib import Path
@@ -19,7 +20,20 @@ import numpy as np
 import typer
 from PIL import Image
 
-from . import __version__, assets, compiler, curves, mesh, render, roblox, simulation, spec, studio, textures
+from . import (
+    __version__,
+    assets,
+    compiler,
+    curves,
+    mesh,
+    optimize,
+    render,
+    roblox,
+    simulation,
+    spec,
+    studio,
+    textures,
+)
 from .build import Result, png_bytes
 from .cache import Cache
 from .diagnostics import CODES, Diagnostic, SnowflakeError
@@ -618,6 +632,9 @@ def preview(
     if live:
         if watch and (json_out or remove):
             raise SnowflakeError.make("SF005", "--watch cannot be combined with --json or --remove")
+        if watch and published:
+            raise SnowflakeError.make("SF005", "--watch cannot be combined with --published",
+                                      hint="Changes are not uploaded yet, so watch the normal version")
         return _preview_live(name, project, quality, key, place, restart, remove, shots, published, watch, json_out)
     if place or restart or remove:
         raise SnowflakeError.make("SF005", "--studio, --restart and --remove need --live")
@@ -770,6 +787,99 @@ def publish(
             say(f"  {d['layer']}: {d['reason']}")
     say(f"Keep {assets.FILE} in version control: it stops the same files from being uploaded twice.")
     say(f"See it in Studio with: snowflake preview {name} --live --published")
+
+
+@command(app, "profile")
+def profile_command(
+    name: EffectName, quality: QualityOpt = Quality.high, project: Root = Path("."),
+    copies: Annotated[int, typer.Option(min=1, max=30, help="How many copies play at once")] = 5,
+    place: Annotated[str | None, typer.Option("--studio", help="Part of the open place's name, or its place id")] = None,
+    restart: Annotated[bool, typer.Option("--restart", help="Stop a running playtest first")] = False,
+    published: Published = False, json_out: JsonFlag = False,
+):
+    """Measure what an effect costs in a Studio playtest, on this computer."""
+    with studio.StudioClient() as client:
+        target = client.choose(place)
+        title = str(target.get("name"))
+        if target.get("mode") != "Edit":
+            if not restart:
+                raise SnowflakeError.make("SF505", f"A playtest is running in {title}", hint="Stop it, or pass --restart")
+            client.call("start_stop_play", is_start=False)
+        result = compile_named(name, project, quality, owner=studio.owner(client) if published else None)
+        if result.errors:
+            raise SnowflakeError(*result.errors)
+        studio.install(client, result.module, roblox.preview_script(result.build))
+        studio.start(client)
+        try:
+            raw = studio.profile(client, copies)
+        finally:
+            client.call("start_stop_play", is_start=False)
+    empty, playing = raw["empty"], raw["playing"]
+    each = {
+        "script_ms": raw["script"]["mean"] / copies, "script_worst_ms": raw["script"]["worst"] / copies,
+        "cpu_ms": max(0, playing["cpu"]["median"] - empty["cpu"]["median"]) / copies,
+        "gpu_ms": max(0, playing["gpu"]["median"] - empty["gpu"]["median"]) / copies,
+        "draw_calls": max(0, playing["draws"] - empty["draws"]) / copies,
+    }
+    each = {k: round(v, 3) for k, v in each.items()}
+    fps = {k: round(1000 / v["frame"]["median"]) for k, v in (("without", empty), ("with", playing))}
+    if json_out:
+        return emit(payload(result, place=title, copies=copies, per_copy=each, fps=fps, measured=raw))
+    say(f"{result.effect.name} in {title}, {copies} copies at once, on this computer")
+    say(f"  {'Loading':<16}{raw['load_seconds']:.2f} s")
+    say(f"  {'Frames/second':<16}{fps['without']} without, {fps['with']} with")
+    say("\nPer copy")
+    say(f"  {'Script':<16}{each['script_ms']:.2f} ms per frame, {each['script_worst_ms']:.2f} at worst")
+    say(f"  {'Render CPU':<16}{each['cpu_ms']:.2f} ms")
+    say(f"  {'Render GPU':<16}{each['gpu_ms']:.2f} ms")
+    say(f"  {'Draw calls':<16}{each['draw_calls']:.0f}")
+    say(f"  {'Texture memory':<16}{size_text(result.stats['decoded_texture_bytes'])}, shared by all copies")
+    say("\nPhones are slower than this computer, so test on one too. `snowflake optimize` makes effects cheaper.")
+
+
+@command(app, "optimize")
+def optimize_command(
+    name: EffectName, project: Root = Path("."),
+    save_as: Annotated[str | None, typer.Option("--as", help="Name of the new effect. Default: <name>_light")] = None,
+    tolerance: Annotated[float, typer.Option(min=0, max=0.5, help="How different a layer may look, from 0 to 1. "
+                                             "Differences below 0.02 are hard to see")] = 0.02,
+    force: Force = False, dry_run: Annotated[bool, typer.Option("--dry-run", help="Report, but write nothing")] = False,
+    json_out: JsonFlag = False,
+):
+    """Write a cheaper copy of an effect that looks the same. The original stays as it is."""
+    import yaml
+
+    before = compile_named(name, project, Quality.high)
+    if before.errors:
+        raise SnowflakeError(*before.errors)
+    title = save_as or f"{before.effect.name}_light"
+    path = project / "effects" / f"{title}.sfx.yaml"
+    if path.exists() and not force and not dry_run:
+        raise SnowflakeError.make("SF004", f"{path} already exists", hint="Pass --force to replace it, or --as <name>")
+
+    def progress(step: optimize.Step) -> None:
+        if not json_out:
+            say(f"  {step.what:<10}{step.before:>5} -> {step.after:<5}{', '.join(step.layers)}")
+
+    if not json_out:
+        say("Comparing smaller versions of each layer...")
+    lighter, steps = optimize.optimize(before.effect, tolerance, before.cache, progress)
+    document = optimize.to_document(lighter, title)
+    after = Result(spec.parse_effect(document, title), cache=before.cache)
+    if not dry_run:
+        text = (f"# {before.effect.name}, made lighter by `snowflake optimize` with tolerance {tolerance:g}.\n"
+                + yaml.safe_dump(document, sort_keys=False, allow_unicode=True, width=110, default_flow_style=None))
+        write_file(path, text.encode(), force)
+    keys = {"package_bytes": "Package", "decoded_texture_bytes": "Texture memory", "triangles": "Triangles"}
+    if json_out:
+        return emit({"status": "success", "effect": title, "path": None if dry_run else str(path),
+                     "steps": [asdict(s) for s in steps], "before": {k: before.stats[k] for k in keys},
+                     "after": {k: after.stats[k] for k in keys}})
+    for key, label in keys.items():
+        a, b = before.stats[key], after.stats[key]
+        show = str if key == "triangles" else size_text
+        say(f"{label:<16}{show(a)} -> {show(b)}" + (f" ({b / a - 1:+.0%})" if a else ""))
+    say("Dry run, nothing written" if dry_run else f"Wrote {path}\nNext: snowflake preview {title}")
 
 
 @command(app)

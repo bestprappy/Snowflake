@@ -4,6 +4,8 @@ local HttpService = game:GetService("HttpService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Stats = game:GetService("Stats")
 local UserInputService = game:GetService("UserInputService")
 
 local TRIGGER = Enum.KeyCode["__TRIGGER__"]
@@ -39,6 +41,7 @@ local function describe(problem)
 	return `{problem}\n{debug.traceback()}`
 end
 
+local loadStarted = os.clock()
 local ok, message = xpcall(effect.preload, describe, effect)
 if not ok then
 	-- Show the reason itself, so that a screenshot is enough to report it.
@@ -50,6 +53,7 @@ if not ok then
 	gui:SetAttribute("Status", tostring(message))
 	error(message, 0)
 end
+gui:SetAttribute("LoadSeconds", os.clock() - loadStarted)
 showHelp()
 
 local function origin(): CFrame
@@ -134,6 +138,84 @@ gui:GetAttributeChangedSignal("Update"):Connect(function()
 		label.Text = `The new version could not load: {problem}`
 	end
 	gui:SetAttribute("Status", if loaded then `updated {gui:GetAttribute("Update")}` else tostring(problem))
+end)
+
+-- `snowflake profile` sets Profile to a number of copies. The same stretch of time is measured without the
+-- effect and with that many copies playing at once.
+local function measure(seconds: number, each: (() -> ())?)
+	local out = { frames = 0, cpu = {}, gpu = {}, frame = {}, draws = 0, triangles = 0 }
+	local started = os.clock()
+	while os.clock() - started < seconds do
+		if each then
+			each()
+		end
+		local dt = RunService.RenderStepped:Wait()
+		out.frames += 1
+		table.insert(out.frame, dt * 1000)
+		table.insert(out.cpu, Stats.RenderCPUFrameTime * 1000)
+		table.insert(out.gpu, Stats.RenderGPUFrameTime * 1000)
+		out.draws = math.max(out.draws, Stats.SceneDrawcallCount)
+		out.triangles = math.max(out.triangles, Stats.SceneTriangleCount)
+	end
+	for _, name in { "cpu", "gpu", "frame" } do
+		local list = out[name]
+		table.sort(list)
+		out[name] = { median = list[#list // 2 + 1], p95 = list[math.ceil(#list * 0.95)] }
+	end
+	return out
+end
+
+gui:GetAttributeChangedSignal("Profile"):Connect(function()
+	local copies = gui:GetAttribute("Profile")
+	if not copies then
+		return
+	end
+	effect:stopAll()
+	table.clear(handles)
+	label.Visible = false
+	local at = origin()
+	-- Time spent in Snowflake's own code, summed per frame.
+	local own, spent = { total = 0, worst = 0 }, 0
+	local update = effect._update
+	effect._update = function(...)
+		local started = os.clock()
+		update(...)
+		spent += os.clock() - started
+	end
+	local played, problem = pcall(function()
+		task.wait(0.5)
+		local empty = measure(2)
+		for i = 1, copies do -- build every copy first, so that building does not count as playing
+			effect:play(at * CFrame.new((i - (copies + 1) / 2) * 3, 0, 0), { pause = 0 })
+		end
+		effect:stopAll()
+		task.wait(0.5)
+		for i = 1, copies do
+			effect:play(at * CFrame.new((i - (copies + 1) / 2) * 3, 0, 0))
+		end
+		spent = 0
+		local playing = measure(effect.duration, function()
+			own.total += spent
+			own.worst = math.max(own.worst, spent * 1000)
+			spent = 0
+		end)
+		gui:SetAttribute(
+			"ProfileResult",
+			HttpService:JSONEncode({
+				copies = copies,
+				empty = empty,
+				playing = playing,
+				script = { mean = own.total * 1000 / playing.frames, worst = own.worst },
+				load_seconds = gui:GetAttribute("LoadSeconds"),
+			})
+		)
+	end)
+	effect._update = nil -- back to the runtime's own
+	effect:stopAll()
+	label.Visible = true
+	if not played then
+		gui:SetAttribute("ProfileResult", HttpService:JSONEncode({ problem = tostring(problem) }))
+	end
 end)
 
 Lighting.ClockTime = 0

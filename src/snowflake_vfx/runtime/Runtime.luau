@@ -155,12 +155,10 @@ function Runtime:_load()
 	if self.images then
 		return
 	end
-	local uploaded = {}
 	-- Meshes first: each needs a lot of editable memory for a moment, before the textures move in for good.
 	for id, info in self.data.meshes do
 		if info.asset then
 			self.meshes[id] = Content.fromUri(info.asset)
-			table.insert(uploaded, info.asset)
 		else
 			self.meshes[id] = step(`building mesh '{id}'`, bakeMesh, info)
 		end
@@ -169,26 +167,16 @@ function Runtime:_load()
 	for id, info in self.data.textures do
 		if info.asset then
 			images[id] = Content.fromUri(info.asset)
-			table.insert(uploaded, info.asset)
 		else
 			local image = step(`loading texture '{id}'`, loadImage, self.container, id, info)
 			table.insert(self.editables, image)
 			images[id] = Content.fromObject(image)
 		end
 	end
-	if self.data.white then
-		self.white = Content.fromUri(self.data.white)
-		table.insert(uploaded, self.data.white)
-	else
+	if not self.data.white then
 		local image = whiteImage()
 		table.insert(self.editables, image)
 		self.white = Content.fromObject(image)
-	end
-	if #uploaded > 0 then
-		-- Only saves the first playback from popping in, so a failure here is not worth stopping for.
-		pcall(function()
-			ContentProvider:PreloadAsync(uploaded)
-		end)
 	end
 	self.images = images
 end
@@ -208,6 +196,9 @@ function Runtime:_makePart(layer, meshContent)
 	part.CastShadow = false
 	part.DoubleSided = true
 	local surface = step(`creating the surface of '{layer.name}'`, function()
+		if self.data.white then
+			return self.container:WaitForChild(`Surface_{layer.texture}`):Clone()
+		end
 		return AssetService:CreateSurfaceAppearanceAsync({
 			ColorMap = self.images[layer.texture],
 			EmissiveMask = self.white,
@@ -502,7 +493,20 @@ end
 -- Build the first rig ahead of time. Yields.
 function Runtime:preload()
 	if #self.idle == 0 then
-		table.insert(self.idle, self:_makeRig())
+		local rig = self:_makeRig()
+		-- Fetch uploaded assets now, so that the first playback does not pop in. Hidden parts are not in the
+		-- folder. A failure is not worth stopping for.
+		local list = { rig.folder }
+		for _, slot in rig.slots do
+			table.insert(list, slot.part)
+			for _, item in slot.items or {} do
+				table.insert(list, item.part)
+			end
+		end
+		pcall(function()
+			ContentProvider:PreloadAsync(list)
+		end)
+		table.insert(self.idle, rig)
 	end
 end
 

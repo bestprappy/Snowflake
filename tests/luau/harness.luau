@@ -13,6 +13,7 @@ local model = roblox.deserializeModel(fs.readFile(request.model))[1]
 local guis = {} -- every BillboardGui, in creation order
 local emitted, scales = {}, {} -- what ParticleEmitters were told to do
 local clock = 0
+local surfaces = 0
 
 local function instance(class: string)
 	local children, props = {}, { ClassName = class }
@@ -209,7 +210,8 @@ function AssetService:CreateMeshPartAsync(content)
 end
 function AssetService:CreateSurfaceAppearanceAsync(maps)
 	for _, map in { maps.ColorMap, maps.EmissiveMask } do
-		assert(map.uri or map.object.pixels, "image was not filled")
+		-- Studio 0.751 refuses uploaded images here.
+		assert(map.object and map.object.pixels, "value should be an EditableImage Content")
 	end
 	return instance("SurfaceAppearance")
 end
@@ -311,7 +313,17 @@ local function load(module)
 	local env = table.clone(environment)
 	env.script = {
 		WaitForChild = function(_, name)
-			return assert(module:FindFirstChild(name), name)
+			local child = assert(module:FindFirstChild(name), name)
+			if child.ClassName ~= "SurfaceAppearance" then
+				return child
+			end
+			assert(child.ColorMapContent.Uri and child.EmissiveMaskContent.Uri, "surface has no images")
+			return {
+				Clone = function()
+					surfaces += 1
+					return instance("SurfaceAppearance")
+				end,
+			}
 		end,
 	}
 	env.require = load
@@ -390,6 +402,7 @@ local idle = #effect.idle
 effect:destroy()
 print(serde.encode("json", {
 	unfreed = used,
+	surfaces = surfaces,
 	paused = paused,
 	emitted = emitted,
 	frames = frames,

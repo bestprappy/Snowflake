@@ -151,7 +151,7 @@ def published(ice, tmp_path_factory):
 def test_published_effect_carries_no_assets(ice, published):
     result, _, out = published
     assert result.stats["package_bytes"] < ice.stats["package_bytes"] / 20
-    assert not out["hashes"] and out["images"] == 0 and out["paused"]
+    assert not out["hashes"] and out["images"] == 0 and out["paused"] and out["surfaces"] > 0
 
 
 def test_published_meshes_match_the_embedded_ones(played, published):
