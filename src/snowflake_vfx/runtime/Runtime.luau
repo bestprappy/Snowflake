@@ -106,12 +106,23 @@ local function unpackParts(container: Instance, name: string, count: number): bu
 	return EncodingService:DecompressBuffer(packed, Enum.CompressionAlgorithm.Zstd)
 end
 
+-- Pictures never change after loading, so keep them as static content and free the editable copy: that room is
+-- small on phones and shared by everything in the game.
+local function freeze(image)
+	local result, content = AssetService:CreateDataModelContentAsync(Content.fromObject(image))
+	image:Destroy()
+	if result ~= Enum.CreateContentResult.Success then
+		error(`Roblox could not store the image ({result})`, 0)
+	end
+	return content
+end
+
 local function loadImage(container: Instance, id: string, info)
 	local pixels = unpackParts(container, `Texture_{id}`, info.chunks)
 	local size = Vector2.new(info.width, info.height)
 	local image = need(AssetService:CreateEditableImage({ Size = size }), "an image")
 	image:WritePixelsBuffer(Vector2.zero, size, pixels)
-	return image
+	return freeze(image)
 end
 
 local function whiteImage()
@@ -120,7 +131,7 @@ local function whiteImage()
 	buffer.fill(pixels, 0, 255)
 	local image = need(AssetService:CreateEditableImage({ Size = size }), "an image")
 	image:WritePixelsBuffer(Vector2.zero, size, pixels)
-	return image
+	return freeze(image)
 end
 
 local function buildMesh(info)
@@ -216,7 +227,7 @@ function Runtime:_load()
 	if self.images then
 		return
 	end
-	-- Meshes first: each needs a lot of editable memory for a moment, before the textures move in for good.
+	-- Meshes first: each needs a lot of editable memory for a moment, so build them one at a time.
 	for id, info in self.data.meshes do
 		if info.asset then
 			self.meshes[id] = Content.fromUri(info.asset)
@@ -229,15 +240,11 @@ function Runtime:_load()
 		if info.asset then
 			images[id] = Content.fromUri(info.asset)
 		else
-			local image = step(`loading texture '{id}'`, loadImage, self.container, id, info)
-			table.insert(self.editables, image)
-			images[id] = Content.fromObject(image)
+			images[id] = step(`loading texture '{id}'`, loadImage, self.container, id, info)
 		end
 	end
 	if not self.data.white then
-		local image = whiteImage()
-		table.insert(self.editables, image)
-		self.white = Content.fromObject(image)
+		self.white = whiteImage()
 	end
 	self.images = images
 end

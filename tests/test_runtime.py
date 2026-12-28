@@ -134,12 +134,12 @@ def test_live_update_data_plays_the_same(ice, played, tmp_path):
 
 def test_editable_memory_stays_far_below_the_limit(played):
     # Regression: keeping every mesh editable used up a playtest's 80 MiB, so ice_combo did not load.
-    assert played["peakMiB"] < 40
+    # Pictures and meshes become static content one at a time, so there is never more than one new mesh and the sweeps.
+    assert played["peakMiB"] < 16
 
 
 def test_effect_still_plays_without_room_for_the_sweep(ice, tmp_path):
-    textures = sum(t.rgba.nbytes for t in ice.build.textures.values()) / 2**20
-    frames = play(ice, tmp_path, budgetMiB=textures + 10.5)["frames"]
+    frames = play(ice, tmp_path, budgetMiB=10.5)["frames"]
     assert sum(len(f["meshes"]) for f in frames) > 50
 
 
