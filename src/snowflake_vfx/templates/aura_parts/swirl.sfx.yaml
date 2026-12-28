@@ -1,0 +1,59 @@
+version: 1
+name: swirl
+description: Sharp brush strokes that race around the ground
+target: roblox
+seed: 13
+duration: 2
+loop: true
+
+palette:
+  primary: "#FF1E1E"
+  secondary: "#FF5A48"
+  core: "#FFD9CC"
+  shadow: "#2A0000"
+
+layers:
+  - name: haze
+    type: mesh
+    geometry: { shape: plane, width: 13, max_triangles: 60 }
+    texture: { generator: glow, resolution: 128 }
+    transform: { position: [0, -2.97, 0] }
+    timing: { lifetime: 2 }
+    animation:
+      scale: [[0, 0.95], [0.5, 1.05, smooth], [1, 0.95, smooth]]
+      opacity: [[0, 0.28], [0.5, 0.42, smooth], [1, 0.28, smooth]]
+
+  - name: outer
+    type: mesh
+    geometry: { shape: plane, width: 13, max_triangles: 80 }
+    texture: { generator: strokes, scale: 1.4, resolution: 1024, seed: 1 }
+    transform: { position: [0, -2.94, 0] }
+    timing: { lifetime: 2 }
+    brightness: 3
+    animation:
+      spin: [[0, 0], [1, -360]]
+      scale: [[0, 1], [0.5, 1.06, smooth], [1, 1, smooth]]
+
+  - name: middle
+    type: mesh
+    geometry: { shape: plane, width: 9.5, max_triangles: 80 }
+    texture: { generator: strokes, resolution: 512, seed: 2 }
+    transform: { position: [0, -2.88, 0] }
+    timing: { lifetime: 2 }
+    brightness: 3
+    glow: { strength: 0.5, size: 0.06 }
+    animation: { spin: [[0, 0], [1, -720]] }
+
+  - name: rising
+    type: mesh
+    geometry: { shape: plane, width: 7, max_triangles: 60 }
+    texture: { generator: strokes, resolution: 512, scale: 0.6, seed: 3 }
+    transform: { position: [0, -2.8, 0] }
+    copies: 5
+    timing: { lifetime: 0.8 }
+    brightness: 3
+    animation:
+      move: [[0, [0, 0, 0]], [1, [0, 1.3, 0]]]
+      spin: [[0, 0], [1, -300]]
+      scale: [[0, 1.25], [1, 0.6]]
+      opacity: [[0, 0], [0.3, 0.8], [1, 0]]

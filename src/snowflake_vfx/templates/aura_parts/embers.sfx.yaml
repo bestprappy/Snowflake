@@ -1,0 +1,44 @@
+version: 1
+name: embers
+description: Burning specks that fly up around the body
+target: roblox
+seed: 15
+duration: 2
+loop: true
+
+palette:
+  primary: "#FF6A1A"
+  secondary: "#FFC04D"
+  core: "#FFF6D0"
+  shadow: "#8A1C00"
+
+layers:
+  - name: far
+    type: particles
+    texture: { generator: glow, resolution: 64 }
+    count: 26
+    area: disc
+    spawn_radius: 5
+    transform: { position: [0, -2.8, 0] }
+    velocity: [2, 6]
+    spread: 25
+    drag: 0.3
+    size: [0.12, 0.34]
+    lifetime: [1, 1.9]
+    brightness: 4
+
+  - name: near
+    type: particles
+    texture: { generator: glow, resolution: 64 }
+    count: 30
+    area: column
+    area_height: 3
+    spawn_radius: 2
+    transform: { position: [0, -2.6, 0] }
+    velocity: [4, 9]
+    spread: 22
+    drag: 0.6
+    size: [0.15, 0.42]
+    lifetime: [0.7, 1.4]
+    brightness: 4
+    glow: { strength: 1, size: 0.5 }

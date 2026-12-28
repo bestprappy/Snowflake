@@ -1,0 +1,48 @@
+version: 1
+name: black_hole
+description: A black hole above the head, with a disk that passes in front and behind
+target: roblox
+seed: 26
+duration: 2
+loop: true
+
+palette:
+  primary: "#6A3CFF"
+  secondary: "#C8B0FF"
+  core: "#FFFFFF"
+  shadow: "#1A0F50"
+
+layers:
+  - name: sphere
+    type: sprite
+    texture: { generator: void, resolution: 512 }
+    transform: { position: [0, 6.2, 0] }
+    size: 7
+    timing: { lifetime: 2 }
+    brightness: 1.6
+    animation:
+      spin: [[0, 0], [1, 360]]
+      scale: [[0, 1], [0.5, 1.05, smooth], [1, 1, smooth]]
+
+  - name: disk
+    type: mesh
+    geometry: { shape: plane, width: 11, max_triangles: 80 }
+    texture: { generator: strokes, resolution: 512, scale: 1.6 }
+    transform: { position: [0, 6.2, 0], rotation: [14, 0, 8] }
+    timing: { lifetime: 2 }
+    brightness: 3.4
+    glow: { strength: 0.6, size: 0.06 }
+    animation: { spin: [[0, 0], [1, 720]] }
+
+  - name: falling_in
+    type: particles
+    texture: { generator: glow, resolution: 64 }
+    count: 24
+    area: disc
+    spawn_radius: 3
+    transform: { position: [0, 0.5, 0] }
+    velocity: [4, 7]
+    spread: 8
+    size: [0.15, 0.4]
+    lifetime: [0.6, 1]
+    brightness: 3.5

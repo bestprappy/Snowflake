@@ -110,7 +110,7 @@ from sweeping slashes. Sprites and flipbooks up to 40 studs become real `Particl
 | `validate`, `inspect` | Check limits and budgets; show assets, costs and compiler choices |
 | `publish` | Upload an effect's textures and meshes to Roblox |
 | `export` | Write a single `.rbxmx` for your game |
-| `aura styles`, `aura new`, `aura export` | Looping effects that a character wears |
+| `aura styles`, `aura parts`, `aura new`, `aura export` | Looping effects that a character wears |
 | `compose` | Join several effects into one, each at its own time, place and size |
 | `material list`, `material new`, `material render` | Combine textures into materials that effects share |
 | `animate` | Ready-made curves such as pulse, flicker, spring and bounce |
@@ -139,13 +139,16 @@ your computer, so test on a phone too.
 ![Void, clockwork, hologram, ocean, rage, awakened, demon and spirit](docs/images/auras_more.png)
 
 ```
-snowflake aura styles
-snowflake aura new toxic --style flame --color "#30FF60"
+snowflake aura styles                                   # ready-made auras
+snowflake aura parts                                    # what they are made of: flames, bolts, smoke, swirl...
+snowflake aura new toxic --style flame --color "#30FF60" --without smoke --with bolts
+snowflake aura new torch --with flames,embers           # only these two parts
 snowflake preview toxic
 snowflake aura export toxic -o auras.rbxmx
 ```
 
-`aura new` writes a normal effect file with `loop: true`, so you can change every layer. `--color` derives the other
+`aura new` writes a normal effect file with `loop: true`. Each part is one line in it, so an aura has what you ask for and
+nothing else; delete a line to take a part out. Parts surround the body in 3D, and the ground moves too. `--color` derives the other
 shades; `--palette` sets each one. Put the exported `Auras` folder in ReplicatedStorage. A server script then decides who
 wears what, and every player sees it:
 
@@ -215,6 +218,7 @@ for a full example, and `snowflake schema` for every field.
 - `attach: right_hand` puts a layer on a body part when the effect plays on a character. `follow: false` leaves it where
   it began.
 
+The pictures of `preview --shots` stop the effect, so trails are missing in them.
 Until an effect is published, beams and trails are plain ribbons without their texture, because Roblox only draws
 uploaded images on them.
 Roblox has no additive blending for meshes and billboards, so glow comes from emissive strength and bloom.

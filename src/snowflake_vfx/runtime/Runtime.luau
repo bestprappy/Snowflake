@@ -253,6 +253,7 @@ function Runtime:_makeBillboard(layer)
 	gui.LightInfluence = 0
 	gui.Brightness = math.max(1, layer.brightness)
 	gui.ClipsDescendants = false
+	gui.StudsOffset = Vector3.new(0, 0, layer.toward or 0)
 	gui.Enabled = false
 	local label = Instance.new("ImageLabel")
 	label.BackgroundTransparency = 1
@@ -293,6 +294,7 @@ function Runtime:_makeEmitter(layer, spec, root)
 	emitter.Brightness = math.max(1, layer.brightness)
 	emitter.LightInfluence = 0
 	emitter.LightEmission = layer.additive or 0
+	emitter.ZOffset = layer.toward or 0
 	emitter.LockedToPart = layer.locked == true
 	emitter.EmissionDirection = Enum.NormalId.Top
 	emitter.Lifetime = NumberRange.new(spec.life[1], spec.life[2])
@@ -523,7 +525,11 @@ local function updateParticles(data, rig, slot, time: number, dim: number)
 			local sz = sampleTrack(layer.scale, t, 3, 2) * size
 			local axis = Vector3.new(items[base + 10], items[base + 11], items[base + 12])
 			item.part.Size = item.size * Vector3.new(sx, sy, sz):Max(Vector3.one * 0.001)
-			item.part.CFrame = frame * CFrame.new(offset) * CFrame.fromAxisAngle(axis, angle)
+			local pivot = layer.pivot
+			item.part.CFrame = frame
+				* CFrame.new(offset)
+				* CFrame.fromAxisAngle(axis, angle)
+				* (if pivot then CFrame.new(pivot[1] * sx, pivot[2] * sy, pivot[3] * sz) else CFrame.identity)
 			setTransparency(item.part, opacity)
 			item.part.Parent = rig.folder
 		else

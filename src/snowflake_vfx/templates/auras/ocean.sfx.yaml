@@ -1,4 +1,4 @@
-# Deep sea: jellyfish and bubbles drift around the body over a swirl of water.
+# Every line below is one part: see `snowflake aura parts`. Delete the ones you do not want.
 version: 1
 name: ocean
 description: Jellyfish, bubbles and a swirl of water
@@ -14,44 +14,23 @@ palette:
   shadow: "#04204A"
 
 layers:
-  - name: water_swirl
-    type: mesh
-    geometry: { shape: plane, width: 10.5, max_triangles: 60 }
-    texture: { generator: swirl, resolution: 512 }
-    transform: { position: [0, -2.88, 0] }
-    timing: { lifetime: 4.0 }
-    brightness: 2
-    glow: { strength: 0.36, size: 0.07 }
-    animation:
-      spin: [[0, 0], [1, 120]]
-      opacity: [[0, 0.8], [0.5, 1, smooth], [1, 0.8, smooth]]
+  - { name: swirl, type: effect, effect: swirl, recolor: true }
+  - { name: spirals, type: effect, effect: spirals, recolor: true }
+  - { name: foam, type: effect, effect: ground_smoke, recolor: true }
+  - { name: shockwaves, type: effect, effect: shockwaves, recolor: true }
+  - { name: motes, type: effect, effect: motes, recolor: true }
+  - { name: glow, type: effect, effect: glow, recolor: true }
 
   - name: water_ring
     type: mesh
     geometry: { shape: plane, width: 11, max_triangles: 60 }
     texture: { generator: ring, scale: 1.3, resolution: 512 }
-    transform: { position: [0, -2.85, 0] }
+    transform: { position: [0, -2.93, 0] }
     timing: { lifetime: 4.0 }
     brightness: 2
     glow: { strength: 0.42, size: 0.07 }
     animation:
       opacity: [[0, 0.8], [0.5, 1, smooth], [1, 0.8, smooth]]
-
-  - name: deep_light
-    type: particles
-    texture: { generator: glow, resolution: 128 }
-    count: 4
-    velocity: 0
-    spawn_radius: 0
-    size: [13.6, 15.3]
-    lifetime: 2.0
-    transform: { position: [0, -0.4, 0] }
-    spin: 20
-    locked: true
-    brightness: 1.4
-    animation:
-      scale: [[0, 0.8], [0.5, 1.05, smooth], [1, 0.8, smooth]]
-      opacity: [[0, 0], [0.5, 0.59, smooth], [1, 0, smooth]]
 
   - name: jellyfish_one
     type: sprite
@@ -106,43 +85,6 @@ layers:
     brightness: 2.5
     animation:
       opacity: [[0, 0], [0.15, 0.9], [0.85, 0.8], [1, 0]]
-
-  - name: current
-    type: trail
-    orbit: { radius: 3, turns: 2, wave: 0.8, waves: 1, phase: 0 }
-    transform: { position: [0, 0, 0] }
-    width: 0.5
-    length: 1.0
-    timing: { lifetime: 4.0 }
-    brightness: 2
-
-  - name: plankton
-    type: particles
-    texture: { generator: glow, resolution: 64 }
-    count: 28
-    area: column
-    area_height: 5
-    spawn_radius: 3.4
-    transform: { position: [0, -2.6, 0] }
-    velocity: [0.3, 1.2]
-    spread: 30
-    size: [0.12, 0.3]
-    lifetime: [1.2, 2.4]
-    spin: 60
-    tilt: 180
-    brightness: 3.5
-
-  - name: body_light
-    type: light
-    timing: { lifetime: 4.0 }
-    range: 14
-    brightness: 1.8
-    animation:
-      opacity: [[0, 0.75], [0.5, 1, smooth], [1, 0.75, smooth]]
-
-budget:
-  triangles: 600
-  active_particles: 130
 
 preview:
   trigger: F

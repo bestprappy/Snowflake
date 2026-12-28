@@ -2,6 +2,7 @@ import json
 from xml.etree import ElementTree
 
 import pytest
+import yaml
 from PIL import Image
 from typer.testing import CliRunner
 
@@ -130,6 +131,25 @@ def test_aura_styles_loop_without_warnings(tmp_path, monkeypatch, style):
     assert '  primary: "#30FF60"' in text and "name: mine" in text
     info = run_json("validate", "mine")
     assert info["warnings"] == []
+
+
+def test_an_aura_has_only_the_parts_that_were_asked_for(project):
+    def parts(name):
+        return [layer["name"] for layer in yaml.safe_load((project / f"effects/{name}.sfx.yaml").read_text())["layers"]]
+
+    run("aura", "new", "torch", "--with", "flames,embers")
+    assert parts("torch") == ["flames", "embers"]
+    run("aura", "new", "storm", "--style", "flame", "--without", "smoke,swirl", "--with", "bolts")
+    assert "bolts" in parts("storm") and not {"smoke", "swirl"} & {*parts("storm")}
+    assert run_json("validate", "storm")["warnings"] == []
+    assert run_json("aura", "new", "x", "--with", "nope", code=1)["errors"][0]["code"] == "SF005"
+    assert run_json("aura", "new", "x", "--without", "nope", code=1)["errors"][0]["code"] == "SF005"
+
+
+@pytest.mark.parametrize("part", cli.files.names(cli.AURA_PARTS))
+def test_aura_parts_are_valid(part):
+    effect = cli.files.load_effect(cli.AURA_PARTS / f"{part}.sfx.yaml")
+    assert effect.loop and effect.duration == 2 and effect.description
 
 
 def test_aura_export(project):

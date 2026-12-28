@@ -72,24 +72,28 @@ class Renderer:
         sky = np.array([0.030, 0.042, 0.075])
         img = np.where(hit[..., None], sky + (np.array([0.075, 0.09, 0.125]) + 0.035 * line) * fog, sky)
         img = Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8))
-        self.ground = np.asarray(img, np.float32) / 255
         draw = ImageDraw.Draw(img)
         # A block figure gives the effect a sense of scale.
         boxes = [((-1, -3, -.5), (0, -1, .5)), ((0, -3, -.5), (1, -1, .5)), ((-1, -1, -.5), (1, 1, .5)),
                  ((-2, -1, -.5), (-1, 1, .5)), ((1, -1, -.5), (2, 1, .5)), ((-.6, 1, -.6), (.6, 2.2, .6))]
         quads = []
+        # How far away the figure is at each pixel, so that it hides what is behind it and nothing else.
+        self.depth = np.full((self.h, self.w), np.inf)
         for lo, hi in boxes:
+            with np.errstate(divide="ignore", invalid="ignore"):
+                ends = np.stack([(np.array(lo) - self.eye) / rays, (np.array(hi) - self.eye) / rays])
+            enter, leave = ends.min(0).max(-1), ends.max(0).min(-1)
+            self.depth = np.where((enter < leave) & (enter > 0), np.minimum(self.depth, enter), self.depth)
             c = np.array([[(lo, hi)[i][0], (lo, hi)[j][1], (lo, hi)[k][2]] for i in (0, 1) for j in (0, 1) for k in (0, 1)])
             for idx, n in (((0, 1, 3, 2), (-1, 0, 0)), ((4, 5, 7, 6), (1, 0, 0)), ((0, 1, 5, 4), (0, -1, 0)),
                            ((2, 3, 7, 6), (0, 1, 0)), ((0, 2, 6, 4), (0, 0, -1)), ((1, 3, 7, 5), (0, 0, 1))):
                 f = c[list(idx)]
                 if np.dot(self.eye - f.mean(0), n) > 0:
                     quads.append((np.linalg.norm(f.mean(0) - self.eye), f, 38 + 22 * max(0, np.dot(n, (0.3, 0.9, 0.3)))))
+        self.nearest = float(self.depth.min())
         for _, f, s in sorted(quads, key=lambda q: -q[0]):
             draw.polygon([tuple(p[:2]) for p in self.project(f)], fill=(int(s), int(s * 1.12), int(s * 1.45)))
-        out = np.asarray(img, np.float32) / 255
-        self.figure = (out != self.ground).any(-1)
-        return out
+        return np.asarray(img, np.float32) / 255
 
     # --- Timeline, mirroring the Luau runtime ---
 
@@ -138,13 +142,16 @@ class Renderer:
                 if "mesh" in ir:
                     m = self.build.meshes[ir["mesh"]].mesh
                     rot = base_rot @ _axis_angle(row[9:12], angle)
-                    yield ((m.vertices * size) @ rot.T + center, m.uvs, m.faces, self.textures[ir["texture"]], tint,
+                    pivot = ir.get("pivot", (0.0, 0.0, 0.0))
+                    yield (((m.vertices + pivot) * size) @ rot.T + center, m.uvs, m.faces, self.textures[ir["texture"]], tint,
                            opacity, gain, m.normals @ rot.T)
                 else:
                     c, s = math.cos(angle), math.sin(angle)  # clockwise on screen, like GuiObject.Rotation
                     corners = np.array([[-.5, .5], [.5, .5], [.5, -.5], [-.5, -.5]]) * size[:2]
                     corners = corners @ np.array([[c, -s], [s, c]])
                     verts = center + corners @ self.view[:2]
+                    if "toward" in ir:
+                        verts = self.eye + (verts - self.eye) * max(1 - ir["toward"] / np.linalg.norm(center - self.eye), 0.05)
                     f = min(int(t * tex.frames), tex.frames - 1)
                     u0, v0 = (f % tex.cols) / tex.cols, (f // tex.cols) / tex.rows
                     u1, v1 = u0 + 1 / tex.cols, v0 + 1 / tex.rows
@@ -204,17 +211,11 @@ class Renderer:
                    tex, tint, float(fade[i] + fade[i + 1]) / 2, gain, None)
 
     def frame(self, time: float) -> Image.Image:
-        img = self.ground.copy()
-        # The character stands at the origin. A sprite inside the body shows around it, not in front of it.
-        batches: list[Any] = [(float((-self.eye @ self.view.T)[2]) - 0.6, None)]
-        for inst in self.instances(time):
-            depth = float((((inst[0].min(0) + inst[0].max(0)) / 2 - self.eye) @ self.view.T)[2])
-            batches.append((depth, inst))
+        img = self.background.copy()
+        batches = [(float((((inst[0].min(0) + inst[0].max(0)) / 2 - self.eye) @ self.view.T)[2]), inst)
+                   for inst in self.instances(time)]
         for _, inst in sorted(batches, key=lambda b: -b[0]):
-            if inst is None:
-                img[self.figure] = self.background[self.figure]
-            else:
-                self._draw(img, *inst)
+            self._draw(img, *inst)
         self._bloom(img)
         # Soft shoulder, so overlapping highlights roll off instead of clipping.
         img = np.where(img > 0.8, 0.8 + 0.2 * (1 - np.exp(-(img - 0.8) / 0.2)), img)
@@ -256,7 +257,15 @@ class Renderer:
             if not inside.any():
                 continue
             q = np.stack([w0[inside] / a[2], w1[inside] / b[2], w2[inside] / c[2]], 1)  # perspective-correct
-            uv = q @ uvs[f] / q.sum(1, keepdims=True)
+            near = q.sum(1)
+            if max(a[2], b[2], c[2]) > self.nearest:
+                seen = near * self.depth[y0:y1, x0:x1][inside] > 1
+                if not seen.all():
+                    inside[inside], q = seen, q[seen]
+                    if not len(q):
+                        continue
+                    near = q.sum(1)
+            uv = q @ uvs[f] / near[:, None]
             # Pick the copy with about one texel per pixel, as a graphics card does.
             e1, e2 = uvs[f[1]] - uvs[f[0]], uvs[f[2]] - uvs[f[0]]
             texels = abs(e1[0] * e2[1] - e1[1] * e2[0]) * tw * th / abs(det)

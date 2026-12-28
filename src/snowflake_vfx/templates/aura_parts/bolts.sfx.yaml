@@ -1,0 +1,60 @@
+version: 1
+name: bolts
+description: Jagged bolts that climb the body and crawl over the ground
+target: roblox
+seed: 19
+duration: 2
+loop: true
+
+palette:
+  primary: "#4A7DFF"
+  secondary: "#9CC4FF"
+  core: "#F4FAFF"
+  shadow: "#101C5C"
+
+layers:
+  - name: climbing
+    type: mesh
+    geometry: { shape: bolt, radius: 2.3, top_radius: 1.6, height: 5.2, twist: 110, width: 0.5, segments: 28 }
+    texture: { generator: streak, resolution: 128, mask: none }
+    transform: { position: [0, -2.9, 0] }
+    copies: 9
+    vary: 0.3
+    timing: { lifetime: 0.24 }
+    brightness: 4
+    animation: { opacity: [[0, 1], [0.35, 0.3], [0.45, 1], [1, 0]] }
+
+  - name: wild
+    type: mesh
+    geometry: { shape: bolt, radius: 1.8, top_radius: 3.4, height: 5, twist: -150, width: 0.42, segments: 24 }
+    texture: { generator: streak, resolution: 128, mask: none }
+    transform: { position: [0, -2.9, 0] }
+    copies: 7
+    vary: 0.35
+    timing: { lifetime: 0.18 }
+    brightness: 4
+    animation: { opacity: [[0, 1], [0.4, 0.2], [0.5, 1], [1, 0]] }
+
+  - name: crawling
+    type: mesh
+    geometry: { shape: bolt, radius: 2.2, top_radius: 5.2, height: 0.7, twist: 80, width: 0.36, segments: 20 }
+    texture: { generator: streak, resolution: 128, mask: none }
+    transform: { position: [0, -2.9, 0] }
+    copies: 12
+    vary: 0.3
+    timing: { lifetime: 0.2 }
+    brightness: 4
+    animation: { opacity: [[0, 1], [0.4, 0.3], [0.5, 1], [1, 0]] }
+
+  - name: flashes
+    type: particles
+    texture: { generator: flare, resolution: 128 }
+    count: 8
+    area: disc
+    spawn_radius: 3
+    transform: { position: [0, -2.6, 0] }
+    velocity: 0
+    size: [1.6, 3]
+    lifetime: [0.12, 0.25]
+    locked: true
+    brightness: 3

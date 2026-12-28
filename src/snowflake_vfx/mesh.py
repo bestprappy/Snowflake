@@ -342,6 +342,79 @@ def contour(alpha: np.ndarray, width=4.0, height: float | None = None, threshold
     return mesh, ContourReport(float(visible[covered].sum() / visible.sum()), mesh.area / (width * h))
 
 
+def shell(radius: float, height: float, top_radius: float, bulge: float, twist: float, segments: int, rows: int = 6) -> Mesh:
+    """An open tube that starts at y = 0, for flames and wind around a body. u runs around, v from top to bottom."""
+    u, v = np.meshgrid(np.linspace(0, 1, segments + 1), np.linspace(0, 1, rows + 1))
+    up = 1 - v
+    r = np.maximum(radius + (top_radius - radius) * up + bulge * np.sin(np.pi * up), 0.01)
+    angle = u * 2 * np.pi + np.radians(twist) * up
+    points = np.stack([np.sin(angle) * r, up * height, np.cos(angle) * r], -1).reshape(-1, 3)
+    i = np.arange((rows + 1) * (segments + 1)).reshape(rows + 1, segments + 1)
+    a, b, c, d = i[:-1, :-1], i[1:, :-1], i[:-1, 1:], i[1:, 1:]
+    faces = np.concatenate([np.stack([a, b, c], -1).reshape(-1, 3), np.stack([c, b, d], -1).reshape(-1, 3)])
+    return Mesh(points, np.stack([u, v], -1).reshape(-1, 2), faces)
+
+
+def bolt(radius: float, height: float, top_radius: float, twist: float, width: float, segments: int,
+         rng: np.random.Generator) -> Mesh:
+    """Lightning that climbs around a body: a jagged path on a tube, drawn as two crossed ribbons, with branches."""
+    def path(start, end, n, rough):
+        t = np.linspace(0, 1, n)[:, None]
+        points = start + (end - start) * t
+        jag = rng.uniform(-1, 1, (n, 3)) * [rough * 0.9, rough * 0.45, rough * 0.7]
+        jag[0] = jag[-1] = 0
+        return points + jag
+
+    def on_tube(p):  # (angle, height, distance from the tube)
+        r = radius + (top_radius - radius) * np.clip(p[:, 1] / height, 0, 1) + p[:, 2]
+        return np.stack([np.sin(p[:, 0]) * r, p[:, 1], np.cos(p[:, 0]) * r], 1)
+
+    def ribbons(points, wide):
+        along = np.gradient(points, axis=0)
+        along /= np.maximum(np.linalg.norm(along, axis=1, keepdims=True), 1e-9)
+        out = points * [1, 0, 1]
+        out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
+        side = np.cross(along, out)
+        side /= np.maximum(np.linalg.norm(side, axis=1, keepdims=True), 1e-9)
+        taper = (np.sin(np.linspace(0.12, np.pi - 0.12, len(points))) ** 0.5 * wide / 2)[:, None]
+        return [strip(points + d * taper, points - d * taper) for d in (side, np.cross(along, side))]
+
+    scale = np.array([1 / max(radius, 0.1), 1.0, 1.0])
+    main = path(np.array([0, 0, 0.0]), np.array([np.radians(twist), height, 0.0]), segments + 1, 0) + (
+        rng.uniform(-1, 1, (segments + 1, 3)) * scale * height * [0.07, 0.03, 0.05])
+    parts = ribbons(on_tube(main), width)
+    for _ in range(3):
+        k = int(rng.integers(1, segments))
+        reach = np.array([rng.choice([-1, 1]) * rng.uniform(0.5, 1.1), rng.uniform(0.1, 0.35) * height, rng.uniform(0, 0.8)])
+        branch = path(main[k], main[k] + reach * [1, 1, 1], 5, 0.0) + rng.uniform(-1, 1, (5, 3)) * scale * height * 0.025
+        branch[0] = main[k]
+        parts += ribbons(on_tube(branch), width * 0.5)
+    return merge(parts)
+
+
+def lash(radius: float, height: float, top_radius: float, bulge: float, twist: float, width: float, segments: int,
+         rng: np.random.Generator) -> Mesh:
+    """One smooth curved blade that winds around a body, wide in the middle and pointed at its ends."""
+    t = np.linspace(0, 1, segments + 1)
+    wave = np.sin(2 * np.pi * t + rng.uniform(-0.6, 0.6)) * rng.uniform(0.6, 1.0) * rng.choice([-1, 1])
+    angle = np.radians(twist) * (t - 0.5) + 0.30 * wave
+    r = np.maximum(radius + (top_radius - radius) * t + bulge * np.sin(np.pi * t), 0.01)
+    path = np.stack([np.sin(angle) * r, height * (t + 0.06 * wave * np.sin(np.pi * t)), np.cos(angle) * r], 1)
+    along = np.gradient(path, axis=0)
+    along /= np.maximum(np.linalg.norm(along, axis=1, keepdims=True), 1e-9)
+    out = path * [1, 0, 1]
+    out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
+    parts = []
+    # Two crossed ribbons, so that it has a body from every side.
+    for tilt, share in ((0.35, 1.0), (0.35 + np.pi / 2, 0.55)):
+        side = np.cross(along, out)
+        side = side * np.cos(tilt) + np.cross(along, side) * np.sin(tilt)
+        side /= np.maximum(np.linalg.norm(side, axis=1, keepdims=True), 1e-9)
+        half = side * width * share / 2
+        parts.append(strip(path + half, path - half))
+    return merge(parts)
+
+
 def band_width(g: Geometry) -> float:
     return min(g.width or g.radius * 0.45, g.radius)
 
@@ -365,6 +438,13 @@ def build(g: Geometry, seed: int, alpha: np.ndarray | None = None,
         return shard(r, rng), None
     if g.shape == "spikes":
         return spikes(r, h or r * 1.5, g.count, rng), None
+    top = r if g.top_radius is None else g.top_radius
+    if g.shape == "shell":
+        return shell(r, h or r * 2, top, g.bulge, g.twist, g.segments), None
+    if g.shape == "bolt":
+        return bolt(r, h or r * 2, top, g.twist, g.width or 0.4, max(6, g.segments // 2), rng), None
+    if g.shape == "lash":
+        return lash(r, h or r * 2, top, g.bulge, g.twist, g.width or 0.6, g.segments, rng), None
     if g.shape == "contour" and alpha is not None:
         return contour(alpha, g.width or r * 2, h, g.threshold, g.max_triangles)
     return plane(g.width or r * 2, h), None

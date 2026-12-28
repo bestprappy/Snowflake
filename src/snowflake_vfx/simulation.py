@@ -116,6 +116,18 @@ def simulate(kind: str, frames: int, resolution: int, seed: int, turbulence=1.0,
     return out_i, out_a
 
 
+def trimmed(intensity: np.ndarray, alpha: np.ndarray, size: int) -> tuple[np.ndarray, np.ndarray]:
+    """Cuts away the border that stays empty in every frame, and brings the frames to `size` pixels."""
+    n, seen = alpha.shape[1], alpha.max(0) > 0.02
+    if not seen.any():
+        return _resize(intensity, size), _resize(alpha, size)
+    ys, xs = np.flatnonzero(seen.any(1)), np.flatnonzero(seen.any(0))
+    side = min(n, int(max(np.ptp(ys), np.ptp(xs)) * 1.08) + 3)
+    top, left = (int(np.clip((a.min() + a.max() + 1 - side) // 2, 0, n - side)) for a in (ys, xs))
+    cut = np.s_[:, top:top + side, left:left + side]
+    return _resize(intensity[cut], size), _resize(alpha[cut], size)
+
+
 def _resize(stack: np.ndarray, size: int) -> np.ndarray:
     from PIL import Image
 

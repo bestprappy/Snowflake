@@ -15,7 +15,9 @@ Effects live in `effects/<name>.sfx.yaml`. Edit those files, never anything unde
 9. `snowflake optimize <name> --json` writes `<name>_light`, which looks the same and costs less. `snowflake profile
    <name> --json` measures an effect in a Studio playtest.
 
-10. `snowflake aura new <name> --style flame --color "#30FF60"` makes a looping aura for a character, and
+10. `snowflake aura new <name> --with flames,embers --color "#30FF60"` makes a looping aura for a character from parts
+    (`snowflake aura parts`), or start from `--style` and use `--with` and `--without`. Pick the parts that the person
+    described; do not add smoke or lightning that nobody asked for.
     `snowflake aura export <name>` packages it with the script that players' `Aura` attribute controls.
 11. `snowflake compose <name> slash fire_burst@0.4:0,0,-8*1.5` joins effects. `snowflake material list` and
     `snowflake animate` show ready-made surfaces and curves.

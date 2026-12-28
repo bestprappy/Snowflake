@@ -88,10 +88,12 @@ ScaleTrack = Annotated[
 TextureKind = Literal[
     "ice_crack", "voronoi", "noise", "slash", "shockwave", "glow", "flare", "spark", "smoke",
     "crystal", "frost", "snowflake", "gradient", "bolt", "wisp", "rune", "streak",
-    "ring", "void", "swirl", "clock", "hologram", "bubble", "crescent", "jellyfish",
+    "ring", "void", "swirl", "clock", "hologram", "bubble", "crescent", "jellyfish", "flames",
+    "strokes", "lash",
 ]
 MaskKind = Literal["auto", "none", "slash", "radial", "band"]
-ShapeKind = Literal["arc", "ring", "cone", "cylinder", "plane", "crystal", "shard", "spikes", "contour"]
+ShapeKind = Literal["arc", "ring", "cone", "cylinder", "plane", "crystal", "shard", "spikes", "contour", "shell", "bolt",
+                    "lash"]
 
 
 BodyPart = Literal["root", "head", "torso", "left_hand", "right_hand", "left_foot", "right_foot"]
@@ -190,6 +192,9 @@ class Geometry(Strict):
     width: Positive | None = Field(None, description="Radial width of an arc or ring; plane/contour width")
     height: float | None = Field(None, description="Height of a cone, crystal or spikes; bow of an arc")
     count: Annotated[int, Field(ge=1, le=64)] = Field(9, description="Number of crystals in spikes")
+    top_radius: NonNegative | None = Field(None, description="Radius at the top of a shell or bolt; as radius by default")
+    bulge: float = Field(0.0, description="How far the middle of a shell stands out")
+    twist: float = Field(0.0, description="Degrees that the top of a shell or bolt is turned against its bottom")
     max_triangles: Annotated[int, Field(ge=2, le=20000)] = Field(100, description="Limit for contour meshes")
     threshold: Annotated[float, Field(gt=0, lt=1)] = Field(0.06, description="Alpha cut-off for contour")
 
@@ -225,17 +230,36 @@ class MeshLayer(GlowingLayer):
     texture: Texture = Texture()
     timing: Timing = Timing()
     animation: Animation = Animation()
+    copies: Annotated[int, Field(ge=1, le=32)] = Field(1, description="Plays the layer this many times, one after the "
+                                                       "other: over the whole loop, or over one lifetime. Each copy is "
+                                                       "turned differently. Several overlapping copies of a rising shell "
+                                                       "look like one stream of flames")
+    vary: Unit = Field(0.15, description="How much the size of copies differs")
     sweep: bool | None = Field(None, description="Wipe the texture along an arc; on by default for arcs")
     representation: Literal["auto", "mesh", "silhouette"] = Field(
         "auto", description="auto trims a plane to its texture silhouette when that saves enough area"
     )
 
 
-class ParticlesLayer(GlowingLayer):
+class Flipbook(Strict):
+    simulation: Literal["smoke", "fire"] = "fire"
+    frames: Annotated[int, Field(ge=2, le=64)] = 16
+    resolution: Annotated[int, Field(ge=16, le=1024)] = Field(128, description="Pixels per frame")
+    turbulence: Annotated[float, Field(ge=0, le=4)] = 1.0
+    buoyancy: Annotated[float, Field(ge=-4, le=4)] = 1.0
+
+
+class FacingLayer(GlowingLayer):
+    toward_camera: float = Field(0.0, description="Moves sprites this many studs to the camera without making them "
+                                 "larger. A negative value puts them behind the character from every side")
+
+
+class ParticlesLayer(FacingLayer):
     type: Literal["particles"]
     count: Annotated[int, Field(ge=1, le=500)] = 24
     geometry: Literal["crystal", "shard", "sprite"] = "sprite"
     texture: Texture | None = None
+    flipbook: Flipbook | None = Field(None, description="Every sprite plays a simulation instead of showing a texture")
     velocity: NonNegativeRange = (8.0, 16.0)
     direction: Vec3 = (0, 1, 0)
     spread: Annotated[float, Field(ge=0, le=180)] = Field(70.0, description="Cone half-angle in degrees")
@@ -261,10 +285,12 @@ class ParticlesLayer(GlowingLayer):
     def _direction(self):
         if not any(self.direction):
             raise ValueError("direction must not be [0, 0, 0]")
+        if self.flipbook and (self.texture or self.geometry != "sprite"):
+            raise ValueError("flipbook works on sprites, and replaces the texture")
         return self
 
 
-class FlipbookLayer(GlowingLayer):
+class FlipbookLayer(FacingLayer):
     type: Literal["flipbook"]
     simulation: Literal["smoke", "fire"] = "smoke"
     frames: Annotated[int, Field(ge=2, le=64)] = 16
@@ -278,7 +304,7 @@ class FlipbookLayer(GlowingLayer):
     animation: Animation = Animation()
 
 
-class SpriteLayer(GlowingLayer):
+class SpriteLayer(FacingLayer):
     type: Literal["sprite"]
     texture: Texture = Texture()
     timing: Timing = Timing(lifetime=0.3)
@@ -364,6 +390,8 @@ class EffectLayer(LayerBase):
     effect: str = Field(description="Name of an effect in the same folder, or of a template")
     start: NonNegative = 0.0
     scale: Annotated[float, Field(gt=0, le=20)] = Field(1.0, description="Makes everything in it larger or smaller")
+    recolor: Literal[False, True, "dark"] = Field(False, description="true uses this file's palette instead of the "
+                                                  "effect's own; dark uses its darkest shades, for smoke and ink")
 
 
 Layer = Annotated[

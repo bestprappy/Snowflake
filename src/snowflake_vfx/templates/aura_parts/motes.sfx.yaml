@@ -1,0 +1,30 @@
+version: 1
+name: motes
+description: Slow points of light that drift upward
+target: roblox
+seed: 24
+duration: 2
+loop: true
+
+palette:
+  primary: "#4A7DFF"
+  secondary: "#9CC4FF"
+  core: "#F4FAFF"
+  shadow: "#101C5C"
+
+layers:
+  - name: dots
+    type: particles
+    texture: { generator: glow, resolution: 64 }
+    count: 34
+    area: disc
+    spawn_radius: 4.5
+    transform: { position: [0, -2.8, 0] }
+    velocity: [1.2, 3.4]
+    spread: 14
+    size: [0.15, 0.5]
+    lifetime: [1.2, 2]
+    brightness: 3
+    glow: { strength: 1, size: 0.5 }
+    animation:
+      scale: [[0, 0], [0.2, 1, out_quad], [1, 0.2]]

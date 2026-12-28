@@ -93,3 +93,33 @@ def test_presets_become_keyframes(tmp_path):
     samples = compile_effect(load_effect(path)).layers[0]["opacity"]
     assert samples == [v for _, v in curves.preset("flicker", 0.5, 1, 4, 2)]
     assert samples[0] == samples[-1] and 0.5 <= min(samples) < max(samples) <= 1
+
+
+def test_a_loop_fills_a_longer_loop_without_a_gap(tmp_path):
+    write(tmp_path, "part", [
+        {"name": "disc", "type": "mesh", "timing": {"lifetime": 2}, "animation": {"spin": [[0, 0], [1, 90]], "opacity": [[0, 1], [1, 1]]}},
+        {"name": "dust", "type": "particles", "count": 10},
+        {"name": "flash", "type": "sprite", "timing": {"start": 0.5, "lifetime": 0.2}}], loop=True)
+    whole = load_effect(write(tmp_path, "whole", [{"name": "a", "type": "effect", "effect": "part"}], loop=True, duration=4))
+    disc, dust, flash, again = whole.layers
+    assert disc.timing.lifetime == 4 and [key[:2] for key in disc.animation.spin] == [(0, 0), (0.5, 90), (1, 180)]
+    assert dust.count == 20 and (flash.timing.start, again.timing.start) == (0.5, 2.5)
+
+
+def test_recolor_uses_the_palette_of_the_file(tmp_path):
+    write(tmp_path, "part", [SPRITE], palette={"primary": "#FF0000"})
+    layers = [{"name": n, "type": "effect", "effect": "part", "recolor": r} for n, r in (("a", False), ("b", True), ("c", "dark"))]
+    whole = load_effect(write(tmp_path, "whole", layers, palette={"primary": "#0000FF"}))
+    own, same, dark = (layer.palette.primary for layer in whole.layers)
+    assert (own, same) == ("#FF0000", "#0000FF") and dark == "#000047"
+
+
+@pytest.mark.parametrize("shape", ["shell", "bolt", "lash"])
+def test_copies_of_a_mesh_share_one_mesh(tmp_path, shape):
+    path = write(tmp_path, "whole", [{"name": "a", "type": "mesh", "copies": 5, "timing": {"lifetime": 0.5},
+                                      "geometry": {"shape": shape, "radius": 2, "height": 5, "twist": 90}}], loop=True)
+    build = compile_effect(load_effect(path))
+    layer, = build.layers
+    assert len(build.meshes) == 1 and len(item_rows(layer)) == 5
+    points = build.meshes[layer["mesh"]].mesh.vertices + build.meshes[layer["mesh"]].center
+    assert np.ptp(points[:, 1]) > 4 and np.hypot(points[:, 0], points[:, 2]).max() < 4.5

@@ -12,11 +12,12 @@ import yaml
 
 from . import mesh
 from .diagnostics import SnowflakeError
-from .spec import Effect, EffectLayer, Material, parse_effect, parse_material
+from .spec import Effect, EffectLayer, Material, Palette, parse_effect, parse_material
 
 SUFFIXES = (".sfx.yaml", ".sfx.yml", ".sfx.json")
 TEMPLATES = Path(__file__).parent / "templates"
 AURAS = TEMPLATES / "auras"
+AURA_PARTS = TEMPLATES / "aura_parts"
 MATERIALS = TEMPLATES / "materials"
 
 
@@ -117,33 +118,90 @@ def load_with_sources(path: Path, inside: tuple[Path, ...] = ()) -> tuple[Effect
 
 def find_part(name: str, folder: Path, where: str | None = None) -> Path:
     """An effect that another one uses: from the same folder, or a template."""
-    for place in (folder, TEMPLATES, AURAS):
+    for place in (folder, TEMPLATES, AURAS, AURA_PARTS):
         for suffix in SUFFIXES:
             if (place / (name + suffix)).is_file():
                 return place / (name + suffix)
     raise SnowflakeError.make("SF001", f"No effect named '{name}'", where,
-                              f"Known effects: {', '.join(sorted({*names(folder), *names(TEMPLATES), *names(AURAS)}))}")
+                              f"Known effects: {', '.join(sorted({*names(folder), *names(TEMPLATES), *names(AURAS), *names(AURA_PARTS)}))}")
+
+
+def mix(color: str, target: int, share: float) -> str:
+    """Moves a hex color toward black (0) or white (255)."""
+    rgb = [int(color[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(c + (target - c) * share):02X}" for c in rgb)
+
+
+def _palette(child: Effect, at: EffectLayer, parent: Effect, own: Palette | None) -> Palette:
+    if at.palette or not at.recolor:
+        return at.palette or own or child.palette
+    p = parent.palette
+    if at.recolor is True:
+        return p
+    return Palette(primary=mix(p.primary, 0, 0.72), secondary=mix(p.primary, 0, 0.5), core=mix(p.primary, 0, 0.2),
+                   shadow=mix(p.primary, 0, 0.93))
+
+
+def _looped(layer: Any, child: float, parent: float) -> list[Any]:
+    """A layer of a looping effect inside a loop that takes another time, without a gap."""
+    ratio = parent / child
+    if layer.type in ("particles", "flipbook") or getattr(layer, "copies", 1) > 1:
+        many = "copies" if layer.type == "mesh" else "count"
+        change = {many: max(1, round(getattr(layer, many) * ratio))}
+        if layer.type == "particles":
+            life = layer.lifetime
+            change["lifetime"] = min(life, parent) if isinstance(life, (int, float)) else tuple(min(x, parent) for x in life)
+        elif layer.timing.lifetime > parent:
+            change["timing"] = layer.timing.model_copy(update={"lifetime": parent})
+        return [layer.model_copy(update=change)]
+    rounds = max(1, round(ratio))
+    if "timing" not in type(layer).model_fields or layer.timing.lifetime < child - 1e-6:
+        return [layer.model_copy(update={"name": f"{layer.name}_{i + 1}" if i else layer.name, **_later(layer, i * parent / rounds)})
+                for i in range(rounds)]
+    change: dict[str, Any] = {"timing": layer.timing.model_copy(update={"lifetime": parent})}
+    if getattr(layer, "orbit", None):
+        change["orbit"] = layer.orbit.model_copy(update={"turns": layer.orbit.turns * rounds, "waves": layer.orbit.waves * rounds})
+    if getattr(layer, "path", None):
+        change["path"] = _repeated(layer.path, rounds)
+    if getattr(layer, "animation", None):
+        change["animation"] = layer.animation.model_copy(update={
+            f: _repeated(getattr(layer.animation, f), rounds, f == "spin") for f in type(layer.animation).model_fields})
+    return [layer.model_copy(update=change)]
+
+
+def _later(layer: Any, seconds: float) -> dict[str, Any]:
+    if "timing" in type(layer).model_fields:
+        return {"timing": layer.timing.model_copy(update={"start": layer.timing.start + seconds})}
+    return {"start": layer.start + seconds}
+
+
+def _repeated(keys: Any, rounds: int, adds_up: bool = False) -> Any:
+    if not isinstance(keys, list) or rounds == 1:
+        return keys
+    gain = keys[-1][1] - keys[0][1] if adds_up else 0
+    return [((i + key[0]) / rounds, key[1] + i * gain if gain else key[1], *key[2:])
+            for i in range(rounds) for key in (keys[1:] if i else keys)]
 
 
 def _placed(child: Effect, at: EffectLayer, parent: Effect) -> list[Any]:
     """The layers of an effect, moved, turned, scaled, delayed and colored as the parent asks."""
     turn = mesh.rotation(*np.radians(at.transform.rotation))
     out = []
-    for layer in child.layers:
+    layers = child.layers
+    if child.loop and parent.loop and abs(child.duration - parent.duration) > 1e-6:
+        layers = [again for layer in layers for again in _looped(layer, child.duration, parent.duration)]
+    for layer in layers:
         layer = scaled(layer, at.scale)
         change: dict[str, Any] = {
             "name": f"{at.name}__{layer.name}", "enabled": layer.enabled,
-            "palette": at.palette or layer.palette or child.palette,
+            "palette": _palette(child, at, parent, layer.palette),
             "seed": layer.seed if layer.seed is not None else child.seed if at.seed is None else at.seed}
         if len(change["name"]) > 64:
             raise SnowflakeError.make("SF003", f"The name '{change['name']}' is too long (max 64)", "layers",
                                       f"Give '{at.name}' a shorter name")
         if "glow" in type(layer).model_fields and layer.glow is None:
             change["glow"] = child.glow
-        if "timing" in type(layer).model_fields:
-            change["timing"] = layer.timing.model_copy(update={"start": layer.timing.start + at.start})
-        else:
-            change["start"] = layer.start + at.start
+        change |= _later(layer, at.start)
         if layer.type == "particles" and child.loop and not parent.loop and not layer.emit_duration:
             change["emit_duration"] = child.duration  # a loop spawns all the way through
         if layer.attach == "root":
@@ -170,8 +228,8 @@ def euler(m: np.ndarray) -> tuple[float, float, float]:
 
 
 LENGTHS = {
-    "mesh": (), "particles": ("velocity", "gravity", "size", "spawn_radius", "area_height", "floor"),
-    "flipbook": ("size", "spawn_radius"), "sprite": ("size",), "light": ("range",),
+    "mesh": (), "particles": ("velocity", "gravity", "size", "spawn_radius", "area_height", "floor", "toward_camera"),
+    "flipbook": ("size", "spawn_radius", "toward_camera"), "sprite": ("size", "toward_camera"), "light": ("range",),
     "beam": ("start_point", "end_point", "bend", "width", "end_width"), "trail": ("width", "path"), "sound": (),
     "camera_shake": ("strength", "range"),
 }
@@ -195,7 +253,7 @@ def scaled(layer: Any, k: float) -> Any:
         change["strength"] = min(change["strength"], 5.0)
     if layer.type == "mesh":
         g = layer.geometry
-        change["geometry"] = g.model_copy(update={f: grow(getattr(g, f)) for f in ("radius", "width", "height")})
+        change["geometry"] = g.model_copy(update={f: grow(getattr(g, f)) for f in ("radius", "width", "height", "top_radius", "bulge")})
     if getattr(layer, "orbit", None):
         change["orbit"] = layer.orbit.model_copy(update={
             f: grow(getattr(layer.orbit, f)) for f in ("radius", "end_radius", "rise", "wave")})

@@ -163,3 +163,58 @@ def gen_jellyfish(u, v, rng, s):
         out = np.maximum(out, np.exp(-(((x - wave) / 0.035) ** 2)) * (v > 0.39) * (1 - t) ** 0.7 * 0.9)
     i = np.clip(out, 0, 1)
     return i, np.clip(i + 0.15 * dome, 0, 1)
+
+
+@generator
+def gen_flames(u, v, rng, s):
+    # A curtain of fire that joins at its sides: one solid base, torn into sharp tongues at the top.
+    n = _cells(7, s)
+    up = 1 - v
+    lick = fbm(u, v * 0.6, n, 2, rng, 3)
+    fine = fbm(u, v * 0.7, n * 2, 4, rng, 4)
+    lean = u + 0.05 * fbm(u, v, 3, 3, rng, 3) * up * 2
+    tongues = np.zeros_like(u)
+    for k in range(n + 2):
+        at = (k + rng.uniform(-0.25, 0.25)) / (n + 2)
+        height, wide = rng.uniform(0.40, 0.98), rng.uniform(0.8, 1.5) / (n + 2)
+        d = np.abs((lean - at + 0.5) % 1.0 - 0.5) / wide
+        tongues = np.maximum(tongues, height * np.clip(1 - d**1.35, 0, 1))
+    inside = np.maximum(tongues, 0.20) + 0.26 * lick + 0.15 * fine - up  # how far below the edge of the flame
+    holes = smoothstep(0.02, 0.22, 0.42 + fine + 0.6 * lick - 0.55 * up)
+    a = smoothstep(0.0, 0.07, inside) * (0.25 + 0.75 * holes) * (0.55 + 0.45 * smoothstep(0.0, 0.35, inside))
+    a = a * smoothstep(0.0, 0.05, up) * (1 - smoothstep(0.90, 0.99, up))
+    i = 0.22 + 0.55 * smoothstep(0.0, 0.62, inside + 0.25 * fine) * (0.55 + 0.45 * holes)
+    return np.clip(i, 0, 1), np.clip(a, 0, 1)
+
+
+@generator
+def gen_strokes(u, v, rng, s):
+    # Sharp brush strokes that circle the middle, each one broken, thick in the middle and pointed at its ends.
+    r, th = _polar(u, v)
+    turn = th / (2 * np.pi) + 0.5
+    ink, tone = np.zeros_like(r), np.zeros_like(r)
+    hairs = fbm(turn, r, 7, _cells(38, s), rng, 3)
+    for _ in range(_cells(26, s)):
+        at, start, length = 0.20 + 0.72 * rng.random() ** 0.75, rng.random(), rng.uniform(0.08, 0.42)
+        along = ((turn - start) % 1.0) / length
+        width = rng.uniform(0.006, 0.030) * np.clip(np.sin(np.clip(along, 0, 1) * np.pi), 0, 1) ** 1.4
+        bend = rng.uniform(-0.10, 0.10) * (along - 0.5)  # strokes cross each other's circles
+        d = np.abs(r - at - bend) + 0.012 * np.clip(-hairs, 0, 1) * (along > 0.55)
+        stroke = (1 - smoothstep(0.6, 1.0, d / np.maximum(width, 1e-4))) * (along < 1) * (width > 1e-3)
+        light = rng.uniform(0.45, 1.0) * (1 - 0.55 * np.clip(d / np.maximum(width, 1e-4), 0, 1) ** 2)
+        tone = np.where(stroke > ink, light, tone)
+        ink = np.maximum(ink, stroke)
+    haze = np.clip(0.15 + fbm(turn, r, 5, 9, rng, 3), 0, 1) * smoothstep(0.12, 0.5, r) * (1 - smoothstep(0.55, 0.95, r))
+    edge = 1 - smoothstep(0.93, 0.99, r)
+    return np.clip(np.where(ink > 0.02, tone, 0.18), 0, 1), np.clip(ink + 0.22 * haze, 0, 1) * edge
+
+
+@generator
+def gen_lash(u, v, rng, s):
+    # A blade of light: thick in the middle, needle tips, a white thread inside a saturated body. u runs along it.
+    along = np.clip(np.sin(np.pi * u), 0, 1) ** 1.6
+    fray = fbm(u, v, _cells(9, s), 3, rng, 3)
+    d = np.abs(v - 0.5 - 0.06 * np.sin(u * 9 + rng.uniform(0, 6))) * 2 / np.maximum(along * (0.86 + 0.35 * fray), 1e-3)
+    body = 1 - smoothstep(0.62, 1.0, d)
+    core = np.exp(-((d / 0.24) ** 2)) * smoothstep(0.15, 0.6, along)
+    return np.clip(0.34 + 0.62 * core, 0, 1), np.clip(body, 0, 1)

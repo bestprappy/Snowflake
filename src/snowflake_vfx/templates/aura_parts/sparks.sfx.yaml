@@ -1,0 +1,48 @@
+version: 1
+name: sparks
+description: Four-pointed sparks and thin slivers that flash around the body
+target: roblox
+seed: 16
+duration: 2
+loop: true
+
+palette:
+  primary: "#4A7DFF"
+  secondary: "#9CC4FF"
+  core: "#F4FAFF"
+  shadow: "#101C5C"
+
+layers:
+  - name: stars
+    type: particles
+    texture: { generator: flare, resolution: 128 }
+    count: 12
+    area: column
+    area_height: 6
+    spawn_radius: 2.8
+    transform: { position: [0, -2.8, 0] }
+    velocity: [0, 1.5]
+    spread: 180
+    size: [0.8, 1.9]
+    lifetime: [0.25, 0.55]
+    spin: 60
+    tilt: 20
+    locked: true
+    brightness: 4
+    animation:
+      scale: [[0, 0], [0.4, 1, out_quad], [1, 0]]
+
+  - name: slivers
+    type: particles
+    texture: { generator: spark, resolution: 64 }
+    count: 26
+    area: ring
+    spawn_radius: 2.4
+    transform: { position: [0, -2.7, 0] }
+    velocity: [5, 12]
+    spread: 55
+    gravity: 14
+    drag: 0.5
+    size: [0.25, 0.6]
+    lifetime: [0.35, 0.8]
+    brightness: 4

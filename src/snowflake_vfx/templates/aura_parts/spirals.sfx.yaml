@@ -1,0 +1,29 @@
+version: 1
+name: spirals
+description: Ribbons of light that wind upward around the body
+target: roblox
+seed: 21
+duration: 2
+loop: true
+
+palette:
+  primary: "#4A7DFF"
+  secondary: "#9CC4FF"
+  core: "#F4FAFF"
+  shadow: "#101C5C"
+
+layers:
+  - name: wide
+    type: mesh
+    geometry: { shape: lash, radius: 2.8, top_radius: 2.0, bulge: 0.3, height: 4.4, twist: 330, width: 0.42, segments: 40 }
+    texture: { generator: lash, resolution: 256 }
+    transform: { position: [0, -3, 0] }
+    copies: 5
+    vary: 0.15
+    timing: { lifetime: 1.1 }
+    brightness: 2.4
+    animation:
+      move: [[0, [0, -0.3, 0]], [1, [0, 1.8, 0]]]
+      spin: [[0, 0], [1, 300]]
+      scale: [[0, [1.15, 0.5, 1.15]], [1, [0.85, 1.1, 0.85]]]
+      opacity: [[0, 0], [0.25, 0.9], [0.7, 0.7], [1, 0]]

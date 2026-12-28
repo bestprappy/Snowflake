@@ -1,0 +1,33 @@
+version: 1
+name: smoke
+description: Smoke that boils up behind and around the body
+target: roblox
+seed: 17
+duration: 2
+loop: true
+
+palette:
+  primary: "#3A3540"
+  secondary: "#5C5563"
+  core: "#8A8290"
+  shadow: "#0C0A10"
+
+layers:
+  - name: rising
+    type: particles
+    flipbook: { simulation: smoke, frames: 16, resolution: 128 }
+    count: 12
+    area: column
+    area_height: 2.5
+    spawn_radius: 2.3
+    transform: { position: [0, -2.4, 0] }
+    velocity: [1.8, 3.4]
+    spread: 14
+    size: [3.8, 6]
+    toward_camera: -1.5
+    lifetime: [1.2, 2]
+    spin: 25
+    brightness: 0.8
+    animation:
+      scale: [[0, 0.5], [1, 1.25, out_quad]]
+      opacity: [[0, 0], [0.2, 0.5], [0.6, 0.35], [1, 0]]

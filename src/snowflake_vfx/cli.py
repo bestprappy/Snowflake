@@ -39,7 +39,7 @@ from . import project as files
 from .build import Result, png_bytes
 from .cache import Cache
 from .diagnostics import CODES, Diagnostic, SnowflakeError
-from .project import AURAS, MATERIALS, TEMPLATES
+from .project import AURA_PARTS, AURAS, MATERIALS, TEMPLATES, mix
 
 
 def choices(name: str, values) -> type[Enum]:
@@ -686,25 +686,72 @@ def aura_styles(json_out: JsonFlag = False):
         say(f"{name:<14}{text}")
 
 
-def mix(color: str, target: int, share: float) -> str:
-    """Moves a hex color toward black (0) or white (255)."""
-    rgb = [int(color[i:i + 2], 16) for i in (1, 3, 5)]
-    return "#" + "".join(f"{round(c + (target - c) * share):02X}" for c in rgb)
-
-
 def shades(color: str) -> dict[str, str]:
     """A whole palette from one color."""
     return {"primary": color.upper(), "secondary": mix(color, 255, 0.55), "core": mix(color, 255, 0.92),
             "shadow": mix(color, 0, 0.7)}
 
 
+@command(aura_app, "parts")
+def aura_parts(json_out: JsonFlag = False):
+    """List the parts that `aura new --with` puts together."""
+    items = {name: files.load_effect(AURA_PARTS / f"{name}.sfx.yaml").description for name in files.names(AURA_PARTS)}
+    if json_out:
+        return emit({"status": "success", "parts": items})
+    for name, text in items.items():
+        say(f"{name:<14}{text}")
+
+
+DARK_PARTS = {"smoke", "ground_smoke"}  # in the aura's own bright color, smoke would look like fog
+OWN_COLOR = {"ink"}
+
+
+def _part_line(name: str) -> str:
+    recolor = "" if name in OWN_COLOR else ", recolor: dark" if name in DARK_PARTS else ", recolor: true"
+    return f"  - {{ name: {name}, type: effect, effect: {name}{recolor} }}\n"
+
+
+def _assembled(text: str, add: list[str], drop: list[str], known: list[str]) -> str:
+    """An aura file with parts added at the end of its layers and layers taken out."""
+    head, body = text.split("layers:\n", 1)
+    end = re.search(r"^\S", body, re.MULTILINE)
+    body, tail = (body[:end.start()], body[end.start():]) if end else (body, "")
+    blocks = [b.rstrip() + "\n" for b in re.split(r"^(?=  - )", body, flags=re.MULTILINE) if b.strip()]
+    found = {re.search(r"name: (\w+)", b)[1]: b for b in blocks}
+    for name in add:
+        if name not in known:
+            raise SnowflakeError.make("SF005", f"No aura part named '{name}'", hint=f"Use {', '.join(known)}")
+        found.setdefault(name, _part_line(name))
+    for name in drop:
+        if name not in found:
+            raise SnowflakeError.make("SF005", f"No layer named '{name}' to leave out", hint=f"Layers: {', '.join(found)}")
+        del found[name]
+    if not found:
+        raise SnowflakeError.make("SF005", "An aura needs at least one layer")
+    return f"{head}layers:\n{''.join(found.values())}\n{tail}"
+
+
 @command(aura_app, "new")
 def aura_new(name: Annotated[str, typer.Argument(help="Name of the aura")],
-             style: Annotated[str, typer.Option("--style", "-s", help="See `snowflake aura styles`")] = "flame",
+             style: Annotated[str | None, typer.Option("--style", "-s", help="See `snowflake aura styles`; flame when "
+                                                       "neither a style nor parts are given")] = None,
+             with_parts: Annotated[str | None, typer.Option("--with", help="Parts separated by commas, see `snowflake "
+                                   "aura parts`. Without a style, the aura has these parts and nothing else")] = None,
+             without: Annotated[str | None, typer.Option(help="Layers of the style to leave out, separated by commas")] = None,
              color: Annotated[str | None, typer.Option(help="One hex color; the other shades follow from it")] = None,
              palette: PaletteOpt = None, project: Root = Path("."), force: Force = False, json_out: JsonFlag = False):
-    """Create an aura from a style, in any color."""
-    text = _template_text(AURAS, style, "aura style")
+    """Create an aura from a style, from parts or from both, in any color."""
+    add, drop = ([x.strip() for x in (text or "").split(",") if x.strip()] for text in (with_parts, without))
+    known = files.names(AURA_PARTS)
+    if add and not style:
+        colors = files.load_effect(files.find_part(add[0], AURA_PARTS)).palette if add[0] in known else spec.Palette()
+        text = (f"version: 1\nname: {name}\ntarget: roblox\nseed: 1\nduration: 2.0\nloop: true\n\npalette:\n"
+                + "".join(f'  {k}: "{v}"\n' for k, v in colors.model_dump().items() if v)
+                + "\nlayers:\n\npreview:\n  trigger: F\n  camera: third_person\n")
+    else:
+        text = _template_text(AURAS, style or "flame", "aura style")
+    if add or drop:
+        text = _assembled(text, add, drop, known)
     if color and palette:
         raise SnowflakeError.make("SF005", "Use either --color or --palette, not both")
     if color or palette:
@@ -718,7 +765,7 @@ def aura_new(name: Annotated[str, typer.Argument(help="Name of the aura")],
         text = re.sub(r"^    color: .*$", f'    color: "{mix(colors["primary"], 0, 0.5)}"', text, flags=re.MULTILINE)
     path = _write_effect(text, name, project, force)
     if json_out:
-        return emit({"status": "success", "effect": name, "style": style, "path": str(path)})
+        return emit({"status": "success", "effect": name, "style": style, "parts": add, "path": str(path)})
     say(f"Created {path}\nNext: snowflake preview {name}")
 
 

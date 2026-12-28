@@ -1,7 +1,7 @@
-# A cold aura: a sigil turns below, snowflakes and mist drift around the body and ice shards circle it.
+# Every line below is one part: see `snowflake aura parts`. Delete the ones you do not want.
 version: 1
 name: frost
-description: Drifting snow, mist and a turning ice sigil
+description: Ice crystals, drifting snow and a turning sigil
 target: roblox
 seed: 21
 duration: 3.0
@@ -13,32 +13,23 @@ palette:
   shadow: "#2C6FC0"
 
 layers:
+  - { name: crystals, type: effect, effect: crystals, recolor: true }
+  - { name: shockwaves, type: effect, effect: shockwaves, recolor: true, scale: 0.9 }
+  - { name: spirals, type: effect, effect: spirals, recolor: true }
+  - { name: sparks, type: effect, effect: sparks, recolor: true, scale: 0.8 }
+  - { name: glow, type: effect, effect: glow, recolor: true }
+
   - name: sigil
     type: mesh
     geometry: { shape: plane, width: 9, max_triangles: 60 }
     texture: { generator: snowflake, resolution: 512 }
-    transform: { position: [0, -2.88, 0] }
+    transform: { position: [0, -2.95, 0] }
     timing: { lifetime: 3.0 }
     brightness: 2
-    glow: { strength: 1.2, size: 0.2 }
+    glow: { strength: 0.6, size: 0.12 }
     animation:
       spin: [[0, 0], [1, 60]]
       opacity: [[0, 0.75], [0.5, 1, smooth], [1, 0.75, smooth]]
-
-  - name: mist
-    type: flipbook
-    simulation: smoke
-    frames: 16
-    resolution: 128
-    count: 6
-    size: 5
-    spawn_radius: 2
-    transform: { position: [0, -1.9, 0] }
-    timing: { lifetime: 2.2 }
-    brightness: 1
-    animation:
-      opacity: [[0, 0], [0.25, 0.3], [0.7, 0.2], [1, 0]]
-      scale: [[0, 0.6], [1, 1.2]]
 
   - name: snow
     type: particles
@@ -56,36 +47,6 @@ layers:
     brightness: 2
     glow: { strength: 1, size: 0.35 }
 
-  - name: glitter
-    type: particles
-    texture: { generator: spark, resolution: 64 }
-    count: 34
-    area: column
-    area_height: 5
-    spawn_radius: 2
-    transform: { position: [0, -2.6, 0] }
-    velocity: [0.5, 2.5]
-    spread: 40
-    size: [0.15, 0.4]
-    lifetime: [0.5, 1.2]
-    brightness: 4
-
-  - name: orbit
-    type: trail
-    orbit: { radius: 2.8, turns: 2, wave: 0.7, waves: 1 }
-    width: 0.4
-    length: 0.7
-    timing: { lifetime: 3.0 }
-    brightness: 2
-
-  - name: cold_light
-    type: light
-    timing: { lifetime: 3.0 }
-    range: 13
-    brightness: 1.5
-    animation:
-      opacity: [[0, 0.8], [0.5, 1, smooth], [1, 0.8, smooth]]
-
-budget:
-  triangles: 200
-  active_particles: 80
+preview:
+  trigger: F
+  camera: third_person

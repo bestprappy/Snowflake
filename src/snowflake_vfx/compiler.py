@@ -291,6 +291,8 @@ class Compiler:
             out |= {"attach": layer.attach, "attach_offset": list(BODY[layer.attach])}
         if not layer.follow:
             out["follow"] = False
+        if getattr(layer, "toward_camera", 0):
+            out["toward"] = layer.toward_camera
         if layer.palette:
             out["palette"] = [int(c) for c in np.round(textures.hex_rgb(layer.palette.primary) * 255)]
         if animation:
@@ -303,7 +305,7 @@ class Compiler:
 
     def mesh_layer(self, layer: MeshLayer) -> dict[str, Any]:
         g = layer.geometry
-        if g.shape in ("arc", "ring", "cone", "cylinder"):
+        if g.shape in ("arc", "ring", "cone", "cylinder", "shell"):
             floor = min(g.segments, 12)
             g = g.model_copy(update={"segments": max(floor, round(g.segments * self.q.segments))})
         glow, halo, margin = self.glow(layer), None, (0.0, 0.0)
@@ -316,12 +318,14 @@ class Compiler:
         elif glow and g.shape in ("plane", "contour"):
             halo = self.halo(glow, (glow.size,) * 4, (glow.size, glow.size))
             grow = 1 + 2 * glow.size
-            g = g.model_copy(update={"width": (g.width or g.radius * 2) * grow, "height": g.height and g.height * grow})
+            # The outline goes around the faint end of the glow as well, or it would show as an edge.
+            g = g.model_copy(update={"width": (g.width or g.radius * 2) * grow, "height": g.height and g.height * grow,
+                                     "threshold": min(g.threshold, 0.012)})
         tex_id = self.texture(layer.name, layer.texture, g.shape, halo)
         alpha = self.build.textures[tex_id].rgba[..., 3]
         # Crystals vary per layer; every other shape is fully described by its parameters.
-        seed = self.seed(layer.name) if g.shape in ("crystal", "shard", "spikes") else 0
-        key: list[Any] = [g.model_dump(), seed, *([margin] if any(margin) else [])]
+        seed = self.seed(layer.name) if g.shape in ("crystal", "shard", "spikes", "bolt", "lash") else 0
+        key: list[Any] = [g.model_dump(exclude_defaults=True), seed, *([margin] if any(margin) else [])]
         try:
             if g.shape == "plane" and layer.representation != "mesh":
                 flat, report = mesh.contour(alpha, g.width or g.radius * 2, g.height, g.threshold, g.max_triangles)
@@ -344,7 +348,7 @@ class Compiler:
             self.warn("SF206", f"The silhouette of '{layer.name}' covers {report.coverage:.0%} of the visible texture",
                       f"{self.path}.geometry", "Raise max_triangles")
         out = self.common(layer, "mesh", layer.animation)
-        sweep = layer.sweep if layer.sweep is not None else (g.shape == "arc" or layer.animation.sweep is not None)
+        sweep = False if layer.copies > 1 else layer.sweep if layer.sweep is not None else (g.shape == "arc" or layer.animation.sweep is not None)
         if sweep:
             out["sweep"] = curves.sample(layer.animation.sweep or SWEEP)
             if g.shape in ("arc", "ring"):
@@ -357,6 +361,8 @@ class Compiler:
                 "start": layer.timing.start, "life": layer.timing.lifetime}
         if tex_id in self.maps:
             out["maps"] = self.maps[tex_id]
+        if layer.copies > 1:
+            return self.copied(layer, out)
         if glow and not halo:
             low, high = m.vertices.min(0), m.vertices.max(0)
             size = float(np.linalg.norm(high - low)) * (1 + 2 * glow.size)
@@ -364,6 +370,58 @@ class Compiler:
                 np.random.default_rng(0), 1, np.array([layer.timing.start]), np.array([layer.timing.lifetime]),
                 ((low + high) / 2)[None], np.zeros((1, 3)), np.array([size]), 0.0, 0.0))
         return out
+
+    def copied(self, layer: MeshLayer, ir: dict[str, Any]) -> dict[str, Any]:
+        """A mesh layer that overlaps with itself, as particles that only turn around their own Y axis."""
+        n, life = layer.copies, layer.timing.lifetime
+        rng = np.random.default_rng([self.seed(layer.name), 7])
+        span = self.effect.duration if self.effect.loop else life
+        turn = (ir["spin"][-1] - ir["spin"][0]) / life
+        ir = {k: v for k, v in ir.items() if k not in ("start", "life", "spin")}
+        center = self.build.meshes[ir["mesh"]].center
+        if np.abs(center[[0, 2]]).max() < 0.02 * max(float(np.ptp(self.build.meshes[ir["mesh"]].mesh.vertices)), 0.1):
+            center = center * [0, 1, 0]
+        rows = np.zeros((n, ITEM_FIELDS))
+        rows[:, 0] = layer.timing.start + (np.arange(n) + rng.uniform(0, 0.35, n)) / n * span
+        rows[:, 1] = life
+        rows[:, 8] = 1 + rng.uniform(-1, 1, n) * layer.vary
+        rows[:, 10] = 1  # the axis
+        rows[:, 12] = (np.arange(n) * 0.381966 + rng.uniform(0, 0.1, n)) % 1 * 2 * np.pi
+        rows[:, 13] = turn
+        return ir | {"kind": "particles", "gravity": 0.0, "drag": 0.0, "start": 0.0, "locked": True,
+                     "pivot": [round(float(c), 4) for c in center], "spin": [0.0] * curves.SAMPLES,
+                     "items": [round(float(x), 4) for x in rows.ravel()]}
+
+    def flipbook(self, name: str, spec: Any, glow: Glow | None, fps: float, path: str,
+                 trim: bool = False) -> str:
+        """A simulated sprite sheet as a texture."""
+        wanted = max(16, round(spec.resolution * self.q.flipbook))
+        cols, rows, size = simulation.sheet_layout(spec.frames, wanted, MAX_TEXTURE)
+        if size < wanted:
+            self.warn("SF204", f"Flipbook '{name}' uses {size}px frames instead of {wanted}px, so that "
+                      f"{spec.frames} frames fit one {MAX_TEXTURE}px sheet", self.path,
+                      "Use fewer frames or a lower resolution")
+        if fps > 30:
+            self.warn("SF203", f"Flipbook '{name}' plays at {fps:.0f} fps; Roblox particles stop at 30",
+                      path, "Use fewer frames or a longer lifetime")
+        params = {"kind": spec.simulation, "frames": spec.frames, "resolution": size, "seed": self.seed(spec.simulation),
+                  "turbulence": spec.turbulence, "buoyancy": spec.buoyancy}
+        palette = self.palette.model_dump()
+        halo = self.halo(glow, (glow.size,) * 4, (glow.size, glow.size)) if glow else None
+
+        def make() -> np.ndarray:
+            intensity, alpha = simulation.simulate(**params | {"resolution": 192} if trim else params)
+            if trim:
+                intensity, alpha = simulation.trimmed(intensity, alpha, size)
+            tones = np.stack([textures.to_rgba(textures.ramp(i, palette), a) for i, a in zip(intensity, alpha)])
+            if halo:
+                tones = np.stack([textures.add_halo(t, **halo, limit=size) for t in tones])
+            return simulation.pack(tones, cols, rows)
+
+        full = {**params, "palette": palette, "sheet": [cols, rows], **({"trim": True} if trim else {}), **({"halo": halo} if halo else {})}
+        self.decide(name, "sprite sheet", f"{spec.frames} simulated frames packed {cols}x{rows}")
+        return self.add_texture(name, full, lambda: CompiledTexture(
+            name, self.cache.get(full, make), cols, rows, spec.frames))
 
     def particles_layer(self, layer: ParticlesLayer) -> dict[str, Any]:
         solid = layer.geometry != "sprite"
@@ -374,7 +432,12 @@ class Compiler:
         spec = layer.texture or Texture(generator="crystal" if solid else "spark", resolution=128)
         glow = self.glow(layer)
         halo = self.halo(glow, (glow.size,) * 4, (glow.size, glow.size)) if glow and not solid else None
-        out["texture"] = self.texture(layer.name, spec, layer.geometry, halo)
+        if layer.flipbook:
+            shortest = layer.lifetime[0] if isinstance(layer.lifetime, tuple) else layer.lifetime
+            out["texture"] = self.flipbook(layer.name, layer.flipbook, glow, layer.flipbook.frames / shortest,
+                                           f"{self.path}.flipbook.frames", trim=True)
+        else:
+            out["texture"] = self.texture(layer.name, spec, layer.geometry, halo)
         if solid:
             seed = self.seed(layer.geometry)
             rng = np.random.default_rng([seed, 3])
@@ -425,34 +488,9 @@ class Compiler:
         return out
 
     def flipbook_layer(self, layer: FlipbookLayer) -> dict[str, Any]:
-        wanted = max(16, round(layer.resolution * self.q.flipbook))
-        cols, rows, size = simulation.sheet_layout(layer.frames, wanted, MAX_TEXTURE)
-        if size < wanted:
-            self.warn("SF204", f"Flipbook '{layer.name}' uses {size}px frames instead of {wanted}px, so that "
-                      f"{layer.frames} frames fit one {MAX_TEXTURE}px sheet", self.path,
-                      "Use fewer frames or a lower resolution")
-        fps = layer.frames / layer.timing.lifetime
-        if fps > 30:
-            self.warn("SF203", f"Flipbook '{layer.name}' plays at {fps:.0f} fps; Roblox particles stop at 30",
-                      f"{self.path}.frames", "Use fewer frames or a longer lifetime")
-        params = {"kind": layer.simulation, "frames": layer.frames, "resolution": size,
-                  "seed": self.seed(layer.simulation), "turbulence": layer.turbulence,
-                  "buoyancy": layer.buoyancy}
-        palette, glow = self.palette.model_dump(), self.glow(layer)
-        halo = self.halo(glow, (glow.size,) * 4, (glow.size, glow.size)) if glow else None
-
-        def make() -> np.ndarray:
-            intensity, alpha = simulation.simulate(**params)
-            tones = np.stack([textures.to_rgba(textures.ramp(i, palette), a) for i, a in zip(intensity, alpha)])
-            if halo:
-                tones = np.stack([textures.add_halo(t, **halo, limit=size) for t in tones])
-            return simulation.pack(tones, cols, rows)
-
-        full = {**params, "palette": palette, "sheet": [cols, rows], **({"halo": halo} if halo else {})}
+        glow = self.glow(layer)
         out = self.common(layer, "particles", layer.animation, [(0, 1.0)])
-        out["texture"] = self.add_texture(layer.name, full, lambda: CompiledTexture(
-            layer.name, self.cache.get(full, make), cols, rows, layer.frames))
-        self.decide(layer.name, "sprite sheet", f"{layer.frames} simulated frames packed {cols}x{rows}")
+        out["texture"] = self.flipbook(layer.name, layer, glow, layer.frames / layer.timing.lifetime, f"{self.path}.frames")
         rng = np.random.default_rng([self.seed(layer.name), 5])
         n = layer.count
         phi = (np.arange(n) + rng.uniform(0, 0.9, n)) / n * 2 * np.pi

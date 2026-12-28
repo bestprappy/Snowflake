@@ -1,0 +1,41 @@
+version: 1
+name: lashes
+description: Curved blades of light that whip around the body for an instant
+target: roblox
+seed: 20
+duration: 2
+loop: true
+
+palette:
+  primary: "#FF1E1E"
+  secondary: "#FF5A48"
+  core: "#FFD9CC"
+  shadow: "#2A0000"
+
+layers:
+  - name: high
+    type: mesh
+    geometry: { shape: lash, radius: 2.4, top_radius: 1.9, bulge: 0.5, height: 4.6, twist: 95, width: 0.75, segments: 20 }
+    texture: { generator: lash, resolution: 256 }
+    transform: { position: [0, -2.3, 0] }
+    copies: 9
+    vary: 0.3
+    timing: { lifetime: 0.24 }
+    brightness: 2.6
+    animation:
+      spin: [[0, 0], [1, 30]]
+      scale: [[0, [0.95, 0.7, 0.95]], [1, [1.1, 1.1, 1.1], out_quad]]
+      opacity: [[0, 1], [0.6, 1], [1, 0]]
+
+  - name: low
+    type: mesh
+    geometry: { shape: lash, radius: 2.9, top_radius: 2.2, bulge: 0.6, height: 1.6, twist: -150, width: 0.6, segments: 20 }
+    texture: { generator: lash, resolution: 256, seed: 6 }
+    transform: { position: [0, -2.6, 0] }
+    copies: 9
+    vary: 0.35
+    timing: { lifetime: 0.22 }
+    brightness: 2.6
+    animation:
+      spin: [[0, 0], [1, -50]]
+      opacity: [[0, 1], [0.6, 1], [1, 0]]

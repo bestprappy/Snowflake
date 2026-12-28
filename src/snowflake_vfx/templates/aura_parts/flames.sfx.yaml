@@ -1,0 +1,59 @@
+version: 1
+name: flames
+description: Fire that wraps the whole body, rooted at the feet
+target: roblox
+seed: 11
+duration: 2
+loop: true
+
+palette:
+  primary: "#FF6A1A"
+  secondary: "#FFC04D"
+  core: "#FFF6D0"
+  shadow: "#8A1C00"
+
+layers:
+  - name: tall
+    type: mesh
+    geometry: { shape: shell, radius: 1.5, top_radius: 0.7, bulge: 1.0, height: 6.6, twist: 50, segments: 24 }
+    texture: { generator: flames, resolution: 512 }
+    transform: { position: [0, -3, 0] }
+    copies: 8
+    timing: { lifetime: 0.8 }
+    brightness: 2.3
+    animation:
+      spin: [[0, 0], [1, 60]]
+      scale: [[0, [0.9, 0.35, 0.9]], [1, [1.1, 1.2, 1.1], out_quad]]
+      opacity: [[0, 0], [0.2, 0.9], [0.6, 0.7], [1, 0]]
+
+  - name: skirt
+    type: mesh
+    geometry: { shape: shell, radius: 2.0, top_radius: 2.7, bulge: 0.2, height: 3.4, twist: -30, segments: 24 }
+    texture: { generator: flames, resolution: 512, scale: 1.6, seed: 5 }
+    transform: { position: [0, -3, 0] }
+    copies: 8
+    timing: { lifetime: 0.7 }
+    brightness: 2.3
+    animation:
+      spin: [[0, 0], [1, -70]]
+      scale: [[0, [0.75, 0.4, 0.75]], [1, [1.2, 1.15, 1.2], out_quad]]
+      opacity: [[0, 0], [0.2, 0.9], [0.6, 0.7], [1, 0]]
+
+  - name: tongues
+    type: particles
+    texture: { generator: wisp, resolution: 256, seed: 3 }
+    count: 34
+    area: column
+    area_height: 3.5
+    spawn_radius: 1.9
+    transform: { position: [0, -2.2, 0] }
+    velocity: [4, 7]
+    spread: 8
+    size: [1.8, 3.4]
+    lifetime: [0.4, 0.75]
+    spin: 0
+    tilt: 10
+    brightness: 1.6
+    animation:
+      scale: [[0, 0.5], [0.3, 1, out_quad], [1, 0.3]]
+      opacity: [[0, 0], [0.2, 0.8], [1, 0]]

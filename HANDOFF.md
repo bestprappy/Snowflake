@@ -3,7 +3,7 @@
 For whoever continues this work, human or AI. Update this file at the end of every work session: replace what is out of
 date instead of adding a log. Everything needed to continue is in this repository.
 
-Last updated: 2026-12-28, version 0.7.0.
+Last updated: 2026-12-28, version 0.8.0.
 
 ## What this is
 
@@ -18,11 +18,14 @@ guessing: `--json`, stable error codes, the same output for the same input. `REA
 | Bake, validate, inspect, render, watch, optimize | Works; tested automatically |
 | Live preview, automatic updates, profile, publish | Works; tried in Roblox Studio 0.751 |
 | Glow, beams, trails, sound, camera shake, loops, auras | Automatic tests pass; Studio check in progress |
-| Materials, curve presets, `animation.move`, `compose`, the 8 newer auras | Automatic tests pass; not yet seen in Studio |
+| Materials, curve presets, `animation.move`, `compose` | Automatic tests pass; not yet seen in Studio |
+| Auras from parts (0.8): `shell`, `bolt`, `lash` meshes, `copies`, `toward_camera`, particle `flipbook`, `recolor` | Automatic tests pass, looks right in `snowflake render`; **not yet seen in Studio** |
 
 ## Plan, in the order the owner approved
 
-1. Check the untested parts above in Studio and fix what differs from `snowflake render`.
+1. Check the untested parts above in Studio and fix what differs from `snowflake render`. On 2026-12-28 the owner gave the
+   auras to another AI (Codex). Whoever works on something else should leave `templates/auras/` and
+   `templates/aura_parts/` alone.
 2. Cloth, water and destruction, with Blender in background mode as the simulator.
 3. Later: a Snowflake MCP server, a template library, plugins, Houdini.
 
@@ -37,6 +40,12 @@ mesh, texture, cache and Roblox modules free of effect-specific code where that 
   them. Never save or publish the owner's game without being asked.
 - The owner's reference pictures for auras: black hole with rings, clocks, screens, jellyfish, red lightning, white burst,
   crimson demon and a soft outline. Each has a style in `templates/auras/`.
+- What the owner wants from auras: depth instead of flat pictures, flames that grow from a continuous base around the feet,
+  a ground that always moves, and many layers and textures. But an aura contains only what the user asked for: no smoke or
+  lightning by default when the prompt does not mention it.
+- Seen in the owner's two reference videos: broken, pointed brush strokes racing around the floor; curved blades of light
+  that live 0.1 to 0.2 s; slow smoke behind fast lashes; white only in thin cores; a dark body; some pieces in front of
+  the body and some behind. Not made yet: glowing eyes, a body outline (Roblox `Highlight`), strands on the shoulders.
 
 ## How it fits together
 

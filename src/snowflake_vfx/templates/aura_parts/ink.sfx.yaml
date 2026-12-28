@@ -1,0 +1,39 @@
+version: 1
+name: ink
+description: Black splashes that swallow the light behind them
+target: roblox
+seed: 27
+duration: 2
+loop: true
+
+palette:
+  primary: "#0A0610"
+  secondary: "#1C1030"
+  core: "#3A2060"
+  shadow: "#000000"
+
+layers:
+  - name: blades
+    type: mesh
+    geometry: { shape: lash, radius: 2.7, top_radius: 3.2, bulge: 0.4, height: 2.6, twist: 120, width: 1.1, segments: 20 }
+    texture: { generator: lash, resolution: 256 }
+    transform: { position: [0, -2.9, 0] }
+    copies: 8
+    vary: 0.35
+    timing: { lifetime: 0.4 }
+    animation:
+      spin: [[0, 0], [1, 70]]
+      opacity: [[0, 0], [0.15, 0.95], [0.6, 0.9], [1, 0]]
+
+  - name: drops
+    type: particles
+    texture: { generator: spark, resolution: 64 }
+    count: 18
+    area: ring
+    spawn_radius: 2.6
+    transform: { position: [0, -2.8, 0] }
+    velocity: [3, 8]
+    spread: 45
+    gravity: 12
+    size: [0.3, 0.8]
+    lifetime: [0.4, 0.9]

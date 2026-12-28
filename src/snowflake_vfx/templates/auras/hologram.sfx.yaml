@@ -1,4 +1,4 @@
-# A hacker at work: screens full of code float around the body above a targeting ring.
+# Every line below is one part: see `snowflake aura parts`. Delete the ones you do not want.
 version: 1
 name: hologram
 description: Floating screens, falling data and a targeting ring
@@ -14,11 +14,15 @@ palette:
   shadow: "#3A0208"
 
 layers:
+  - { name: shockwaves, type: effect, effect: shockwaves, recolor: true }
+  - { name: sparks, type: effect, effect: sparks, recolor: true, scale: 0.8 }
+  - { name: glow, type: effect, effect: glow, recolor: true }
+
   - name: target_ring
     type: mesh
     geometry: { shape: plane, width: 11, max_triangles: 60 }
     texture: { generator: rune, scale: 0.84, resolution: 512 }
-    transform: { position: [0, -2.88, 0] }
+    transform: { position: [0, -2.95, 0] }
     timing: { lifetime: 3.0 }
     brightness: 2.2
     glow: { strength: 0.39, size: 0.07 }
@@ -30,7 +34,7 @@ layers:
     type: mesh
     geometry: { shape: plane, width: 7.5, max_triangles: 60 }
     texture: { generator: ring, scale: 1.5, resolution: 512 }
-    transform: { position: [0, -2.84, 0] }
+    transform: { position: [0, -2.91, 0] }
     timing: { lifetime: 3.0 }
     brightness: 2.5
     glow: { strength: 0.45, size: 0.07 }
@@ -106,18 +110,6 @@ layers:
     spin: 0
     tilt: 0
     brightness: 3.5
-
-  - name: body_light
-    type: light
-    timing: { lifetime: 3.0 }
-    range: 13
-    brightness: 1.8
-    animation:
-      opacity: { preset: flicker, low: 0.7, high: 1, count: 6 }
-
-budget:
-  triangles: 600
-  active_particles: 130
 
 preview:
   trigger: F

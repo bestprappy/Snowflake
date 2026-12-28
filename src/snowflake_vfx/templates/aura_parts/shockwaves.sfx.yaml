@@ -1,0 +1,40 @@
+version: 1
+name: shockwaves
+description: Rings that spread over the ground, one after the other
+target: roblox
+seed: 14
+duration: 2
+loop: true
+
+palette:
+  primary: "#4A7DFF"
+  secondary: "#9CC4FF"
+  core: "#F4FAFF"
+  shadow: "#101C5C"
+
+layers:
+  - name: rings
+    type: mesh
+    geometry: { shape: plane, width: 13, max_triangles: 80 }
+    texture: { generator: ring, resolution: 512, intensity: 0.75 }
+    transform: { position: [0, -2.92, 0] }
+    copies: 3
+    vary: 0
+    timing: { lifetime: 1.4 }
+    brightness: 3
+    glow: { strength: 0.5, size: 0.06 }
+    animation:
+      scale: [[0, 0.15], [1, 1.1, out_cubic]]
+      opacity: [[0, 0], [0.15, 1], [1, 0]]
+
+  - name: dust
+    type: mesh
+    geometry: { shape: shell, radius: 2.6, top_radius: 3.6, height: 0.9, segments: 28 }
+    texture: { generator: flames, resolution: 256, scale: 3 }
+    transform: { position: [0, -3, 0] }
+    copies: 3
+    timing: { lifetime: 1.2 }
+    brightness: 2.3
+    animation:
+      scale: [[0, [0.4, 0.5, 0.4]], [1, [1.9, 1, 1.9], out_cubic]]
+      opacity: [[0, 0], [0.15, 0.6], [1, 0]]
