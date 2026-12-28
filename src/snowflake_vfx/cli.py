@@ -603,7 +603,8 @@ def preview(
     name: EffectName, key: Annotated[str | None, typer.Option(help="Key that plays the effect")] = None,
     quality: QualityOpt = Quality.high, project: Root = Path("."),
     open_studio: Annotated[bool, typer.Option("--open/--no-open", help="Open the place in Roblox Studio")] = True,
-    watch: Annotated[bool, typer.Option("--watch", help="Rebuild the place when the effect file changes")] = False,
+    watch: Annotated[bool, typer.Option("--watch", help="Rebuild when the effect file changes; with --live, also "
+                                          "replace it in the running playtest")] = False,
     live: Annotated[bool, typer.Option("--live", help="Play it in the place that is already open in Studio")] = False,
     place: Annotated[str | None, typer.Option("--studio", help="With --live: part of the open place's name, or its "
                                               "place id")] = None,
@@ -615,9 +616,9 @@ def preview(
 ):
     """Preview an effect in Roblox Studio: in a separate place, or with --live in the one that is open."""
     if live:
-        if watch:
-            raise SnowflakeError.make("SF005", "--watch and --live cannot be combined yet")
-        return _preview_live(name, project, quality, key, place, restart, remove, shots, published, json_out)
+        if watch and (json_out or remove):
+            raise SnowflakeError.make("SF005", "--watch cannot be combined with --json or --remove")
+        return _preview_live(name, project, quality, key, place, restart, remove, shots, published, watch, json_out)
     if place or restart or remove:
         raise SnowflakeError.make("SF005", "--studio, --restart and --remove need --live")
     if watch and json_out:
@@ -645,7 +646,8 @@ def preview(
         watch_loop(name, project, rebuild)
 
 
-def _preview_live(name, project, quality, key, place, restart, remove, shots, published, json_out) -> None:
+def _preview_live(name, project, quality, key, place, restart, remove, shots, published, watch, json_out) -> None:
+    owner = None
     result = None if remove or published else compile_named(name, project, quality, key=key)
     if result and result.errors:
         raise SnowflakeError(*result.errors)
@@ -660,7 +662,8 @@ def _preview_live(name, project, quality, key, place, restart, remove, shots, pu
             client.call("start_stop_play", is_start=False)
         if published and not remove:
             # Uploads only work in games of the same owner, so use the open place's.
-            result = compile_named(name, project, quality, key=key, owner=studio.owner(client))
+            owner = studio.owner(client)
+            result = compile_named(name, project, quality, key=key, owner=owner)
         if not result:
             studio.remove(client, effect.name)
             if json_out:
@@ -673,6 +676,30 @@ def _preview_live(name, project, quality, key, place, restart, remove, shots, pu
         times = [effect.duration * (i + 0.5) / shots for i in range(shots)]
         paths = studio.capture(client, times, effect.preview.camera,
                                project / "build" / effect.name / "studio") if shots else []
+        if watch:
+            for p in paths:
+                say(f"  Screenshot {p}")
+            say(f"✓ Playing in {title}. Save the effect file to see the change; {effect.preview.trigger} plays it again.")
+            live = studio.LiveUpdate(client, effect.name, result.pixels)
+
+            def rebuild():
+                fresh = compile_named(name, project, quality, key=key, owner=owner)
+                if fresh.errors:
+                    raise SnowflakeError(*fresh.errors)
+                started = time.perf_counter()
+                playing = client.mode() != "Edit"
+                if playing:
+                    sent = live.push(fresh.data, fresh.pixels)
+                    say(f"✓ Updated in {fresh.seconds + time.perf_counter() - started:.1f}s "
+                        f"({sent} of {len(fresh.build.textures)} textures sent)")
+                # Also keep the place itself up to date, for the next playtest.
+                studio.install(client, fresh.module, roblox.preview_script(fresh.build))
+                if not playing:
+                    say("✓ Updated the place. Press Play to see it.")
+                for d in fresh.warnings:
+                    say(describe(d))
+
+            return watch_loop(name, project, rebuild)
     if json_out:
         return emit(payload(result, place=title, trigger=effect.preview.trigger, screenshots=[str(p) for p in paths]))
     say(f"✓ Playing in {title}")

@@ -67,7 +67,8 @@ end
 local function loadImage(container: Instance, id: string, info)
 	local parts = table.create(info.chunks)
 	for i = 1, info.chunks do
-		parts[i] = require(container:WaitForChild(`Texture_{id}_{i}`) :: ModuleScript)
+		local part = container:WaitForChild(`Texture_{id}_{i}`)
+		parts[i] = if part:IsA("StringValue") then part.Value else require(part :: ModuleScript)
 	end
 	local packed = EncodingService:Base64Decode(buffer.fromstring(table.concat(parts)))
 	local pixels = EncodingService:DecompressBuffer(packed, Enum.CompressionAlgorithm.Zstd)
@@ -143,6 +144,7 @@ function Runtime.new(container: Instance, data)
 		container = container,
 		duration = data.duration,
 		images = nil,
+		editables = {}, -- what destroy has to give back
 		meshes = {},
 		idle = {},
 		active = {},
@@ -169,14 +171,18 @@ function Runtime:_load()
 			images[id] = Content.fromUri(info.asset)
 			table.insert(uploaded, info.asset)
 		else
-			images[id] = Content.fromObject(step(`loading texture '{id}'`, loadImage, self.container, id, info))
+			local image = step(`loading texture '{id}'`, loadImage, self.container, id, info)
+			table.insert(self.editables, image)
+			images[id] = Content.fromObject(image)
 		end
 	end
 	if self.data.white then
 		self.white = Content.fromUri(self.data.white)
 		table.insert(uploaded, self.data.white)
 	else
-		self.white = Content.fromObject(whiteImage())
+		local image = whiteImage()
+		table.insert(self.editables, image)
+		self.white = Content.fromObject(image)
 	end
 	if #uploaded > 0 then
 		-- Only saves the first playback from popping in, so a failure here is not worth stopping for.
@@ -311,6 +317,7 @@ function Runtime:_makeRig()
 				-- A sweep edits texture coordinates, so it cannot share its mesh with other playbacks.
 				slot.editable, slot.uvs = editableCopy(content)
 				if slot.editable then
+					table.insert(self.editables, slot.editable)
 					content = Content.fromObject(slot.editable)
 				end
 			end
@@ -549,6 +556,30 @@ function Runtime:stopAll()
 	for handle in table.clone(self.active) do
 		handle.stop()
 	end
+end
+
+-- Free everything the effect made. It cannot play again afterwards.
+function Runtime:destroy()
+	self:stopAll()
+	for _, rig in self.idle do
+		for _, slot in rig.slots do
+			-- Hidden parts have no parent, so the folder does not take them along.
+			if slot.part then
+				slot.part:Destroy()
+			end
+			for _, item in slot.items or {} do
+				if item.part then
+					item.part:Destroy()
+				end
+			end
+		end
+		rig.folder:Destroy()
+	end
+	table.clear(self.idle)
+	for _, editable in self.editables do
+		editable:Destroy()
+	end
+	table.clear(self.editables)
 end
 
 return Runtime

@@ -58,6 +58,11 @@ local function instance(class: string)
 		end
 		props.Clear = function() end
 	end
+	props.Destroy = function(self)
+		assert(not props.destroyed, "destroyed twice")
+		self.Parent = nil
+		props.destroyed = true
+	end
 	props.Clone = function()
 		local copy = instance(class)
 		for key, value in props do
@@ -112,6 +117,9 @@ function AssetService:CreateEditableImage(options)
 			assert(buffer.len(pixels) == size.X * size.Y * 4, "wrong pixel count")
 			image.pixels = pixels
 		end,
+		Destroy = function()
+			used -= options.Size.X * options.Size.Y * 4
+		end,
 	}
 end
 function AssetService:CreateEditableMesh()
@@ -165,6 +173,9 @@ function AssetService:CreateEditableMeshAsync(content, options)
 	end
 	-- Ids differ from the original mesh on purpose.
 	local copy = { vertices = content.opaque.vertices, uvs = table.clone(content.opaque.uvs) }
+	function copy:Destroy()
+		used -= MIB
+	end
 	function copy:GetUVs()
 		local ids = {}
 		for i = #self.uvs, 1, -1 do
@@ -312,6 +323,15 @@ local function xyz(v)
 end
 
 local effect = load(model)
+if request.data then
+	-- The way a live update arrives: data as JSON, next to the same texture chunks.
+	local container = {
+		WaitForChild = function(_, name)
+			return assert(model:FindFirstChild(name), name)
+		end,
+	}
+	effect = load(model:FindFirstChild("Runtime")).new(container, serde.decode("json", request.data))
+end
 effect:preload()
 local origin = CFrame.new(unpack(request.origin)) * CFrame.Angles(0, request.yaw, 0)
 local handle = effect:play(origin)
@@ -366,13 +386,16 @@ for _ = 1, 3 do
 end
 local paused = next(stepped) ~= nil
 held.stop()
+local idle = #effect.idle
+effect:destroy()
 print(serde.encode("json", {
+	unfreed = used,
 	paused = paused,
 	emitted = emitted,
 	frames = frames,
 	images = imagesAfterReuse,
 	hashes = decoded,
 	leftovers = if next(services.Workspace._children) or next(stepped) then 1 else 0,
-	idle = #effect.idle,
+	idle = idle,
 	peakMiB = peak / MIB,
 }))

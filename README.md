@@ -49,6 +49,9 @@ Press **Play**, then **F** to play the effect, **R** to reset and **G** for slow
 snowflake preview ice_combo --live
 ```
 
+Add `--watch` to keep going: every time you save the effect file, Snowflake rebuilds it, swaps it into the running
+playtest and plays it. Only textures that changed are sent again.
+
 This sends the effect to the open place, starts a playtest, plays the effect and saves screenshots to
 `build/ice_combo/studio/`. Run it again after a change to see the new version (add `--restart` if a playtest is still
 running). It needs **Assistant > ... > Manage MCP Servers > Enable Studio as MCP server** in Studio, and
@@ -155,8 +158,8 @@ within the ranges in the effect file.
 
 Phase 1 is done, plus the parts of Phase 2 that play an effect in Studio and publish its assets.
 
-- **Next:** rebuild and replay in Studio on every save (`--watch` together with `--live`).
-- **Later:** `profile`, `material`, `animate`, cloth, liquids, destruction, Blender and Houdini backends,
+- **Next:** `profile` and `optimize`, glow, sound, trails, beams and character auras.
+- **Later:** `material`, `animate`, cloth, liquids, destruction, Blender and Houdini backends,
   a Snowflake MCP server and an extension SDK. These commands do not exist yet.
 
 ## Development

@@ -8,6 +8,7 @@ Publishing creates assets for the owner of the open place and leaves the place i
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import platform
@@ -144,6 +145,9 @@ class StudioClient:
         except (ValueError, KeyError, TypeError):
             raise SnowflakeError.make("SF502", "Studio sent an unexpected list of open places") from None
 
+    def mode(self) -> str:
+        return next((str(s.get("mode")) for s in self.studios() if s.get("id") == self.studio_id), "Closed")
+
     def choose(self, wanted: str | None) -> dict[str, Any]:
         """Select the place to work in. Never guesses when several are open."""
         found = self.studios()
@@ -187,12 +191,25 @@ m.Source = ""
 m.Parent = {where}
 return "ok\"""")
     write_source(client, f"{where}:FindFirstChild({json.dumps(name)})", name, source)
+    client.luau(f"""-- snowflake: key
+local m = {where}:FindFirstChild({json.dumps(name)})
+m:SetAttribute("SnowflakeKey", `{_key(source)}:{{#m.Source}}`)
+return "ok\"""")
+
+
+def _key(source: str) -> str:
+    return hashlib.sha256(source.encode()).hexdigest()[:16]
 
 
 def install(client: StudioClient, module: Node, preview_script: str) -> None:
-    """Send the effect in pieces to a staging folder, check it, then swap it in at once."""
+    """Send the effect to a staging place, check it, then swap it in at once.
+
+    Every script carries a key of its source, so parts that are already in the place are copied, not sent.
+    """
     name = json.dumps(module.name)
-    client.luau("""-- snowflake: begin
+    keys = {c.name: _key(c.props[0][2]) for c in module.children}
+    kept = client.luau(f"""-- snowflake: begin
+local HttpService = game:GetService("HttpService")
 local storage = game:GetService("ServerStorage")
 local old = storage:FindFirstChild("SnowflakeIncoming")
 if old then old:Destroy() end
@@ -200,10 +217,21 @@ local main = Instance.new("ModuleScript")
 main.Name = "SnowflakeIncoming"
 main.Source = ""
 main.Parent = storage
-return "ok\"""")
+local kept = {{}}
+local folder = game:GetService("ReplicatedStorage"):FindFirstChild("Snowflake")
+local current = folder and folder:FindFirstChild({name})
+for child, key in HttpService:JSONDecode({lua_string(json.dumps(keys))}) do
+	local same = current and current:FindFirstChild(child)
+	if same and same:GetAttribute("SnowflakeKey") == `{{key}}:{{#same.Source}}` then
+		same:Clone().Parent = main
+		table.insert(kept, child)
+	end
+end
+return HttpService:JSONEncode(kept)""")
     write_source(client, 'game:GetService("ServerStorage").SnowflakeIncoming', module.name, module.props[0][2])
     for child in module.children:
-        stage(client, "SnowflakeIncoming", child.name, child.props[0][2])
+        if child.name not in json.loads(kept):
+            stage(client, "SnowflakeIncoming", child.name, child.props[0][2])
     client.luau(f"""-- snowflake: commit
 local history = game:GetService("ChangeHistoryService")
 local replicated = game:GetService("ReplicatedStorage")
@@ -390,6 +418,76 @@ def start(client: StudioClient, patience: float = 60, sleep: Callable[[float], N
             raise SnowflakeError.make("SF504", f"The effect failed to load in Studio: {status}", hint=hint)
     raise SnowflakeError.make("SF504", "The effect did not finish loading in the playtest",
                               hint="Look at the Output window in Studio")
+
+
+class LiveUpdate:
+    """Replaces the effect in a running playtest, sending only the textures that changed."""
+
+    def __init__(self, client: StudioClient, module_name: str, pixels: dict[str, list[str]]):
+        self.client, self.name, self.sent, self.count = client, module_name, dict(pixels), 0
+
+    def _value(self, name: str, text: str) -> None:
+        length = "0"
+        for i in range(0, len(text), PIECE):
+            length = self.client.luau(f"""-- snowflake: value
+local folder = game:GetService("ReplicatedStorage").SnowflakeUpdate
+local v = folder:FindFirstChild({json.dumps(name)})
+if not v then
+	v = Instance.new("StringValue")
+	v.Name = {json.dumps(name)}
+	v.Parent = folder
+end
+v.Value ..= {lua_string(text[i : i + PIECE])}
+return #v.Value""", "Client")
+        if length.strip() != str(len(text.encode())):
+            raise SnowflakeError.make("SF502", f"Studio stored {length} of {len(text)} characters of {name}")
+
+    def push(self, data: dict[str, Any], pixels: dict[str, list[str]], patience: float = 30,
+             sleep: Callable[[float], None] = time.sleep) -> int:
+        """Returns how many textures were sent. Raises when no playtest is running."""
+        changed = [k for k, v in pixels.items() if self.sent.get(k) != v]
+        old = json.dumps([k for k in {*self.sent, *pixels} if k in changed or k not in pixels])
+        self.client.luau(f"""-- snowflake: update
+local storage = game:GetService("ReplicatedStorage")
+local folder = storage:FindFirstChild("SnowflakeUpdate")
+if not folder then
+	folder = Instance.new("Folder")
+	folder.Name = "SnowflakeUpdate"
+	for _, child in storage.Snowflake:FindFirstChild({json.dumps(self.name)}):GetChildren() do
+		if string.sub(child.Name, 1, 8) == "Texture_" then child:Clone().Parent = folder end
+	end
+	folder.Parent = storage
+end
+local stale = {{}}
+for _, id in game:GetService("HttpService"):JSONDecode({lua_string(old)}) do stale[id] = true end
+for _, child in folder:GetChildren() do
+	local id = string.match(child.Name, "^Texture_(.+)_%d+$")
+	if not id or stale[id] then child:Destroy() end
+end
+return "ok\"""", "Client")
+        for tid in changed:
+            for i, part in enumerate(pixels[tid], 1):
+                self._value(f"Texture_{tid}_{i}", part)
+        text = json.dumps(data, separators=(",", ":"), default=lambda v: v.item())
+        parts = [text[i : i + PIECE] for i in range(0, len(text), PIECE)]
+        for i, part in enumerate(parts, 1):
+            self._value(f"Data_{i}", part)
+        self.sent, self.count = dict(pixels), self.count + 1
+        self.client.luau(f"""-- snowflake: swap
+game:GetService("ReplicatedStorage").SnowflakeUpdate:SetAttribute("DataParts", {len(parts)})
+local gui = game:GetService("Players").LocalPlayer.PlayerGui.SnowflakePreview
+gui:SetAttribute("Status", "updating")
+gui:SetAttribute("Update", {self.count})
+return "ok\"""", "Client")
+        deadline = time.monotonic() + patience
+        while time.monotonic() < deadline:
+            status = self.client.luau(STATUS, "Client").strip()
+            if status == f"updated {self.count}":
+                return len(changed)
+            if status != "updating":
+                raise SnowflakeError.make("SF504", f"The new version failed to load in Studio: {status}")
+            sleep(0.3)
+        raise SnowflakeError.make("SF504", "The new version did not finish loading in the playtest")
 
 
 def capture(client: StudioClient, times: list[float], camera: str, folder: Path) -> list[Path]:

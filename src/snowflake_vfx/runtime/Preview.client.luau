@@ -1,5 +1,6 @@
 --!nonstrict
 -- Snowflake preview controls. Delete this script to remove them; the effect itself does not need it.
+local HttpService = game:GetService("HttpService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,7 +9,8 @@ local UserInputService = game:GetService("UserInputService")
 local TRIGGER = Enum.KeyCode["__TRIGGER__"]
 local CAMERA = "__CAMERA__"
 
-local effect = require(ReplicatedStorage:WaitForChild("Snowflake"):WaitForChild("__EFFECT__"))
+local module = ReplicatedStorage:WaitForChild("Snowflake"):WaitForChild("__EFFECT__")
+local effect = require(module)
 local player = Players.LocalPlayer
 local slow = false
 local handles = {}
@@ -33,9 +35,11 @@ local function showHelp()
 	label.Text = `[{TRIGGER.Name}] Play __EFFECT__    [R] Reset    [G] Slow motion: {if slow then "on" else "off"}`
 end
 
-local ok, message = xpcall(effect.preload, function(problem)
+local function describe(problem)
 	return `{problem}\n{debug.traceback()}`
-end, effect)
+end
+
+local ok, message = xpcall(effect.preload, describe, effect)
 if not ok then
 	-- Show the reason itself, so that a screenshot is enough to report it.
 	label.TextWrapped = true
@@ -104,6 +108,32 @@ gui:GetAttributeChangedSignal("Freeze"):Connect(function()
 		gui:SetAttribute("Origin", `{where.X},{where.Y},{where.Z},{yaw}`)
 		table.insert(handles, effect:play(where, { pause = at }))
 	end
+end)
+
+-- `snowflake preview --live --watch` puts the changed effect in a folder and then raises Update.
+gui:GetAttributeChangedSignal("Update"):Connect(function()
+	local folder = ReplicatedStorage:FindFirstChild("SnowflakeUpdate")
+	local parts = {}
+	for i = 1, folder:GetAttribute("DataParts") do
+		parts[i] = folder:FindFirstChild(`Data_{i}`).Value
+	end
+	local fresh
+	local loaded, problem = xpcall(function()
+		local data = HttpService:JSONDecode(table.concat(parts))
+		-- The old version goes first, because both together may not fit the editable memory.
+		effect:destroy()
+		table.clear(handles)
+		fresh = require(module:WaitForChild("Runtime")).new(folder, data)
+		effect = fresh
+		fresh:preload()
+	end, describe)
+	if loaded then
+		showHelp()
+		play()
+	else
+		label.Text = `The new version could not load: {problem}`
+	end
+	gui:SetAttribute("Status", if loaded then `updated {gui:GetAttribute("Update")}` else tostring(problem))
 end)
 
 Lighting.ClockTime = 0

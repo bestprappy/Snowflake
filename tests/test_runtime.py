@@ -104,6 +104,17 @@ def test_playback_cleans_up_and_reuses_instances(ice, played):
     assert played["images"] == len(ice.build.textures) + 1  # plus the shared white emissive mask
 
 
+def test_destroy_frees_all_editable_memory(played):
+    assert played["unfreed"] == 0
+
+
+def test_live_update_data_plays_the_same(ice, played, tmp_path):
+    out = play(ice, tmp_path, data=json.dumps(ice.data, default=lambda v: v.item()))
+    def ordered(frames):
+        return [(f["boards"], sorted(map(json.dumps, f["meshes"]))) for f in frames]
+    assert out["hashes"] and ordered(out["frames"]) == ordered(played["frames"])
+
+
 def test_editable_memory_stays_far_below_the_limit(played):
     # Regression: keeping every mesh editable used up a playtest's 80 MiB, so ice_combo did not load.
     assert played["peakMiB"] < 40

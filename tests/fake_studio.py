@@ -1,6 +1,7 @@
 """Stands in for Studio's MCP server. Answers with the shapes that Studio 0.751 returned."""
 
 import base64
+import hashlib
 import json
 import re
 import sys
@@ -8,15 +9,20 @@ from pathlib import Path
 
 log = Path(sys.argv[1])
 mode, count, status = sys.argv[2], int(sys.argv[3]), sys.argv[4]
-sources: dict[str, str] = {}
+sources: dict[str, str] = {}  # being sent
+installed: dict[str, str] = {}
+values: dict[str, str] = {}  # StringValues of a live update
 playing = mode != "Edit"
 
 
 def luau(code: str, model: str) -> tuple[str, bool]:
+    global status
     if model == "Client" and not playing:
         return "Client datamodel is not available in Edit mode", True
     op = re.match(r"-- snowflake: (\w+)", code).group(1)
     if op == "append":
+        if model == "Client":
+            return "0", True
         child = re.search(r'FindFirstChild\("(\w+)"\)\nm\.', code)
         piece = re.search(r"\.\.= \[(=+)\[\n(.*)\]\1\]\nreturn #m\.Source$", code, re.DOTALL).group(2)
         name = child.group(1) if child else "main"
@@ -24,6 +30,24 @@ def luau(code: str, model: str) -> tuple[str, bool]:
         return str(len(sources[name].encode())), False
     if op == "commit":
         log.with_name("sources.json").write_text(json.dumps(sources), encoding="utf-8")
+        installed.update(sources)
+    if op == "begin" and "JSONDecode" in code:
+        keys = json.loads(re.search(r"JSONDecode\(\[=+\[\n(.*?)\]=+\]\)", code, re.DOTALL).group(1))
+        sources.clear()
+        kept = [c for c, k in keys.items() if installed.get(c) and hashlib.sha256(installed[c].encode()).hexdigest()[:16] == k]
+        sources.update({c: installed[c] for c in kept})
+        return json.dumps(kept), False
+    if op == "value":
+        name = re.search(r'v\.Name = "(\w+)"', code).group(1)
+        values[name] = values.get(name, "") + re.search(r"\.\.= \[(=+)\[\n(.*)\]\1\]\nreturn", code, re.DOTALL).group(2)
+        return str(len(values[name])), False
+    if op == "update":
+        values.clear()
+    if op == "swap":
+        update = re.search(r'"Update", (\d+)', code).group(1)
+        log.with_name(f"update{update}.json").write_text(json.dumps(values), encoding="utf-8")
+        status = f"updated {update}"
+        return "ok", False
     if op == "upload":
         data = json.loads(re.search(r"JSONDecode\(\[=+\[\n(.*?)\]=+\]\)", code, re.DOTALL).group(1))
         done = log.with_name("uploads.jsonl")
@@ -53,7 +77,7 @@ for line in sys.stdin:
         failed, content = False, []
         if tool == "list_roblox_studios":
             text = json.dumps({"studios": [{"id": f"id-{i}", "name": f"Game {i} (placeId: {i})", "placeId": i,
-                                            "mode": mode} for i in range(count)]})
+                                            "mode": "Play" if playing else "Edit"} for i in range(count)]})
         elif args.get("studio_id") != "id-0":
             text, failed = "unknown studio", True
         elif tool == "execute_luau":

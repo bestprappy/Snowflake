@@ -9,7 +9,7 @@ import zstandard
 from PIL import Image
 from test_cli import project, run, run_json  # noqa: F401
 
-from snowflake_vfx import studio
+from snowflake_vfx import cli, studio
 
 
 @pytest.fixture
@@ -61,6 +61,32 @@ def test_live_preview_leaves_a_running_playtest_alone(fake):
     assert run_json("preview", "puff", "--live", code=1)["errors"][0]["code"] == "SF505"
     assert [c[0] for c in calls(log)] == ["list_roblox_studios"]
     assert run_json("preview", "puff", "--live", "--restart", "--shots", "0")["status"] == "success"
+
+
+def test_live_watch_sends_only_what_changed(fake, project, monkeypatch):  # noqa: F811
+    log = fake()
+    path = project / "effects/puff.sfx.yaml"
+    path.write_text(path.read_text() + "  - {name: second, type: sprite, texture: {generator: flare, resolution: 32}}\n")
+
+    def edits(name, root, rebuild):
+        path.write_text(path.read_text().replace("resolution: 32", "resolution: 64"))
+        rebuild()
+        path.write_text(path.read_text().replace("size: 6", "size: 7"))
+        rebuild()
+
+    monkeypatch.setattr(cli, "watch_loop", edits)
+    out = run("preview", "puff", "--live", "--watch", "--shots", "0").stdout
+    assert "(1 of 2 textures sent)" in out and "(0 of 2 textures sent)" in out
+    first, second = (json.loads((project / f"update{i}.json").read_text()) for i in (1, 2))
+    assert "Texture_second_1" in first and "Texture_glow_1" not in first
+    data = json.loads("".join(second[k] for k in sorted(second) if k.startswith("Data_")))
+    assert data["layers"][0]["items"][8] == 7 and not any(k.startswith("Texture") for k in second)
+    # The place itself was kept up to date too, without sending unchanged parts again.
+    sent = json.loads((project / "sources.json").read_text(encoding="utf-8"))
+    run("bake", "puff")
+    assert sent["Data"] == (project / "build/puff/luau/Data.luau").read_text(encoding="utf-8")
+    assert "Texture_glow_1" in sent and "Texture_second_1" in sent
+    assert sum("snowflake: module" in str(c[1].get("code")) for c in calls(log)) == 4 + 2 + 1
 
 
 def test_load_failure_in_studio_is_reported(fake):
