@@ -98,7 +98,7 @@ def test_install_explains_what_is_wrong(source, mine):
     assert code("ext::sh -c whoami")[0] == "SF001"
     (source / "effects/glint_part.sfx.yaml").write_text(PART.replace("duration: 1", "duration: -1"))
     assert code(source, "glint")[0] == "SF003"
-    (source / "effects/glint_part.sfx.yaml").write_text(PART.replace("resolution: 32", "material: ../../../secret"))
+    (source / "effects/glint_part.sfx.yaml").write_text(PART.replace("resolution: 32", "material: ../../secret"))
     shutil.copy(project.TEMPLATES / "materials/molten.mat.yaml", source.parent / "secret.mat.yaml")
     assert code(source, "glint")[0] == "SF008"
     assert not (mine / "templates").exists()
