@@ -515,14 +515,29 @@ def export(name: EffectName, quality: QualityOpt = Quality.high, project: Root =
 # --- Studio ---
 
 
+def _studio_from_registry() -> Path | None:
+    """The program that Windows starts for roblox-studio: links, wherever Studio is installed."""
+    try:
+        import winreg
+
+        command = winreg.QueryValue(winreg.HKEY_CLASSES_ROOT, r"roblox-studio\shell\open\command")
+    except (ImportError, OSError):
+        return None
+    exe = command.split('"')[1] if command.count('"') >= 2 else command.split(" %")[0]
+    # The link may point at a launcher, so only trust it when it names Studio itself.
+    path = Path(exe.strip())
+    return path if path.name.lower().startswith("robloxstudio") and path.is_file() else None
+
+
 def studio_path() -> Path | None:
     if platform.system() == "Windows":
-        for base in (os.environ.get("LOCALAPPDATA"), os.environ.get("PROGRAMFILES(X86)")):
-            if base:
-                found = sorted(Path(base, "Roblox", "Versions").glob("*/RobloxStudioBeta.exe"),
-                               key=lambda p: p.stat().st_mtime)
-                if found:
-                    return found[-1]
+        # Per-user installs live in LOCALAPPDATA, installs for all users in one of the Program Files folders.
+        found = []
+        for variable in ("LOCALAPPDATA", "PROGRAMFILES", "PROGRAMW6432", "PROGRAMFILES(X86)"):
+            if base := os.environ.get(variable):
+                for pattern in ("RobloxStudioBeta.exe", "*/RobloxStudioBeta.exe", "Versions/*/RobloxStudioBeta.exe"):
+                    found += Path(base, "Roblox").glob(pattern)
+        return max(found, key=lambda p: p.stat().st_mtime) if found else _studio_from_registry()
     mac = Path("/Applications/RobloxStudio.app")
     return mac if mac.exists() else None
 

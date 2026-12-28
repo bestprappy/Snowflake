@@ -103,3 +103,19 @@ def test_reference_commands(project):
     assert "ice_combo" in run_json("templates")["templates"]
     assert "SF301" in run_json("codes")["codes"]
     assert run_json("doctor")["status"] == "success"
+
+
+@pytest.mark.parametrize("variable", ["LOCALAPPDATA", "PROGRAMFILES", "PROGRAMFILES(X86)"])
+def test_doctor_finds_studio_in_every_windows_install_folder(tmp_path, monkeypatch, variable):
+    monkeypatch.setattr(cli.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(cli, "_studio_from_registry", lambda: None)
+    for name in ("LOCALAPPDATA", "PROGRAMFILES", "PROGRAMW6432", "PROGRAMFILES(X86)"):
+        monkeypatch.setenv(name, str(tmp_path / "empty"))
+    monkeypatch.setenv(variable, str(tmp_path))
+    assert cli.studio_path() is None
+    exe = tmp_path / "Roblox/Versions/version-1/RobloxStudioBeta.exe"
+    exe.parent.mkdir(parents=True)
+    exe.touch()
+    assert cli.studio_path() == exe
+    checks = {c["name"]: c["found"] for c in run_json("doctor")["checks"]}
+    assert checks["Roblox Studio"] == str(exe)
