@@ -51,7 +51,8 @@ snowflake preview ice_combo --live
 
 This sends the effect to the open place, starts a playtest, plays the effect and saves screenshots to
 `build/ice_combo/studio/`. Run it again after a change to see the new version (add `--restart` if a playtest is still
-running). It needs **Assistant > ... > Manage MCP Servers > Enable Studio as MCP server** in Studio.
+running). It needs **Assistant > ... > Manage MCP Servers > Enable Studio as MCP server** in Studio, and
+**Experience Settings > Security > Allow Mesh / Image APIs** in that game.
 
 It only adds `ReplicatedStorage.Snowflake.<effect>` and a `SnowflakePreview` script in StarterPlayerScripts.
 `--live --remove` takes both out again. With several places open, choose one with `--studio <part of its name>`.
@@ -70,9 +71,9 @@ effect:play(character:GetPivot())
 `play` takes a CFrame whose -Z is forward, and returns a handle with `stop()` and `setSpeed(n)`. Effects run on the
 client only; to show one to every player, fire a RemoteEvent and play it on each client.
 
-**Before you publish**, turn on *Allow Mesh / Image APIs* in Experience Settings > Security. The effect builds its
-textures and meshes with `EditableImage` and `EditableMesh`, which Roblox blocks in published games by default and
-limits by memory on each device. Snowflake keeps only textures and sweeping slashes editable; every other mesh is
+**First, turn on *Allow Mesh / Image APIs*** in Experience Settings > Security of your game. The effect builds its
+textures and meshes with `EditableImage` and `EditableMesh`, which Roblox blocks by default in every saved or published
+game, also in Studio playtests, and limits by memory on each device. Snowflake keeps only textures and sweeping slashes editable; every other mesh is
 turned into static content as soon as it is built.
 
 ## Commands

@@ -61,9 +61,11 @@ def test_live_preview_leaves_a_running_playtest_alone(fake):
 
 
 def test_load_failure_in_studio_is_reported(fake):
-    fake(status="memory budget is full")
+    log = fake(status="EditableMesh is not accessible.")
     error = run_json("preview", "puff", "--live", code=1)["errors"][0]
-    assert error["code"] == "SF504" and "memory budget is full" in error["message"]
+    assert error["code"] == "SF504" and "not accessible" in error["message"]
+    assert "Allow Mesh / Image APIs" in error["hint"]
+    assert calls(log)[-1] == ["start_stop_play", {"is_start": False, "studio_id": "id-0"}]  # leaves no playtest behind
 
 
 def test_remove(fake):

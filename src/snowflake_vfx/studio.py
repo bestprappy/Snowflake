@@ -254,7 +254,11 @@ def start(client: StudioClient, patience: float = 60, sleep: Callable[[float], N
         if status == "ready":
             return
         if status != "starting":
-            raise SnowflakeError.make("SF504", f"The effect failed to load in Studio: {status}")
+            client.call("start_stop_play", is_start=False)
+            hint = None
+            if "not accessible" in status:
+                hint = "In Studio, turn on Allow Mesh / Image APIs in Experience Settings > Security, then try again"
+            raise SnowflakeError.make("SF504", f"The effect failed to load in Studio: {status}", hint=hint)
     raise SnowflakeError.make("SF504", "The effect did not finish loading in the playtest",
                               hint="Look at the Output window in Studio")
 

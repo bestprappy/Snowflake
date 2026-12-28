@@ -48,8 +48,9 @@ class Result:
         self.stats: dict[str, Any] = statistics(self.build)
         self.stats |= {"bytes": asset_bytes, "package_bytes": len(files[f"{name}.rbxmx"])}
         self.diagnostics = [*self.build.diagnostics, *check_budget(self.build, self.stats)]
-        self.notes = [Diagnostic("SF401", "info", "Before you publish a game that uses this effect, turn on Allow Mesh / "
-                                 "Image APIs in Experience Settings > Security. Studio previews don't need it.")]
+        self.notes = [Diagnostic("SF401", "info", "Turn on Allow Mesh / Image APIs in Experience Settings > Security of "
+                                 "every saved or published game that uses this effect. Only unsaved local places "
+                                 "work without it.")]
         files["manifest.json"] = (json.dumps(self.manifest(), indent=2) + "\n").encode()
         self.seconds = time.perf_counter() - started
         self.cache = cache
