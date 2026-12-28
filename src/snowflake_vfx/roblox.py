@@ -18,6 +18,7 @@ from .cache import Cache
 from .compiler import Build
 from .emitters import with_emitters
 from .mesh import Mesh
+from .textures import hex_rgb
 
 RUNTIME = Path(__file__).parent / "runtime"
 CHUNK = 180_000  # stay below the 200,000 character limit that Studio puts on script sources
@@ -125,7 +126,12 @@ def effect_data(build: Build, cache: Cache | None = None, assets: dict[tuple[str
     """
     textures: dict[str, Any] = {}
     pixels: dict[str, list[str]] = {}
+    # Beams and trails accept only uploaded images; until then they glow in plain color.
+    ribbons = {ir["texture"] for ir in build.layers if ir["kind"] in ("beam", "trail")}
+    drawn = {ir["texture"] for ir in build.layers if ir["kind"] in ("mesh", "particles")}
     for tid, tex in build.textures.items():
+        if not assets and tid in ribbons - drawn:
+            continue
         h, w = tex.rgba.shape[:2]
         textures[tid] = {"width": w, "height": h, "cols": tex.cols, "rows": tex.rows, "frames": tex.frames}
         if assets:
@@ -136,7 +142,8 @@ def effect_data(build: Build, cache: Cache | None = None, assets: dict[tuple[str
     meshes = {mid: {"center": _flat(m.center, 4),
                     **({"asset": f"rbxassetid://{assets['mesh', mid]}"} if assets else mesh_data(m.mesh))}
               for mid, m in build.meshes.items()}
-    data = {"name": build.effect.name, "duration": build.effect.duration, "textures": textures, "meshes": meshes}
+    data = {"name": build.effect.name, "duration": build.effect.duration, "loop": build.effect.loop, "textures": textures,
+            "meshes": meshes, "palette": [int(c) for c in np.round(hex_rgb(build.effect.palette.primary) * 255)]}
     if assets:
         data["layers"] = with_emitters(build)[0]
         if ("image", "") in assets:
@@ -166,6 +173,14 @@ def effect_module(name: str, data: dict[str, Any], pixels: dict[str, list[str]])
 
 def model_file(effect: Node) -> str:
     return to_xml([effect])
+
+
+def aura_file(effects: list[Node]) -> str:
+    """A folder for ReplicatedStorage with looping effects and the script that puts them on characters."""
+    source = (RUNTIME / "Auras.client.luau").read_text(encoding="utf-8")
+    # A Script with the Client run context also runs in ReplicatedStorage, so there is one thing to insert.
+    wear = Node("Script", "Wear", [("token", "RunContext", 2), ("ProtectedString", "Source", source)])
+    return to_xml([Node("Folder", "Auras", [], [wear, *effects])])
 
 
 def preview_script(build: Build) -> str:

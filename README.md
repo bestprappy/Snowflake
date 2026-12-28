@@ -71,7 +71,8 @@ effect:preload() -- optional: avoids a pause the first time
 effect:play(character:GetPivot())
 ```
 
-`play` takes a CFrame whose -Z is forward, and returns a handle with `stop()` and `setSpeed(n)`. Effects run on the
+`play` takes a CFrame whose -Z is forward, or a character, model or part that the effect then follows. It returns a handle
+with `stop(fadeSeconds)` and `setSpeed(n)`. Effects run on the
 client only; to show one to every player, fire a RemoteEvent and play it on each client.
 
 An exported effect builds its textures and meshes with `EditableImage` and `EditableMesh`. Roblox blocks those by
@@ -109,6 +110,7 @@ from sweeping slashes. Sprites and flipbooks up to 20 studs become real `Particl
 | `validate`, `inspect` | Check limits and budgets; show assets, costs and compiler choices |
 | `publish` | Upload an effect's textures and meshes to Roblox |
 | `export` | Write a single `.rbxmx` for your game |
+| `aura styles`, `aura new`, `aura export` | Looping effects that a character wears |
 | `texture generate` | One procedural texture |
 | `mesh generate`, `mesh from-texture` | One mesh; or cut a mesh to a texture's silhouette |
 | `simulate smoke`, `simulate fire` | Fluid simulation baked into a flipbook |
@@ -127,6 +129,27 @@ snowflake profile ice_combo_light --copies 5
 looks the same (`--tolerance` sets how strict it is). `ice_combo` goes from 8.8 to 1.7 MiB of texture memory. The result
 is a new effect file; the original stays. `profile` measures several copies at once in a playtest. The numbers are for
 your computer, so test on a phone too.
+
+### Auras
+
+![Five auras](docs/images/auras.png)
+
+```
+snowflake aura styles
+snowflake aura new toxic --style flame --color "#30FF60"
+snowflake preview toxic
+snowflake aura export toxic -o auras.rbxmx
+```
+
+`aura new` writes a normal effect file with `loop: true`, so you can change every layer. `--color` derives the other
+shades; `--palette` sets each one. Put the exported `Auras` folder in ReplicatedStorage. A server script then decides who
+wears what, and every player sees it:
+
+```lua
+player:SetAttribute("Aura", "toxic") -- stays on after a respawn; nil takes it off
+```
+
+An NPC needs the same attribute on its model and the tag `Aura`. Auras more than 200 studs from the camera pause.
 
 ### Texture to mesh
 
@@ -150,12 +173,24 @@ for a full example, and `snowflake schema` for every field.
 | `flipbook` | Simulated smoke or fire | `BillboardGui` stepping through a sprite sheet |
 | `sprite` | Flares and glows | `BillboardGui` |
 | `light` | A flash | `PointLight` |
+| `beam` | A bolt or ray between two points | `Beam` |
+| `trail` | A ribbon along a path or an orbit | `Trail` |
+| `sound` | One of Roblox's built-in sounds, or your own asset | `Sound` |
+| `camera_shake` | Shakes the camera, less with distance; off for players who reduce motion | The camera |
 
 - Positions are studs from the character's root: +X right, +Y up, -Z forward. The floor is at Y = -3.
 - Keyframes are `[time, value, easing]`, with time from 0 to 1 over the layer's lifetime.
 - `palette` colors every generated texture, so changing it re-themes the whole effect.
 - `budget` turns costs into warnings; `bake --strict` turns warnings into failures.
 
+- `glow: true` on a layer, or `glow: { strength: 1.5, size: 0.3 }`, adds a soft halo of light. On the effect itself it
+  applies to every layer that can glow. It is off by default.
+- `loop: true` repeats an effect without a seam until `stop`.
+- `attach: right_hand` puts a layer on a body part when the effect plays on a character. `follow: false` leaves it where
+  it began.
+
+Until an effect is published, beams and trails are plain ribbons without their texture, because Roblox only draws
+uploaded images on them.
 Roblox has no additive blending for meshes and billboards, so glow comes from emissive strength and bloom.
 In a published effect, sprite layers play as `ParticleEmitter`s. Those pick each spark's speed and direction themselves,
 within the ranges in the effect file.
@@ -172,8 +207,8 @@ within the ranges in the effect file.
 
 Phase 1 is done, plus the parts of Phase 2 that play an effect in Studio and publish its assets.
 
-- **Next:** glow, sound, camera shake, trails, beams and character auras.
-- **Later:** `material`, `animate`, cloth, liquids, destruction, Blender and Houdini backends,
+- **Next:** `material`, `animate` and `compose`.
+- **Later:** cloth, liquids, destruction, Blender and Houdini backends,
   a Snowflake MCP server and an extension SDK. These commands do not exist yet.
 
 ## Development

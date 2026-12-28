@@ -45,6 +45,8 @@ def reason_against(ir: dict[str, Any], build: Build) -> str | None:
     """Why a layer cannot be a ParticleEmitter, or None when it can."""
     if ir["kind"] != "particles" or "mesh" in ir:
         return "not a sprite layer"
+    if "exact" in ir:
+        return "it has to follow the solid pieces it glows around"
     scale = np.array(ir["scale"]).reshape(-1, 3)
     if not np.allclose(scale[:, 0], scale[:, 1], atol=1e-3):
         return "it stretches, and particles stay square"
@@ -61,7 +63,7 @@ def reason_against(ir: dict[str, Any], build: Build) -> str | None:
     return None
 
 
-def emitters(ir: dict[str, Any], spread: float = 0.0, direction=(0, 1, 0)) -> list[dict[str, Any]]:
+def emitters(ir: dict[str, Any], spread: float = 0.0, direction=(0, 1, 0), area: str = "burst") -> list[dict[str, Any]]:
     """Emitter settings for one eligible layer. Each has a position, its spawn times and its ranges."""
     rows = item_rows(ir)
     moving = bool(np.any(rows[:, 5:8]))
@@ -69,8 +71,9 @@ def emitters(ir: dict[str, Any], spread: float = 0.0, direction=(0, 1, 0)) -> li
         groups = [np.array([i]) for i in range(len(rows))]
     else:
         # One emitter has one position, so a wide spawn area is split among a few of them.
-        wide = float(np.linalg.norm(rows[:, 2:5], axis=1).max()) > 0.75
-        groups = np.array_split(np.arange(len(rows)), min(GROUPS, len(rows)) if wide else 1)
+        spots = (GROUPS * 3 if area != "burst" else
+                 GROUPS if float(np.linalg.norm(rows[:, 2:5], axis=1).max()) > 0.75 else 1)
+        groups = np.array_split(np.arange(len(rows)), min(spots, len(rows)))
     scale = np.array(ir["scale"]).reshape(-1, 3)[:, 0]
     fade = [[round(t, 4), round(min(max(1 - o, 0), 1), 4)] for t, o in _curve(np.array(ir["opacity"])).tolist()]
     d = np.array(direction, float) / np.linalg.norm(direction)
@@ -105,9 +108,13 @@ def with_emitters(build: Build) -> tuple[list[dict[str, Any]], dict[str, str]]:
             if why := reason_against(ir, build):
                 skipped[ir["name"]] = why
             else:
-                source = sources[ir["name"]]
+                source = sources.get(ir["name"])
                 # Roblox measures drag in halvings per second.
                 ir = {**ir, "emit_drag": round(ir["drag"] / math.log(2), 5), "emit": emitters(
-                    ir, getattr(source, "spread", 0.0), getattr(source, "direction", (0, 1, 0)))}
+                    ir, getattr(source, "spread", 0.0), getattr(source, "direction", (0, 1, 0)),
+                    getattr(source, "area", "burst"))}
+                glow = source.glow if source and source.glow is not None else build.effect.glow
+                if glow:
+                    ir["additive"] = 1 if glow is True else min(1.0, glow.strength)
         layers.append(ir)
     return layers, skipped

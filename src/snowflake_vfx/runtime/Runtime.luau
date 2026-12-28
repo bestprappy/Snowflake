@@ -5,12 +5,25 @@
 local AssetService = game:GetService("AssetService")
 local ContentProvider = game:GetService("ContentProvider")
 local EncodingService = game:GetService("EncodingService")
+local GuiService = game:GetService("GuiService")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local ITEM_FIELDS = 14
 -- Roblox only blends soft alpha edges on a mesh when the part itself is slightly transparent.
 local MIN_TRANSPARENCY = 0.02
+
+-- Names of a body part in R15 and in R6 rigs. An R6 arm or leg is one long part, so its end is lower down.
+local BODY = {
+	head = { "Head" },
+	torso = { "UpperTorso", "Torso" },
+	left_hand = { "LeftHand", "Left Arm" },
+	right_hand = { "RightHand", "Right Arm" },
+	left_foot = { "LeftFoot", "Left Leg" },
+	right_foot = { "RightFoot", "Right Leg" },
+}
+-- Without an uploaded texture, beams and trails are three plain ribbons that together have a soft edge.
+local PLAIN = { { width = 1, opacity = 0.18 }, { width = 0.5, opacity = 0.35 }, { width = 0.18, opacity = 1 } }
 
 local Runtime = {}
 Runtime.__index = Runtime
@@ -42,6 +55,21 @@ local function particleOffset(layer, items: { number }, base: number, age: numbe
 	return Vector3.new(x, y, z)
 end
 Runtime.particleOffset = particleOffset
+
+-- Seconds since a start, and the number of the round. In a loop every start comes again each round.
+local function phase(data, elapsed: number): (number, number)
+	if data.loop and elapsed >= 0 and elapsed < math.huge then
+		local round = math.floor(elapsed / data.duration)
+		return elapsed - round * data.duration, round
+	end
+	return elapsed, 0
+end
+Runtime.phase = phase
+
+local function layerFrame(layer): CFrame
+	return CFrame.new(layer.position[1], layer.position[2], layer.position[3])
+		* CFrame.Angles(layer.rotation[1], layer.rotation[2], layer.rotation[3])
+end
 
 -- Asset loading ------------------------------------------------------------------------------------
 
@@ -148,6 +176,7 @@ function Runtime.new(container: Instance, data)
 		meshes = {},
 		idle = {},
 		active = {},
+		shaking = {}, -- camera offset per playing shake
 	}, Runtime)
 end
 
@@ -250,8 +279,7 @@ function Runtime:_makeEmitter(layer, spec, root)
 	local info = self.data.textures[layer.texture]
 	local anchor = Instance.new("Attachment")
 	anchor.Name = layer.name
-	anchor.CFrame = CFrame.new(layer.position[1], layer.position[2], layer.position[3])
-		* CFrame.Angles(layer.rotation[1], layer.rotation[2], layer.rotation[3])
+	local frame = layerFrame(layer)
 		* CFrame.new(spec.position[1], spec.position[2], spec.position[3])
 		* CFrame.Angles(spec.tilt[1], 0, spec.tilt[2])
 	local emitter = Instance.new("ParticleEmitter")
@@ -260,7 +288,8 @@ function Runtime:_makeEmitter(layer, spec, root)
 	emitter.Color = ColorSequence.new(Color3.fromRGB(layer.color[1], layer.color[2], layer.color[3]))
 	emitter.Brightness = math.max(1, layer.brightness)
 	emitter.LightInfluence = 0
-	emitter.LightEmission = 0
+	emitter.LightEmission = layer.additive or 0
+	emitter.LockedToPart = layer.locked == true
 	emitter.EmissionDirection = Enum.NormalId.Top
 	emitter.Lifetime = NumberRange.new(spec.life[1], spec.life[2])
 	emitter.Speed = NumberRange.new(spec.speed[1], spec.speed[2])
@@ -279,7 +308,55 @@ function Runtime:_makeEmitter(layer, spec, root)
 	end
 	emitter.Parent = anchor
 	anchor.Parent = root
-	return { emitter = emitter, times = spec.times, next = 1 }
+	return { emitter = emitter, anchor = anchor, frame = frame, times = spec.times, next = 1, round = 0 }
+end
+
+-- A Beam or Trail between two attachments.
+function Runtime:_makeRibbons(class: string, layer, root)
+	local info = self.data.textures[layer.texture]
+	local asset = info and info.asset
+	local out = {}
+	for i, look in if asset then { { width = 1, opacity = 1 } } else PLAIN do
+		local ends = { Instance.new("Attachment"), Instance.new("Attachment") }
+		for _, anchor in ends do
+			anchor.Name = layer.name
+			anchor.Parent = root
+		end
+		local ribbon = Instance.new(class) :: any
+		ribbon.Attachment0, ribbon.Attachment1 = ends[1], ends[2]
+		ribbon.Color = ColorSequence.new(Color3.fromRGB(layer.color[1], layer.color[2], layer.color[3]))
+		ribbon.Brightness = math.max(1, layer.brightness)
+		ribbon.LightInfluence = 0
+		ribbon.LightEmission = 1
+		ribbon.Enabled = false
+		if asset then
+			ribbon.Texture = asset
+		else
+			ribbon.Color = ColorSequence.new(
+				Color3.fromRGB(self.data.palette[1], self.data.palette[2], self.data.palette[3])
+					:Lerp(Color3.new(1, 1, 1), (i - 1) / 2)
+			)
+		end
+		if class == "Beam" then
+			ribbon.FaceCamera = true
+			ribbon.Segments = layer.segments
+			ribbon.CurveSize0, ribbon.CurveSize1 = layer.curves[1], layer.curves[2]
+			ribbon.TextureMode = Enum.TextureMode.Wrap
+			ribbon.TextureLength = layer.texture_length
+			ribbon.TextureSpeed = layer.texture_speed
+			ribbon.Transparency = NumberSequence.new(1 - look.opacity)
+		else
+			ribbon.FaceCamera = layer.face_camera
+			ribbon.Lifetime = layer.length
+			ribbon.MinLength = 0.05
+			ribbon.TextureMode = Enum.TextureMode.Stretch
+			ribbon.Transparency = NumberSequence.new(1 - look.opacity, 1)
+			ribbon.WidthScale = numberSequence({ { 0, 0.3 }, { 0.12, 1 }, { 1, 0 } })
+		end
+		ribbon.Parent = root
+		out[i] = { ribbon = ribbon, ends = ends, width = look.width }
+	end
+	return out
 end
 
 -- A rig holds every instance that one playback needs. Finished rigs are reused.
@@ -344,6 +421,18 @@ function Runtime:_makeRig()
 			anchor.Parent = root
 			slot.anchor = anchor
 			slot.light = light
+		elseif layer.kind == "beam" then
+			slot.ribbons = self:_makeRibbons("Beam", layer, root)
+		elseif layer.kind == "trail" then
+			slot.ribbons = self:_makeRibbons("Trail", layer, root)
+		elseif layer.kind == "sound" then
+			local sound = Instance.new("Sound")
+			sound.Name = layer.name
+			sound.SoundId = layer.sound
+			sound.Volume = layer.volume
+			sound.Parent = root
+			slot.sound = sound
+			slot.heard = -1
 		end
 		slots[index] = slot
 	end
@@ -356,9 +445,8 @@ local function setTransparency(part, opacity: number)
 	part.Transparency = math.max(MIN_TRANSPARENCY, 1 - opacity)
 end
 
-local function updateMesh(rig, slot, info, origin: CFrame, time: number)
+local function updateMesh(rig, slot, info, t: number, dim: number)
 	local layer = slot.layer
-	local t = (time - layer.start) / layer.life
 	if t < 0 or t >= 1 then
 		slot.part.Parent = nil
 		return
@@ -370,18 +458,14 @@ local function updateMesh(rig, slot, info, origin: CFrame, time: number)
 	)
 	local center = Vector3.new(info.center[1], info.center[2], info.center[3])
 	slot.part.Size = slot.size * scale:Max(Vector3.one * 0.001)
-	local spin, opacity = sampleTrack(layer.spin, t, 1, 0), sampleTrack(layer.opacity, t, 1, 0)
+	local spin, opacity = sampleTrack(layer.spin, t, 1, 0), sampleTrack(layer.opacity, t, 1, 0) * dim
 	if layer.sweep and layer.arc and not slot.editable then
 		-- Without a mesh to edit, turn the whole blade by the angle its texture would have moved. It then
 		-- also shows beyond the ends of its arc, so let it fade in.
 		spin -= (1 - 2 * sampleTrack(layer.sweep, t, 1, 0)) * layer.arc
 		opacity *= math.min(1, t / 0.2)
 	end
-	slot.part.CFrame = origin
-		* CFrame.new(layer.position[1], layer.position[2], layer.position[3])
-		* CFrame.Angles(layer.rotation[1], layer.rotation[2], layer.rotation[3])
-		* CFrame.Angles(0, spin, 0)
-		* CFrame.new(center * scale)
+	slot.part.CFrame = slot.origin * layerFrame(layer) * CFrame.Angles(0, spin, 0) * CFrame.new(center * scale)
 	setTransparency(slot.part, opacity)
 	if slot.editable then
 		local shift = 1 - 2 * sampleTrack(layer.sweep, t, 1, 0)
@@ -393,18 +477,17 @@ local function updateMesh(rig, slot, info, origin: CFrame, time: number)
 	slot.part.Parent = rig.folder
 end
 
-local function updateParticles(rig, slot, origin: CFrame, time: number)
+local function updateParticles(data, rig, slot, time: number, dim: number)
 	local layer = slot.layer
-	local frame = origin
-		* CFrame.new(layer.position[1], layer.position[2], layer.position[3])
-		* CFrame.Angles(layer.rotation[1], layer.rotation[2], layer.rotation[3])
+	local inner = layerFrame(layer)
 	local items = layer.items
 	for i, item in slot.items do
 		local base = (i - 1) * ITEM_FIELDS
-		local age = time - items[base + 1]
+		local age, round = phase(data, time - items[base + 1])
 		local t = age / items[base + 2]
 		local visible = t >= 0 and t < 1
 		if not visible then
+			item.origin = nil
 			if item.part then
 				item.part.Parent = nil
 			else
@@ -412,10 +495,15 @@ local function updateParticles(rig, slot, origin: CFrame, time: number)
 			end
 			continue
 		end
+		-- A particle stays in the world where it was born, unless it is locked to the character.
+		if layer.locked or not item.origin or item.round ~= round then
+			item.origin, item.round = slot.origin, round
+		end
+		local frame = item.origin * inner
 		local offset = particleOffset(layer, items, base, age)
 		local size = items[base + 9]
 		local angle = items[base + 13] + items[base + 14] * age
-		local opacity = sampleTrack(layer.opacity, t, 1, 0)
+		local opacity = sampleTrack(layer.opacity, t, 1, 0) * dim
 		local sx = sampleTrack(layer.scale, t, 3, 0) * size
 		local sy = sampleTrack(layer.scale, t, 3, 1) * size
 		if item.part then
@@ -441,51 +529,215 @@ local function updateParticles(rig, slot, origin: CFrame, time: number)
 	end
 end
 
-local function updateEmitters(slot, time: number, speed: number)
+local function updateEmitters(data, slot, time: number, speed: number, dim: number, ending: boolean)
 	for _, item in slot.emitters do
 		if time == math.huge then
 			item.emitter:Clear()
-			item.next = 1
+			item.next, item.round = 1, 0
 			continue
 		end
+		item.anchor.WorldCFrame = slot.origin * item.frame
 		item.emitter.TimeScale = math.clamp(speed, 0, 1)
+		item.emitter.LocalTransparencyModifier = 1 - dim
 		local due = 0
-		while item.times[item.next] and item.times[item.next] <= time do
+		while item.times[item.next] and item.times[item.next] + item.round * data.duration <= time do
 			item.next += 1
 			due += 1
+			if data.loop and item.next > #item.times then
+				item.next = 1
+				item.round += 1
+			end
 		end
-		if due > 0 then
+		if due > 0 and not ending then
 			item.emitter:Emit(due)
 		end
 	end
 end
 
-local function updateLight(slot, origin: CFrame, time: number)
+local function updateLight(slot, t: number, dim: number)
 	local layer = slot.layer
-	local t = (time - layer.start) / layer.life
 	local visible = t >= 0 and t < 1
 	slot.light.Enabled = visible
 	if visible then
-		slot.anchor.WorldPosition = (origin * CFrame.new(layer.position[1], layer.position[2], layer.position[3])).Position
-		slot.light.Brightness = layer.brightness * sampleTrack(layer.opacity, t, 1, 0)
+		slot.anchor.WorldPosition = (slot.origin * layerFrame(layer)).Position
+		slot.light.Brightness = layer.brightness * sampleTrack(layer.opacity, t, 1, 0) * dim
 	end
 end
 
-function Runtime:_update(rig, origin: CFrame, time: number, speed: number?)
+local function updateBeam(slot, t: number, dim: number)
+	local layer = slot.layer
+	local visible = t >= 0 and t < 1
+	for _, item in slot.ribbons do
+		item.ribbon.Enabled = visible
+		if visible then
+			local frame = slot.origin * layerFrame(layer)
+			for i, anchor in item.ends do
+				local point, turn = layer.points[i], layer.turns[i]
+				anchor.WorldCFrame = frame * CFrame.new(point[1], point[2], point[3]) * CFrame.Angles(0, turn[1], turn[2])
+			end
+			local scale = sampleTrack(layer.scale, t, 3, 0) * item.width
+			item.ribbon.Width0, item.ribbon.Width1 = layer.width[1] * scale, layer.width[2] * scale
+			item.ribbon.LocalTransparencyModifier = 1 - sampleTrack(layer.opacity, t, 1, 0) * dim
+		end
+	end
+end
+
+local function updateTrail(slot, t: number, round: number, dim: number, hidden: boolean)
+	local layer = slot.layer
+	local visible = t >= 0 and t < 1
+	local frame = slot.origin * layerFrame(layer)
+	for _, item in slot.ribbons do
+		if hidden then
+			item.ribbon:Clear()
+		end
+		if visible then
+			local x, y, z = sampleTrack(layer.path, t, 3, 0), sampleTrack(layer.path, t, 3, 1), sampleTrack(layer.path, t, 3, 2)
+			for i, anchor in item.ends do
+				local side = (if i == 1 then 1 else -1) * item.width
+				anchor.WorldPosition =
+					(frame * CFrame.new(x + layer.edge[1] * side, y + layer.edge[2] * side, z + layer.edge[3] * side)).Position
+			end
+			if item.round ~= round and not layer.closed then
+				item.ribbon:Clear() -- the point jumped back to its beginning
+			end
+			item.round = round
+		end
+		-- Switching a trail off lets its tail run out by itself.
+		item.ribbon.Enabled = visible
+		item.ribbon.LocalTransparencyModifier = 1 - dim
+	end
+end
+
+local function updateSound(slot, age: number, round: number, speed: number?)
+	if age == math.huge then
+		slot.sound:Stop()
+		slot.heard = -1
+	elseif age >= 0 and slot.heard < round and speed and speed > 0 then
+		slot.heard = round
+		slot.sound.PlaybackSpeed = slot.layer.pitch * math.clamp(speed, 0.2, 2)
+		slot.sound:Play()
+	end
+end
+
+-- Offsets the camera after the game placed it and takes the offset back before it is placed again, because the
+-- default camera continues from where it finds itself.
+local function shakeCamera(self)
+	local before, shaken = nil, nil
+	RunService:BindToRenderStep("SnowflakeShakeUndo", Enum.RenderPriority.Camera.Value - 1, function()
+		local camera = Workspace.CurrentCamera
+		if before and camera and camera.CFrame == shaken then
+			camera.CFrame = before
+		end
+		before = nil
+		if not next(self.shaking) then
+			RunService:UnbindFromRenderStep("SnowflakeShakeUndo")
+			RunService:UnbindFromRenderStep("SnowflakeShake")
+			self.shakes = false
+		end
+	end)
+	RunService:BindToRenderStep("SnowflakeShake", Enum.RenderPriority.Camera.Value + 1, function()
+		local camera = Workspace.CurrentCamera
+		if camera and next(self.shaking) then
+			before = camera.CFrame
+			local at = before
+			for _, offset in self.shaking do
+				at *= offset
+			end
+			camera.CFrame = at
+			shaken = camera.CFrame
+		end
+	end)
+end
+
+function Runtime:_updateShake(slot, t: number, time: number, dim: number)
+	local layer = slot.layer
+	local camera = Workspace.CurrentCamera
+	if t < 0 or t >= 1 or not camera or GuiService.ReducedMotionEnabled then
+		self.shaking[slot] = nil
+		return
+	end
+	local distance = (camera.CFrame.Position - slot.origin.Position).Magnitude
+	local amount = sampleTrack(layer.opacity, t, 1, 0) * dim * math.clamp(1 - distance / layer.range, 0, 1)
+	local x = time * layer.frequency
+	local function noise(k: number): number
+		return math.clamp(math.noise(x, k * 17.3, 0.5) * 2, -1, 1) * amount
+	end
+	self.shaking[slot] = CFrame.new(noise(1) * layer.strength, noise(2) * layer.strength, 0)
+		* CFrame.Angles(noise(3) * layer.turn, noise(4) * layer.turn, noise(5) * layer.turn)
+	if not self.shakes then
+		self.shakes = true
+		shakeCamera(self)
+	end
+end
+
+-- Where an effect that plays on something is now, or nil once that thing is gone.
+local function targetFrame(target): CFrame?
+	if typeof(target) ~= "Instance" then
+		return target
+	elseif not target:IsDescendantOf(Workspace) then
+		return nil
+	elseif target:IsA("Model") then
+		local root = target:FindFirstChild("HumanoidRootPart") or target.PrimaryPart
+		return if root then root.CFrame else target:GetPivot()
+	end
+	return target.CFrame
+end
+
+local function bodyFrame(target, layer, root: CFrame): CFrame
+	if not layer.attach then
+		return root
+	end
+	if typeof(target) == "Instance" then
+		for i, name in BODY[layer.attach] do
+			local part = target:FindFirstChild(name)
+			if part then
+				local low = i == 2 and layer.attach ~= "torso"
+				return if low then part.CFrame * CFrame.new(0, -part.Size.Y / 2, 0) else part.CFrame
+			end
+		end
+	end
+	return root * CFrame.new(layer.attach_offset[1], layer.attach_offset[2], layer.attach_offset[3])
+end
+
+function Runtime:_place(rig, target, root: CFrame, first: boolean)
+	rig.root.CFrame = root
 	for _, slot in rig.slots do
-		local kind = slot.layer.kind
-		if kind == "mesh" then
-			updateMesh(rig, slot, self.data.meshes[slot.layer.mesh], origin, time)
-		elseif slot.emitters then
+		if first or slot.layer.follow ~= false then
+			slot.origin = bodyFrame(target, slot.layer, root)
+		end
+	end
+end
+
+-- `speed` is nil on the very first update. `dim` fades everything, and `ending` stops new particles.
+function Runtime:_update(rig, time: number, speed: number?, dim: number, ending: boolean)
+	local data = self.data
+	for _, slot in rig.slots do
+		local layer = slot.layer
+		local kind = layer.kind
+		if slot.emitters then
 			-- An emitter that entered the world in this very frame may drop its particles, so the first
 			-- update passes no speed and leaves them to the next frame.
 			if speed then
-				updateEmitters(slot, time, speed)
+				updateEmitters(data, slot, time, speed, dim, ending)
 			end
+			continue
 		elseif kind == "particles" then
-			updateParticles(rig, slot, origin, time)
-		else
-			updateLight(slot, origin, time)
+			updateParticles(data, rig, slot, time, dim)
+			continue
+		end
+		local age, round = phase(data, time - layer.start)
+		if kind == "mesh" then
+			updateMesh(rig, slot, data.meshes[layer.mesh], age / layer.life, dim)
+		elseif kind == "light" then
+			updateLight(slot, age / layer.life, dim)
+		elseif kind == "beam" then
+			updateBeam(slot, age / layer.life, dim)
+		elseif kind == "trail" then
+			updateTrail(slot, age / layer.life, round, dim, time == math.huge)
+		elseif kind == "sound" then
+			updateSound(slot, age, round, speed)
+		elseif kind == "shake" then
+			self:_updateShake(slot, age / layer.life, time, dim)
 		end
 	end
 end
@@ -494,42 +746,51 @@ end
 function Runtime:preload()
 	if #self.idle == 0 then
 		local rig = self:_makeRig()
-		-- Fetch uploaded assets now, so that the first playback does not pop in. Hidden parts are not in the
-		-- folder. A failure is not worth stopping for.
-		local list = { rig.folder }
-		for _, slot in rig.slots do
-			table.insert(list, slot.part)
-			for _, item in slot.items or {} do
-				table.insert(list, item.part)
+		if self.data.white then
+			-- Fetch uploaded assets now, so that the first playback does not pop in. A failure is not worth
+			-- stopping for. Hidden parts have no parent, so list them too.
+			local list = { rig.folder }
+			for _, slot in rig.slots do
+				table.insert(list, slot.part)
+				for _, item in slot.items or {} do
+					table.insert(list, item.part)
+				end
 			end
+			pcall(function()
+				ContentProvider:PreloadAsync(list)
+			end)
 		end
-		pcall(function()
-			ContentProvider:PreloadAsync(list)
-		end)
 		table.insert(self.idle, rig)
 	end
 end
 
--- Play at a CFrame: -Z is forward, and the origin is the character's root. Returns { stop, setSpeed }.
--- `time` starts partway through and `pause` holds the effect at a moment. ParticleEmitters cannot start
--- partway through, so use `pause` to look at one moment of a published effect.
-function Runtime:play(origin: CFrame, options: { speed: number?, time: number?, pause: number? }?)
+-- Play at a CFrame, where -Z is forward and the origin is the character's root, or on a character, model or part
+-- that the effect then follows. Returns { stop, setSpeed }. A looping effect plays until stop is called;
+-- stop(seconds) fades it out. `time` starts partway through and `pause` holds the effect at a moment.
+-- ParticleEmitters cannot start partway through, so use `pause` to look at one moment of a published effect.
+function Runtime:play(target: CFrame | Instance, options: { speed: number?, time: number?, pause: number? }?)
 	assert(RunService:IsClient(), "Snowflake effects play on the client; call this from a LocalScript")
+	local start = targetFrame(target)
+	assert(start, "Snowflake cannot play on something that is not in the Workspace")
 	local rig = table.remove(self.idle) or self:_makeRig()
 	local speed = if options and options.speed then options.speed else 1
 	local time = if options and options.time then options.time else 0
 	local pause = options and options.pause
+	local dim, fade = 1, nil
 	local handle = {}
 	local connection
 
-	function handle.stop()
+	function handle.stop(seconds: number?)
 		if not connection then
+			return
+		elseif seconds and seconds > 0 then
+			fade = seconds
 			return
 		end
 		connection:Disconnect()
 		connection = nil
 		self.active[handle] = nil
-		self:_update(rig, origin, math.huge, 0) -- hides everything
+		self:_update(rig, math.huge, 0, 0, true) -- hides everything
 		rig.folder.Parent = nil
 		table.insert(self.idle, rig)
 	end
@@ -538,18 +799,23 @@ function Runtime:play(origin: CFrame, options: { speed: number?, time: number?, 
 		speed = value
 	end
 
-	rig.root.CFrame = origin
+	self:_place(rig, target, start, true)
 	rig.folder.Parent = Workspace
-	self:_update(rig, origin, time, nil)
+	self:_update(rig, time, nil, dim, false)
 	connection = RunService.RenderStepped:Connect(function(dt)
 		time += dt * speed
 		if pause and time >= pause then
 			time, speed = pause, 0
 		end
-		if time >= self.duration then
+		if fade then
+			dim -= dt / fade
+		end
+		local at = targetFrame(target)
+		if not at or dim <= 0 or (time >= self.duration and not self.data.loop) then
 			handle.stop()
 		else
-			self:_update(rig, origin, time, speed)
+			self:_place(rig, target, at, false)
+			self:_update(rig, time, speed, dim, fade ~= nil)
 		end
 	end)
 	self.active[handle] = true

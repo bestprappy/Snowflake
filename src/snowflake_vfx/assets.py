@@ -93,7 +93,7 @@ def needed(build: Build) -> list[Asset]:
     """Every asset of a build, each distinct content once."""
     name = build.effect.name
     out = [Asset("image", f"{name}_{k}", image_key(t.rgba), k, t.recipe) for k, t in build.textures.items()]
-    if any(ir["kind"] != "light" and "mesh" in ir for ir in build.layers):
+    if any("mesh" in ir for ir in build.layers):
         out.append(Asset("image", "snowflake_white", image_key(WHITE), ""))
     out += [Asset("mesh", f"{name}_{k}", mesh_key(m.mesh), k) for k, m in build.meshes.items()]
     return out

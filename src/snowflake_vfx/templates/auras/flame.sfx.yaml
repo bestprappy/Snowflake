@@ -1,0 +1,94 @@
+# A blazing aura: tongues of fire rise around the body, embers fly up and the ground burns.
+version: 1
+name: flame
+description: Flames that rise around the whole body
+target: roblox
+seed: 11
+duration: 1.6
+loop: true
+
+palette:
+  primary: "#FF6A1A"
+  secondary: "#FFC04D"
+  core: "#FFF6D0"
+  shadow: "#8A1C00"
+
+layers:
+  - name: ground_glow
+    type: mesh
+    geometry: { shape: plane, width: 11, max_triangles: 40 }
+    texture: { generator: glow, resolution: 128 }
+    transform: { position: [0, -2.9, 0] }
+    timing: { lifetime: 1.6 }
+    brightness: 1.6
+    animation:
+      scale: [[0, 1], [0.5, 1.1, smooth], [1, 1, smooth]]
+      opacity: [[0, 0.75], [0.5, 1, smooth], [1, 0.75, smooth]]
+
+  - name: flames_back
+    type: particles
+    texture: { generator: wisp, resolution: 256 }
+    count: 32
+    area: column
+    area_height: 2.5
+    spawn_radius: 1.7
+    transform: { position: [0, -2.4, 0] }
+    velocity: [3.5, 6]
+    spread: 6
+    size: [3.2, 4.8]
+    lifetime: [0.55, 0.9]
+    spin: 0
+    tilt: 8
+    brightness: 2
+    animation:
+      scale: [[0, 0.55], [0.35, 1, out_quad], [1, 0.45]]
+      opacity: [[0, 0], [0.2, 0.75], [0.6, 0.6], [1, 0]]
+
+  - name: flame_tips
+    type: particles
+    texture: { generator: wisp, resolution: 128, scale: 1.4 }
+    count: 14
+    area: ring
+    spawn_radius: 1.1
+    transform: { position: [0, 0.6, 0] }
+    velocity: [5, 8]
+    spread: 10
+    size: [1.8, 3]
+    lifetime: [0.4, 0.7]
+    spin: 0
+    tilt: 10
+    brightness: 2.4
+    animation:
+      opacity: [[0, 0], [0.25, 0.8], [1, 0]]
+
+  - name: embers
+    type: particles
+    texture: { generator: spark, resolution: 64 }
+    count: 34
+    area: column
+    area_height: 3
+    spawn_radius: 2.2
+    transform: { position: [0, -2.6, 0] }
+    velocity: [4, 9]
+    spread: 22
+    drag: 0.6
+    size: [0.18, 0.5]
+    lifetime: [0.7, 1.4]
+    brightness: 4
+    glow: { strength: 1.2, size: 0.5 }
+
+  - name: body_light
+    type: light
+    timing: { lifetime: 1.6 }
+    range: 14
+    brightness: 2.2
+    animation:
+      opacity: [[0, 0.8], [0.2, 1], [0.45, 0.75], [0.7, 1], [1, 0.8]]
+
+budget:
+  triangles: 200
+  active_particles: 70
+
+preview:
+  trigger: F
+  camera: third_person

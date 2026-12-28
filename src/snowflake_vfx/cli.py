@@ -39,6 +39,7 @@ from .cache import Cache
 from .diagnostics import CODES, Diagnostic, SnowflakeError
 
 TEMPLATES = Path(__file__).parent / "templates"
+AURAS = TEMPLATES / "auras"
 
 
 def choices(name: str, values) -> type[Enum]:
@@ -59,9 +60,11 @@ Camera = choices("Camera", render.CAMERAS)
 app = typer.Typer(no_args_is_help=True, add_completion=False, rich_markup_mode=None, pretty_exceptions_enable=False,
                   help="Snowflake: the command-line VFX compiler for Roblox. Describe. Simulate. Bake. Play.")
 texture_app = typer.Typer(no_args_is_help=True, help="Generate textures.")
+aura_app = typer.Typer(no_args_is_help=True, help="Make auras: looping effects that a character wears.")
 mesh_app = typer.Typer(no_args_is_help=True, help="Generate meshes, or turn a texture into one.")
 app.add_typer(texture_app, name="texture")
 app.add_typer(mesh_app, name="mesh")
+app.add_typer(aura_app, name="aura")
 
 JsonFlag = Annotated[bool, typer.Option("--json", help="Print one JSON object to stdout")]
 Root = Annotated[Path, typer.Option("--project", "-C", help="Project folder", file_okay=False)]
@@ -205,24 +208,30 @@ def new(name: Annotated[str, typer.Argument(help="Name of the effect")],
         project: Root = Path("."), force: Annotated[bool, typer.Option("--force")] = False,
         json_out: JsonFlag = False):
     """Create an effect specification from a template."""
-    source = TEMPLATES / f"{template}.sfx.yaml"
-    if template not in _templates():
-        raise SnowflakeError.make("SF005", f"No template named '{template}'", hint=f"Use {', '.join(_templates())}")
-    text = source.read_text(encoding="utf-8").replace(f"\nname: {template}\n", f"\nname: {name}\n", 1)
-    if text.startswith("version"):
-        text = text.replace(f"name: {template}\n", f"name: {name}\n", 1)
-    import yaml
-
-    spec.parse_effect(yaml.safe_load(text), name)  # rejects unusable names before writing
-    path = project / "effects" / f"{name}.sfx.yaml"
-    write_file(path, text.encode(), force)
+    path = _write_effect(_template_text(TEMPLATES, template, "template"), name, project, force)
     if json_out:
         return emit({"status": "success", "effect": name, "path": str(path)})
     say(f"Created {path}\nNext: snowflake bake {name}")
 
 
-def _templates() -> list[str]:
-    return sorted(p.name.removesuffix(".sfx.yaml") for p in TEMPLATES.glob("*.sfx.yaml"))
+def _templates(folder: Path = TEMPLATES) -> list[str]:
+    return sorted(p.name.removesuffix(".sfx.yaml") for p in folder.glob("*.sfx.yaml"))
+
+
+def _template_text(folder: Path, name: str, kind: str) -> str:
+    if name not in _templates(folder):
+        raise SnowflakeError.make("SF005", f"No {kind} named '{name}'", hint=f"Use {', '.join(_templates(folder))}")
+    return (folder / f"{name}.sfx.yaml").read_text(encoding="utf-8")
+
+
+def _write_effect(text: str, name: str, project: Path, force: bool) -> Path:
+    import yaml
+
+    text = re.sub(r"^name: .*$", f"name: {name}", text, count=1, flags=re.MULTILINE)
+    spec.parse_effect(yaml.safe_load(text), name)  # rejects unusable names before writing
+    path = project / "effects" / f"{name}.sfx.yaml"
+    write_file(path, text.encode(), force)
+    return path
 
 
 @command(app, "templates")
@@ -532,6 +541,78 @@ def export(name: EffectName, quality: QualityOpt = Quality.high, project: Root =
         say(describe(d))
 
 
+# --- Auras ---
+
+
+@command(aura_app, "styles")
+def aura_styles(json_out: JsonFlag = False):
+    """List the aura styles."""
+    items = {name: spec.load_effect(AURAS / f"{name}.sfx.yaml").description for name in _templates(AURAS)}
+    if json_out:
+        return emit({"status": "success", "styles": items})
+    for name, text in items.items():
+        say(f"{name:<14}{text}")
+
+
+def mix(color: str, target: int, share: float) -> str:
+    """Moves a hex color toward black (0) or white (255)."""
+    rgb = [int(color[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(c + (target - c) * share):02X}" for c in rgb)
+
+
+def shades(color: str) -> dict[str, str]:
+    """A whole palette from one color."""
+    return {"primary": color.upper(), "secondary": mix(color, 255, 0.55), "core": mix(color, 255, 0.92),
+            "shadow": mix(color, 0, 0.7)}
+
+
+@command(aura_app, "new")
+def aura_new(name: Annotated[str, typer.Argument(help="Name of the aura")],
+             style: Annotated[str, typer.Option("--style", "-s", help="See `snowflake aura styles`")] = "flame",
+             color: Annotated[str | None, typer.Option(help="One hex color; the other shades follow from it")] = None,
+             palette: PaletteOpt = None, project: Root = Path("."), force: Force = False, json_out: JsonFlag = False):
+    """Create an aura from a style, in any color."""
+    text = _template_text(AURAS, style, "aura style")
+    if color and palette:
+        raise SnowflakeError.make("SF005", "Use either --color or --palette, not both")
+    if color or palette:
+        colors = parse_palette(color or palette)
+        if color:
+            colors = shades(colors["primary"])
+        block = "".join(f'  {k}: "{v}"\n' for k, v in colors.items() if v)
+        text = re.sub(r"^palette:\n(?:  .*\n)+", f"palette:\n{block}", text, count=1, flags=re.MULTILINE)
+        # A tint in a style darkens one layer, so make it from the new color.
+        text = re.sub(r"^    color: .*$", f'    color: "{mix(colors["primary"], 0, 0.5)}"', text, flags=re.MULTILINE)
+    path = _write_effect(text, name, project, force)
+    if json_out:
+        return emit({"status": "success", "effect": name, "style": style, "path": str(path)})
+    say(f"Created {path}\nNext: snowflake preview {name}")
+
+
+@command(aura_app, "export")
+def aura_export(names: Annotated[list[str], typer.Argument(help="Auras to put in the package")],
+                quality: QualityOpt = Quality.high, project: Root = Path("."),
+                out: Annotated[Path, typer.Option("--out", "-o")] = Path("auras.rbxmx"),
+                published: Published = False, owner: Owner = None, force: Force = False, json_out: JsonFlag = False):
+    """Export auras as one .rbxmx, with the script that puts them on characters."""
+    results = [compile_named(name, project, quality, published=published, owner=owner) for name in names]
+    for result in results:
+        if result.errors:
+            raise SnowflakeError(*result.errors)
+        if not result.effect.loop:
+            raise SnowflakeError.make("SF005", f"'{result.effect.name}' does not loop, so it cannot be worn",
+                                      path="loop", hint="Set loop: true in the effect")
+    made = [result.effect.name for result in results]
+    if len({*made, "Wear"}) != len(made) + 1:
+        raise SnowflakeError.make("SF005", "Every aura in a package needs its own name")
+    write_file(out, roblox.aura_file([result.module for result in results]).encode(), force)
+    if json_out:
+        return emit({"status": "success", "auras": made, "path": str(out), "bytes": out.stat().st_size})
+    say(f"Wrote {out} ({size_text(out.stat().st_size)})\n"
+        "Put it in ReplicatedStorage. Then, in a server script:\n"
+        f'  player:SetAttribute("Aura", "{made[0]}")')
+
+
 # --- Studio ---
 
 
@@ -692,7 +773,8 @@ def _preview_live(name, project, quality, key, place, restart, remove, shots, pu
         studio.start(client)
         times = [effect.duration * (i + 0.5) / shots for i in range(shots)]
         paths = studio.capture(client, times, effect.preview.camera,
-                               project / "build" / effect.name / "studio") if shots else []
+                               project / "build" / effect.name / "studio",
+                               effect.duration if effect.loop else 0) if shots else []
         if watch:
             for p in paths:
                 say(f"  Screenshot {p}")

@@ -73,10 +73,26 @@ ScaleTrack = Annotated[
 
 TextureKind = Literal[
     "ice_crack", "voronoi", "noise", "slash", "shockwave", "glow", "flare", "spark", "smoke",
-    "crystal", "frost", "snowflake", "gradient",
+    "crystal", "frost", "snowflake", "gradient", "bolt", "wisp", "rune", "streak",
 ]
 MaskKind = Literal["auto", "none", "slash", "radial", "band"]
 ShapeKind = Literal["arc", "ring", "cone", "cylinder", "plane", "crystal", "shard", "spikes", "contour"]
+
+
+BodyPart = Literal["root", "head", "torso", "left_hand", "right_hand", "left_foot", "right_foot"]
+# Sounds that ship with Roblox, so they need no upload.
+SOUNDS = {
+    "swing": "rbxasset://sounds/swordslash.wav", "lunge": "rbxasset://sounds/swordlunge.wav",
+    "unsheath": "rbxasset://sounds/unsheath.wav", "snap": "rbxasset://sounds/snap.mp3",
+    "bass": "rbxasset://sounds/bass.wav", "ping": "rbxasset://sounds/electronicpingshort.wav",
+    "splash": "rbxasset://sounds/impact_water.mp3", "splat": "rbxasset://sounds/splat.wav",
+}
+
+
+def _check_sound(v: str) -> str:
+    if v in SOUNDS or re.fullmatch(r"rbxassetid://\d+", v):
+        return v
+    raise ValueError(f"use rbxassetid://<id>, or a built-in sound: {', '.join(SOUNDS)}")
 
 
 class Strict(BaseModel):
@@ -128,15 +144,30 @@ class Geometry(Strict):
     threshold: Annotated[float, Field(gt=0, lt=1)] = Field(0.06, description="Alpha cut-off for contour")
 
 
+class Glow(Strict):
+    strength: Annotated[float, Field(gt=0, le=3)] = 1.0
+    size: Annotated[float, Field(gt=0, le=1)] = Field(0.3, description="Reach of the glow, as a share of the "
+                                                      "layer's own width")
+    color: Color | None = Field(None, description="Default: the palette's primary color")
+
+
 class LayerBase(Strict):
     name: Name
     enabled: bool = True
+    attach: BodyPart = Field("root", description="Body part that carries the layer when the effect plays on a "
+                             "character; the position is then relative to that part")
+    follow: bool = Field(True, description="Move along with a character. When off, the layer stays where it began")
     transform: Transform = Transform()
     color: Color | None = Field(None, description="Tint multiplied over the texture")
     brightness: Annotated[float, Field(ge=0, le=10)] = Field(1.5, description="Self-illumination strength")
 
 
-class MeshLayer(LayerBase):
+class GlowingLayer(LayerBase):
+    glow: Glow | bool | None = Field(None, description="A soft halo of light around the layer. true uses the "
+                                     "defaults, false turns the effect's own glow off for this layer")
+
+
+class MeshLayer(GlowingLayer):
     type: Literal["mesh"]
     geometry: Geometry = Geometry()
     texture: Texture = Texture()
@@ -148,7 +179,7 @@ class MeshLayer(LayerBase):
     )
 
 
-class ParticlesLayer(LayerBase):
+class ParticlesLayer(GlowingLayer):
     type: Literal["particles"]
     count: Annotated[int, Field(ge=1, le=500)] = 24
     geometry: Literal["crystal", "shard", "sprite"] = "sprite"
@@ -161,10 +192,17 @@ class ParticlesLayer(LayerBase):
     size: PositiveRange = (0.3, 0.8)
     spawn_radius: NonNegative = 0.5
     spin: float = Field(360.0, description="Maximum spin in degrees per second")
+    tilt: Annotated[float, Field(ge=0, le=180)] = Field(180.0, description="Largest starting angle in degrees; 0 keeps "
+                                                        "every particle upright")
     floor: float | None = Field(None, description="Height, relative to the origin, where particles stop")
     start: NonNegative = 0.0
     lifetime: PositiveRange = (0.4, 0.8)
     emit_duration: NonNegative = Field(0.0, description="Spread the spawns over this many seconds")
+    area: Literal["burst", "disc", "ring", "column"] = Field(
+        "burst", description="Where particles spawn. burst: a point, or a ball of spawn_radius. disc and ring: flat, "
+        "with spawn_radius. column: around an upright cylinder of spawn_radius and area_height")
+    area_height: NonNegative = Field(5.0, description="Height of a column")
+    locked: bool = Field(False, description="Flying particles move along with the character instead of trailing behind")
     animation: Animation = Animation()
 
     @model_validator(mode="after")
@@ -174,7 +212,7 @@ class ParticlesLayer(LayerBase):
         return self
 
 
-class FlipbookLayer(LayerBase):
+class FlipbookLayer(GlowingLayer):
     type: Literal["flipbook"]
     simulation: Literal["smoke", "fire"] = "smoke"
     frames: Annotated[int, Field(ge=2, le=64)] = 16
@@ -188,7 +226,7 @@ class FlipbookLayer(LayerBase):
     animation: Animation = Animation()
 
 
-class SpriteLayer(LayerBase):
+class SpriteLayer(GlowingLayer):
     type: Literal["sprite"]
     texture: Texture = Texture()
     timing: Timing = Timing(lifetime=0.3)
@@ -203,8 +241,73 @@ class LightLayer(LayerBase):
     animation: Animation = Animation()
 
 
+class BeamLayer(LayerBase):
+    type: Literal["beam"]
+    start_point: Vec3 = Field((0, 0, 0), description="Where the beam begins, relative to the layer's position")
+    end_point: Vec3 = (0, 0, -20)
+    bend: Vec3 = Field((0, 0, 0), description="Pushes the middle of the beam sideways, in studs")
+    width: Positive = 1.5
+    end_width: NonNegative | None = Field(None, description="Width at the end point; the same as width by default")
+    texture: Texture = Texture(generator="streak", resolution=256)
+    texture_speed: float = Field(1.0, description="Texture lengths per second, toward the end point")
+    timing: Timing = Timing()
+    animation: Animation = Animation()
+
+
+class Orbit(Strict):
+    radius: NonNegative = 3.0
+    end_radius: NonNegative | None = Field(None, description="Radius at the end of the lifetime")
+    turns: float = Field(1.0, description="Rounds during the lifetime; negative goes the other way")
+    rise: float = Field(0.0, description="How far it climbs during the lifetime")
+    wave: float = Field(0.0, description="Height of an up and down motion")
+    waves: Annotated[int, Field(ge=0, le=16)] = 2
+    phase: float = Field(0.0, description="Starting angle in degrees")
+
+
+class TrailLayer(LayerBase):
+    type: Literal["trail"]
+    path: Annotated[list[tuple[Unit, Vec3] | tuple[Unit, Vec3, str]], Field(min_length=1),
+                    AfterValidator(_check_track)] | None = Field(None, description="Keyframes of the moving point. "
+                    "Without path or orbit, the trail follows the body part it is attached to")
+    orbit: Orbit | None = Field(None, description="Circle around the layer's position")
+    width: Positive = 1.0
+    edge: Vec3 = Field((0, 1, 0), description="Direction from one edge of the ribbon to the other")
+    face_camera: bool = Field(True, description="Turn the ribbon to the camera")
+    length: Annotated[float, Field(ge=0.05, le=20)] = Field(0.4, description="Seconds until the tail disappears")
+    texture: Texture = Texture(generator="streak", resolution=256)
+    timing: Timing = Timing()
+
+    @model_validator(mode="after")
+    def _one_motion(self):
+        if self.path and self.orbit:
+            raise ValueError("use either path or orbit, not both")
+        if not any(self.edge):
+            raise ValueError("edge must not be [0, 0, 0]")
+        return self
+
+
+class SoundLayer(LayerBase):
+    type: Literal["sound"]
+    sound: Annotated[str, AfterValidator(_check_sound)] = Field("swing", description="rbxassetid://<id>, or a sound "
+                                                                "that ships with Roblox: " + ", ".join(SOUNDS))
+    start: NonNegative = 0.0
+    volume: Annotated[float, Field(ge=0, le=10)] = 0.5
+    pitch: Annotated[float, Field(ge=0.1, le=10)] = 1.0
+
+
+class ShakeLayer(LayerBase):
+    type: Literal["camera_shake"]
+    timing: Timing = Timing(lifetime=0.4)
+    strength: Annotated[float, Field(ge=0, le=5)] = Field(0.4, description="Largest movement in studs")
+    rotation: Annotated[float, Field(ge=0, le=20)] = Field(0.8, description="Largest turn in degrees")
+    frequency: Annotated[float, Field(gt=0, le=60)] = 14.0
+    range: Positive = Field(80.0, description="Cameras farther away than this do not shake")
+    animation: Animation = Animation()
+
+
 Layer = Annotated[
-    MeshLayer | ParticlesLayer | FlipbookLayer | SpriteLayer | LightLayer, Field(discriminator="type")
+    MeshLayer | ParticlesLayer | FlipbookLayer | SpriteLayer | LightLayer | BeamLayer | TrailLayer | SoundLayer
+    | ShakeLayer, Field(discriminator="type")
 ]
 
 
@@ -226,6 +329,8 @@ class Effect(Strict):
     target: Literal["roblox"] = "roblox"
     seed: Annotated[int, Field(ge=0, lt=2**32)] = 0
     duration: Positive
+    loop: bool = Field(False, description="Repeat without a seam until the game stops it, as an aura does")
+    glow: Glow | bool = Field(False, description="Give every layer a glow, unless the layer sets its own")
     palette: Palette = Palette()
     layers: Annotated[list[Layer], Field(min_length=1, max_length=128)]
     budget: Budget = Budget()
@@ -245,14 +350,14 @@ def parse_effect(data: Any, source: str = "effect") -> Effect:
     try:
         return Effect.model_validate(data)
     except ValidationError as err:
-        kinds = {"mesh", "particles", "flipbook", "sprite", "light"}
+        kinds = {"mesh", "particles", "flipbook", "sprite", "light", "beam", "trail", "sound", "camera_shake"}
         out = []
         for e in err.errors():
             loc = [str(p) for p in e["loc"]]
             # Pydantic adds the union member's name after a layer's index; that is not a real path.
             if len(loc) > 2 and loc[0] == "layers" and loc[2] in kinds:
                 del loc[2]
-            path = ".".join(p for p in loc if "[" not in p) or None
+            path = ".".join(p for p in loc if "[" not in p and p not in ("Glow", "bool")) or None
             hint = "Run `snowflake schema` to see every field" if e["type"] == "extra_forbidden" else None
             message = "Unknown field" if hint else e["msg"].removeprefix("Value error, ")
             code = "SF102" if "used more than once" in message else "SF003"

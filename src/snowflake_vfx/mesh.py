@@ -87,18 +87,24 @@ def strip(top: np.ndarray, bottom: np.ndarray) -> Mesh:
     return Mesh(np.concatenate([top, bottom]), uv, faces)
 
 
-def arc(radius=6.0, width=2.5, angle=120.0, segments=32, height=0.0) -> Mesh:
-    """Flat blade in the XZ plane, centered on -Z. u sweeps from the right (+X) to the left (-X)."""
+def arc(radius=6.0, width=2.5, angle=120.0, segments=32, height=0.0, margin=(0.0, 0.0)) -> Mesh:
+    """Flat blade in the XZ plane, centered on -Z. u sweeps from the right (+X) to the left (-X).
+
+    `margin` widens it beyond its outer and inner edge without changing its slope, to make room for a glow.
+    """
+    slope, inner_height = height / width, -height / width * margin[1]
+    radius, width, height = radius + margin[0], width + sum(margin), height + slope * margin[0]
     th = np.radians(np.linspace(angle / 2, -angle / 2, segments + 1))
     ring = np.stack([np.sin(th), np.zeros_like(th), -np.cos(th)], 1)
     outer, inner = ring * radius, ring * max(radius - width, 0.01)
     outer[:, 1] = height  # raise the outer edge, giving the blade a slight cone shape
+    inner[:, 1] = inner_height
     m = strip(outer, inner)
     return Mesh(m.vertices, m.uvs, m.faces[:, ::-1])  # face up
 
 
-def ring(radius=6.0, width=2.0, segments=48) -> Mesh:
-    return arc(radius, width, 360.0, segments)
+def ring(radius=6.0, width=2.0, segments=48, margin=(0.0, 0.0)) -> Mesh:
+    return arc(radius, width, 360.0, segments, margin=margin)
 
 
 def cone(radius=3.0, height=4.0, segments=32, top_scale=0.0) -> Mesh:
@@ -336,14 +342,19 @@ def contour(alpha: np.ndarray, width=4.0, height: float | None = None, threshold
     return mesh, ContourReport(float(visible[covered].sum() / visible.sum()), mesh.area / (width * h))
 
 
-def build(g: Geometry, seed: int, alpha: np.ndarray | None = None) -> tuple[Mesh, ContourReport | None]:
+def band_width(g: Geometry) -> float:
+    return min(g.width or g.radius * 0.45, g.radius)
+
+
+def build(g: Geometry, seed: int, alpha: np.ndarray | None = None,
+          margin: tuple[float, float] = (0.0, 0.0)) -> tuple[Mesh, ContourReport | None]:
     """Generate the mesh that a spec's geometry block describes."""
     rng = np.random.default_rng([seed, 3])
     r, h = g.radius, g.height
     if g.shape == "arc":
-        return arc(r, min(g.width or r * 0.45, r), g.angle, g.segments, h or 0.0), None
+        return arc(r, band_width(g), g.angle, g.segments, h or 0.0, margin), None
     if g.shape == "ring":
-        return ring(r, min(g.width or r * 0.45, r), g.segments), None
+        return ring(r, band_width(g), g.segments, margin), None
     if g.shape == "cone":
         return cone(r, h or r, g.segments), None
     if g.shape == "cylinder":

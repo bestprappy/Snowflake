@@ -12,11 +12,30 @@ import numpy as np
 from . import curves, mesh, simulation, textures
 from .cache import Cache, digest, recipe
 from .diagnostics import Diagnostic, SnowflakeError
-from .spec import Effect, FlipbookLayer, LightLayer, MeshLayer, ParticlesLayer, SpriteLayer, Texture
+from .spec import (
+    SOUNDS,
+    BeamLayer,
+    Effect,
+    FlipbookLayer,
+    Glow,
+    LightLayer,
+    MeshLayer,
+    ParticlesLayer,
+    ShakeLayer,
+    SoundLayer,
+    SpriteLayer,
+    Texture,
+    TrailLayer,
+)
 
 MAX_TEXTURE = 1024  # EditableImage limit
 MAX_TRIANGLES = 20_000  # EditableMesh and imported mesh limit
 ITEM_FIELDS = 14  # numbers per particle, see _items
+
+
+# Where body parts are on a standing character, relative to its root. Used when an effect plays at a fixed place.
+BODY = {"head": (0, 1.5, 0), "torso": (0, 0, 0), "left_hand": (-1.5, -0.9, 0), "right_hand": (1.5, -0.9, 0),
+        "left_foot": (-0.5, -2.8, 0), "right_foot": (0.5, -2.8, 0)}
 
 
 @dataclass(frozen=True)
@@ -80,6 +99,7 @@ class Compiler:
         self.build = Build(effect, quality)
         self.texture_keys: dict[str, str] = {}
         self.mesh_keys: dict[str, str] = {}
+        self.halos: dict[str, dict[str, Any]] = {}
 
     def warn(self, code: str, message: str, path: str | None = None, hint: str | None = None, severity="warning"):
         self.build.diagnostics.append(Diagnostic(code, severity, message, path, hint))
@@ -94,15 +114,28 @@ class Compiler:
             self.path = f"layers.{i}"
             handler = {MeshLayer: self.mesh_layer, ParticlesLayer: self.particles_layer,
                        FlipbookLayer: self.flipbook_layer, SpriteLayer: self.sprite_layer,
-                       LightLayer: self.light_layer}[type(layer)]
+                       LightLayer: self.light_layer, BeamLayer: self.beam_layer, TrailLayer: self.trail_layer,
+                       SoundLayer: self.sound_layer, ShakeLayer: self.shake_layer}[type(layer)]
             ir = handler(layer)
             end = layer_end(ir)
-            if end > self.effect.duration + 1e-6:
+            if self.effect.loop:
+                longest = float(item_rows(ir)[:, 1].max()) if ir["kind"] == "particles" else ir["life"]
+                if longest > self.effect.duration + 1e-6:
+                    self.warn("SF103", f"Layer '{layer.name}' lasts {longest:.2f}s, but the loop only "
+                              f"{self.effect.duration:.2f}s", self.path, "Raise duration or shorten the layer", "error")
+            elif end > self.effect.duration + 1e-6:
                 self.warn("SF101", f"Layer '{layer.name}' ends at {end:.2f}s, after the effect's "
                           f"{self.effect.duration:.2f}s duration, so it will be cut off", self.path,
                           "Raise duration or shorten the layer")
+            # A halo belongs behind the thing that glows.
+            if halo := self.halos.pop(ir["name"], None):
+                self.build.layers.append(halo)
             self.build.layers.append(ir)
         return self.build
+
+    def glow(self, layer) -> Glow | None:
+        chosen = layer.glow if layer.glow is not None else self.effect.glow
+        return Glow() if chosen is True else chosen or None
 
     # --- Assets ---
 
@@ -118,7 +151,7 @@ class Compiler:
             self.decide(name, "shared texture", f"Same inputs as '{self.texture_keys[key]}'")
         return self.texture_keys[key]
 
-    def texture(self, name: str, spec: Texture, shape: str, square: float | None = None) -> str:
+    def texture(self, name: str, spec: Texture, shape: str, halo: dict[str, Any] | None = None) -> str:
         size = spec.resolution
         if size > MAX_TEXTURE:
             self.warn("SF201", f"Texture for '{name}' was reduced from {size} to {MAX_TEXTURE} pixels",
@@ -129,8 +162,33 @@ class Compiler:
         seed = spec.seed if spec.seed is not None else derive_seed(self.effect.seed, spec.generator)
         params = {"kind": spec.generator, "size": size, "seed": seed, "palette": self.effect.palette.model_dump(),
                   "scale": spec.scale, "intensity": spec.intensity, "mask_kind": mask}
+        if halo:
+            full = {**params, "halo": halo}
+            return self.add_texture(name, full, lambda: CompiledTexture(name, self.cache.get(
+                full, lambda: textures.add_halo(textures.generate(**params), **halo))))
         return self.add_texture(name, params, lambda: CompiledTexture(
             name, self.cache.get(params, lambda: textures.generate(**params))))
+
+    def halo(self, glow: Glow, pad: tuple[float, float, float, float], reach: tuple[float, float], wrap=False) -> dict:
+        return {"color": glow.color or self.effect.palette.primary, "strength": glow.strength,
+                "pad": [round(p, 5) for p in pad], "reach": [round(r, 5) for r in reach], "wrap": wrap}
+
+    def round_halo(self, name: str, glow: Glow, ir: dict[str, Any], items: list[float]) -> None:
+        """A soft ball of light behind solid shapes, whose own texture has no room for a glow."""
+        palette = {**self.effect.palette.model_dump(), "primary": glow.color or self.effect.palette.primary}
+        palette |= {"secondary": palette["primary"], "core": palette["primary"], "shadow": palette["primary"]}
+        params = {"kind": "glow", "size": 128, "seed": 0, "palette": palette, "scale": 1.0, "intensity": 1.0,
+                  "mask_kind": "none"}
+        tid = self.add_texture(f"{name}_halo", params, lambda: CompiledTexture(
+            name, self.cache.get(params, lambda: textures.generate(**params))))
+        keep = ("position", "rotation", "attach", "attach_offset", "follow", "locked", "floor")
+        wide = np.abs(np.array(ir["scale"]).reshape(-1, 3)).max(1)
+        self.halos[name] = {
+            "kind": "particles", "name": f"{name}_halo", **{k: ir[k] for k in keep if k in ir},
+            "color": [255, 255, 255], "brightness": ir["brightness"], "texture": tid, "exact": True,
+            "opacity": [round(min(1.0, o * 0.55 * glow.strength), 4) for o in ir["opacity"]],
+            "scale": [round(float(s), 4) for s in np.repeat(wide, 3)], "spin": [0.0] * len(ir["spin"]),
+            "gravity": ir.get("gravity", 0.0), "drag": ir.get("drag", 0.0), "start": 0.0, "items": items}
 
     def add_mesh(self, name: str, key: Any, m: mesh.Mesh) -> str:
         key = digest(key)
@@ -154,6 +212,10 @@ class Compiler:
             "color": [int(c) for c in np.round(textures.hex_rgb(layer.color or "#FFFFFF") * 255)],
             "brightness": layer.brightness,
         }
+        if layer.attach != "root":
+            out |= {"attach": layer.attach, "attach_offset": list(BODY[layer.attach])}
+        if not layer.follow:
+            out["follow"] = False
         if animation:
             out["opacity"] = curves.sample(animation.opacity or opacity)
             out["scale"] = curves.sample_vec(animation.scale or [(0, 1.0)])
@@ -165,11 +227,22 @@ class Compiler:
         if g.shape in ("arc", "ring", "cone", "cylinder"):
             floor = min(g.segments, 12)
             g = g.model_copy(update={"segments": max(floor, round(g.segments * self.q.segments))})
-        tex_id = self.texture(layer.name, layer.texture, g.shape)
+        glow, halo, margin = self.glow(layer), None, (0.0, 0.0)
+        if glow and g.shape in ("arc", "ring"):
+            width = mesh.band_width(g)
+            around = 2 * math.pi * g.radius * (1 if g.shape == "ring" else g.angle / 360)
+            margin = (glow.size * width, min(glow.size * width, (g.radius - width) * 0.9))
+            halo = self.halo(glow, (0, 0, margin[0] / width, margin[1] / width), (margin[0] / around, glow.size),
+                             g.shape == "ring")
+        elif glow and g.shape in ("plane", "contour"):
+            halo = self.halo(glow, (glow.size,) * 4, (glow.size, glow.size))
+            grow = 1 + 2 * glow.size
+            g = g.model_copy(update={"width": (g.width or g.radius * 2) * grow, "height": g.height and g.height * grow})
+        tex_id = self.texture(layer.name, layer.texture, g.shape, halo)
         alpha = self.build.textures[tex_id].rgba[..., 3]
         # Crystals vary per layer; every other shape is fully described by its parameters.
         seed = derive_seed(self.effect.seed, layer.name) if g.shape in ("crystal", "shard", "spikes") else 0
-        key: list[Any] = [g.model_dump(), seed]
+        key: list[Any] = [g.model_dump(), seed, *([margin] if any(margin) else [])]
         try:
             if g.shape == "plane" and layer.representation != "mesh":
                 flat, report = mesh.contour(alpha, g.width or g.radius * 2, g.height, g.threshold, g.max_triangles)
@@ -183,7 +256,7 @@ class Compiler:
                     self.decide(layer.name, "textured plane", f"A silhouette would only save {saved:.0%} of the area")
                     report = None
             else:
-                m, report = mesh.build(g, seed, alpha)
+                m, report = mesh.build(g, seed, alpha, margin)
                 if g.shape == "contour":
                     key.append(tex_id)
         except ValueError as err:
@@ -203,6 +276,12 @@ class Compiler:
                 out["opacity"] = curves.sample(SWEEP_FADE)
         out |= {"mesh": self.add_mesh(layer.name, key, m), "texture": tex_id,
                 "start": layer.timing.start, "life": layer.timing.lifetime}
+        if glow and not halo:
+            low, high = m.vertices.min(0), m.vertices.max(0)
+            size = float(np.linalg.norm(high - low)) * (1 + 2 * glow.size)
+            self.round_halo(layer.name, glow, out | {"locked": True}, self._items(
+                np.random.default_rng(0), 1, np.array([layer.timing.start]), np.array([layer.timing.lifetime]),
+                ((low + high) / 2)[None], np.zeros((1, 3)), np.array([size]), 0.0, 0.0))
         return out
 
     def particles_layer(self, layer: ParticlesLayer) -> dict[str, Any]:
@@ -212,7 +291,9 @@ class Compiler:
         if layer.animation.scale is None:
             out["scale"] = curves.sample_vec([(0, 1.0), (0.5, 1.0), (1, 0.0, "in_quad")])
         spec = layer.texture or Texture(generator="crystal" if solid else "spark", resolution=128)
-        out["texture"] = self.texture(layer.name, spec, layer.geometry)
+        glow = self.glow(layer)
+        halo = self.halo(glow, (glow.size,) * 4, (glow.size, glow.size)) if glow and not solid else None
+        out["texture"] = self.texture(layer.name, spec, layer.geometry, halo)
         if solid:
             seed = derive_seed(self.effect.seed, layer.geometry)
             rng = np.random.default_rng([seed, 3])
@@ -231,14 +312,28 @@ class Compiler:
         dirs = (cos[:, None] * axis + (sin * np.cos(phi))[:, None] * side
                 + (sin * np.sin(phi))[:, None] * np.cross(axis, side))
         origins = dirs * layer.spawn_radius * rng.uniform(0.2, 1, count)[:, None]
+        if layer.area != "burst":
+            away = np.sqrt(rng.uniform(0, 1, count)) if layer.area == "disc" else np.ones(count)
+            height = rng.uniform(0, layer.area_height, count) if layer.area == "column" else np.zeros(count)
+            origins = np.stack([np.sin(phi) * away * layer.spawn_radius, height,
+                                np.cos(phi) * away * layer.spawn_radius], 1)
+        spawn, wait = rng.uniform(0, 1, count), layer.emit_duration
+        if self.effect.loop:
+            # A loop spawns evenly all the way round, so that no moment is emptier than another.
+            spawn, wait = (rng.permutation(count) + spawn) / count, wait or self.effect.duration
+        life, speeds, sizes = (_pick(rng, v, count) for v in (layer.lifetime, layer.velocity, layer.size))
         out |= {"gravity": layer.gravity, "drag": layer.drag, "start": 0.0}
         if layer.floor is not None:
             out["floor"] = layer.floor - layer.transform.position[1]
         out["items"] = self._items(
-            rng, count, t0=layer.start + rng.uniform(0, 1, count) * layer.emit_duration,
-            life=_pick(rng, layer.lifetime, count), pos=origins,
-            vel=dirs * _pick(rng, layer.velocity, count)[:, None], size=_pick(rng, layer.size, count),
-            spin=math.radians(layer.spin), angle=math.pi)
+            rng, count, t0=layer.start + spawn * wait, life=life, pos=origins, vel=dirs * speeds[:, None],
+            size=sizes * (1 + 2 * glow.size) if halo else sizes, spin=math.radians(layer.spin), angle=math.radians(layer.tilt))
+        if layer.locked:
+            out["locked"] = True
+        if glow and solid:
+            rows = item_rows(out)
+            rows[:, 8] *= 2.2 * (1 + glow.size)
+            self.round_halo(layer.name, glow, out, [round(float(x), 4) for x in rows.ravel()])
         return out
 
     def flipbook_layer(self, layer: FlipbookLayer) -> dict[str, Any]:
@@ -255,14 +350,17 @@ class Compiler:
         params = {"kind": layer.simulation, "frames": layer.frames, "resolution": size,
                   "seed": derive_seed(self.effect.seed, layer.simulation), "turbulence": layer.turbulence,
                   "buoyancy": layer.buoyancy}
-        palette = self.effect.palette.model_dump()
+        palette, glow = self.effect.palette.model_dump(), self.glow(layer)
+        halo = self.halo(glow, (glow.size,) * 4, (glow.size, glow.size)) if glow else None
 
         def make() -> np.ndarray:
             intensity, alpha = simulation.simulate(**params)
             tones = np.stack([textures.to_rgba(textures.ramp(i, palette), a) for i, a in zip(intensity, alpha)])
+            if halo:
+                tones = np.stack([textures.add_halo(t, **halo, limit=size) for t in tones])
             return simulation.pack(tones, cols, rows)
 
-        full = {**params, "palette": palette, "sheet": [cols, rows]}
+        full = {**params, "palette": palette, "sheet": [cols, rows], **({"halo": halo} if halo else {})}
         out = self.common(layer, "particles", layer.animation, [(0, 1.0)])
         out["texture"] = self.add_texture(layer.name, full, lambda: CompiledTexture(
             layer.name, self.cache.get(full, make), cols, rows, layer.frames))
@@ -274,19 +372,25 @@ class Compiler:
         pos = np.stack([np.sin(phi) * radius, np.zeros(n), np.cos(phi) * radius], 1)
         # A few copies of one simulation read as separate puffs when each is turned differently.
         out |= {"gravity": 0.0, "drag": 0.0, "start": 0.0}
+        starts = np.full(n, layer.timing.start)
+        if self.effect.loop:  # one puff after the other instead of all at once
+            starts = starts + np.arange(n) / n * self.effect.duration
         out["items"] = self._items(
-            rng, n, t0=np.full(n, layer.timing.start), life=np.full(n, layer.timing.lifetime), pos=pos,
-            vel=np.zeros((n, 3)), size=layer.size * (rng.uniform(0.75, 1.1, n) if n > 1 else np.ones(n)),
+            rng, n, t0=starts, life=np.full(n, layer.timing.lifetime), pos=pos, vel=np.zeros((n, 3)),
+            size=layer.size * (1 + 2 * glow.size if glow else 1) * (rng.uniform(0.75, 1.1, n) if n > 1 else np.ones(n)),
             spin=0.0, angle=math.pi if n > 1 and layer.simulation == "smoke" else 0.0)
         return out
 
     def sprite_layer(self, layer: SpriteLayer) -> dict[str, Any]:
         out = self.common(layer, "particles", layer.animation, FLASH)
-        out["texture"] = self.texture(layer.name, layer.texture, "sprite")
-        out |= {"gravity": 0.0, "drag": 0.0, "start": 0.0}
+        glow = self.glow(layer)
+        halo = self.halo(glow, (glow.size,) * 4, (glow.size, glow.size)) if glow else None
+        out["texture"] = self.texture(layer.name, layer.texture, "sprite", halo)
+        out |= {"gravity": 0.0, "drag": 0.0, "start": 0.0, "locked": True}
         out["items"] = self._items(
             np.random.default_rng(0), 1, t0=np.array([layer.timing.start]), life=np.array([layer.timing.lifetime]),
-            pos=np.zeros((1, 3)), vel=np.zeros((1, 3)), size=np.array([layer.size]), spin=0.0, angle=0.0)
+            pos=np.zeros((1, 3)), vel=np.zeros((1, 3)),
+            size=np.array([layer.size * (1 + 2 * glow.size if glow else 1)]), spin=0.0, angle=0.0)
         return out
 
     def light_layer(self, layer: LightLayer) -> dict[str, Any]:
@@ -294,6 +398,56 @@ class Compiler:
         if layer.color is None:
             out["color"] = [int(c) for c in np.round(textures.hex_rgb(self.effect.palette.primary) * 255)]
         return out | {"range": layer.range, "start": layer.timing.start, "life": layer.timing.lifetime}
+
+    def beam_layer(self, layer: BeamLayer) -> dict[str, Any]:
+        out = self.common(layer, "beam", layer.animation, FLASH)
+        a, b, bend = (np.array(p, float) for p in (layer.start_point, layer.end_point, layer.bend))
+        # Roblox draws a cubic curve whose inner points lie along the attachments' X axes.
+        arms = [(b - a) / 3 + bend, (b - a) / 3 - bend]
+        sizes = [max(float(np.linalg.norm(d)), 1e-3) for d in arms]
+        turns = [[round(math.atan2(-d[2], d[0]), 5), round(math.asin(np.clip(d[1] / s, -1, 1)), 5)]
+                 for d, s in zip(arms, sizes)]
+        length = max(float(np.linalg.norm(b - a)), 0.01)
+        out |= {
+            "texture": self.texture(layer.name, layer.texture, "beam"), "start": layer.timing.start,
+            "life": layer.timing.lifetime, "points": [a.tolist(), b.tolist()], "turns": turns,
+            "curves": [round(s, 4) for s in sizes], "segments": 24 if any(layer.bend) else 1,
+            "width": [layer.width, layer.width if layer.end_width is None else layer.end_width],
+            "texture_length": round(min(length, layer.width * 4), 4), "texture_speed": layer.texture_speed}
+        return out
+
+    def trail_layer(self, layer: TrailLayer) -> dict[str, Any]:
+        out = self.common(layer, "trail")
+        if layer.orbit:
+            o = layer.orbit
+            t = np.linspace(0, 1, int(np.clip(round(32 * abs(o.turns)), 32, 256)) + 1)
+            angle = np.radians(o.phase) + t * o.turns * 2 * np.pi
+            radius = o.radius + ((o.radius if o.end_radius is None else o.end_radius) - o.radius) * t
+            path = np.stack([np.sin(angle) * radius, o.rise * t + o.wave * np.sin(t * o.waves * 2 * np.pi),
+                             -np.cos(angle) * radius], 1)
+        else:
+            path = np.array(curves.sample_vec(layer.path or [(0, (0.0, 0.0, 0.0))])).reshape(-1, 3)
+        gap = float(np.linalg.norm(path[-1] - path[0]))
+        if self.effect.loop and layer.timing.lifetime >= self.effect.duration - 1e-6 and gap > 0.05:
+            self.warn("SF104", f"Trail '{layer.name}' ends {gap:.1f} studs from where it began, so it jumps on every "
+                      "round", self.path, "Use whole turns without rise, or shorten the layer's lifetime")
+        edge = np.array(layer.edge, float) / np.linalg.norm(layer.edge) * layer.width / 2
+        return out | {
+            "texture": self.texture(layer.name, layer.texture, "beam"), "start": layer.timing.start,
+            "life": layer.timing.lifetime, "path": [round(float(x), 4) for x in path.ravel()],
+            "edge": [round(float(x), 4) for x in edge], "face_camera": layer.face_camera, "length": layer.length,
+            "closed": gap <= 0.05}
+
+    def sound_layer(self, layer: SoundLayer) -> dict[str, Any]:
+        return self.common(layer, "sound") | {
+            "sound": SOUNDS.get(layer.sound, layer.sound), "volume": layer.volume, "pitch": layer.pitch,
+            "start": layer.start, "life": 0.0}
+
+    def shake_layer(self, layer: ShakeLayer) -> dict[str, Any]:
+        out = self.common(layer, "shake", layer.animation, [(0, 1), (1, 0, "out_quad")])
+        return out | {
+            "start": layer.timing.start, "life": layer.timing.lifetime, "strength": layer.strength,
+            "turn": round(math.radians(layer.rotation), 6), "frequency": layer.frequency, "range": layer.range}
 
     @staticmethod
     def _items(rng, count, t0, life, pos, vel, size, spin: float, angle: float) -> list[float]:
@@ -335,7 +489,7 @@ def statistics(build: Build) -> dict[str, Any]:
     drawn = np.zeros(len(times), int)
     layered = np.zeros(len(times))  # translucent area on screen, in square studs
     for ir in build.layers:
-        if ir["kind"] == "light":
+        if ir["kind"] not in ("mesh", "particles"):
             continue
         scale = np.array([[abs(curves.lookup(ir["scale"], t, 3, c)) for c in range(3)] for t in np.linspace(0, 1, 33)])
         peak = scale.max(0)

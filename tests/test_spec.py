@@ -25,7 +25,7 @@ def test_templates_are_valid(path):
 def test_errors_point_at_the_field():
     d = problems(minimal(geometry={"shape": "arc", "segments": 1}))[0]
     assert (d.code, d.path) == ("SF003", "layers.0.geometry.segments")
-    assert problems(minimal(glow=3))[0].hint
+    assert problems(minimal(shine=3))[0].hint
 
 
 @pytest.mark.parametrize("data", [

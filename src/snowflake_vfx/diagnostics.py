@@ -14,6 +14,8 @@ CODES: dict[str, str] = {
     "SF006": "Input image could not be read or has no visible pixels",
     "SF101": "A layer continues after the effect's duration",
     "SF102": "Layer names must be unique",
+    "SF103": "In a looping effect, nothing may last longer than one round",
+    "SF104": "The path of a looping trail does not end where it began",
     "SF201": "Texture is larger than Roblox's 1024x1024 EditableImage limit",
     "SF202": "Mesh exceeds Roblox's 20,000 triangle limit",
     "SF203": "Flipbook plays faster than the 30 fps ParticleEmitter limit",

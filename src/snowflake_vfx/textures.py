@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 import numpy as np
+from PIL import Image
 
 from .noise import fbm, grid, smoothstep, worley
 
@@ -188,6 +189,92 @@ def gen_snowflake(u, v, rng, s):
     return np.clip(line + glow, 0, 1) * fade, np.clip(line + glow, 0, 1) * fade
 
 
+@generator
+def gen_bolt(u, v, rng, s):
+    # Lightning from top to bottom: one jagged main stroke with a few thinner branches.
+    def stroke(x0, x1, v0, v1, rough, thin):
+        n = 2 ** int(np.clip(round(4 + np.log2(max(s, 0.25))), 3, 6)) + 1
+        x = np.linspace(x0, x1, n)
+        step, amp = (n - 1) // 2, rough
+        while step >= 1:  # midpoint displacement
+            x[step:-1:2 * step] += rng.uniform(-amp, amp, len(x[step:-1:2 * step]))
+            step, amp = step // 2, amp * 0.55
+        center = np.interp(v, np.linspace(v0, v1, n), x)
+        inside = smoothstep(v0 - 0.02, v0 + 0.02, v) * (1 - smoothstep(v1 - 0.03, v1 + 0.01, v))
+        taper = 1 - 0.6 * np.clip((v - v0) / max(v1 - v0, 1e-3), 0, 1)
+        d = np.abs(u - center) / (thin * taper)
+        return (np.exp(-(d**2)) + 0.35 * np.exp(-d * 0.55)) * inside, center
+
+    total, main = stroke(0.5, 0.5, 0.03, 0.97, 0.16, 0.016)
+    for k in range(int(np.clip(round(3 * s), 1, 6))):
+        v0 = rng.uniform(0.12, 0.65)
+        x0 = float(main[np.argmin(np.abs(v[:, 0] - v0)), 0])
+        side = -1 if k % 2 else 1
+        branch, _ = stroke(x0, np.clip(x0 + side * rng.uniform(0.12, 0.3), 0.08, 0.92), v0,
+                           min(v0 + rng.uniform(0.15, 0.32), 0.95), 0.05, 0.009)
+        total = np.maximum(total, branch * 0.8)
+    i = np.clip(total * 1.1, 0, 1) * smoothstep(0, 0.08, u) * smoothstep(0, 0.08, 1 - u)
+    return i, i
+
+
+@generator
+def gen_wisp(u, v, rng, s):
+    # One tongue of flame: wide and soft at the bottom, licking up to a point.
+    n = _cells(3, s)
+    warp = fbm(u, v, n, _cells(4, s), rng, 4)
+    x = (u * 2 - 1) + (warp * 0.75 + 0.18 * np.sin(v * 7 + rng.random() * 6.28)) * (1 - v) ** 0.8
+    width = 0.10 + 0.58 * np.clip(v, 0, 1) ** 0.75 * (1 - smoothstep(0.72, 1.0, v) * 0.75)
+    body = 1 - smoothstep(0.15, 1.0, np.abs(x) / width)
+    ends = smoothstep(0.02, 0.35, v) * (1 - smoothstep(0.80, 0.99, v))
+    a = np.clip(body * ends * (1 + 0.5 * warp), 0, 1)
+    return np.clip(a * (0.35 + 0.85 * v) + 0.2 * warp * a, 0, 1), a * smoothstep(0, 0.06, u) * smoothstep(0, 0.06, 1 - u)
+
+
+@generator
+def gen_rune(u, v, rng, s):
+    # A magic circle: rings, a star polygon and a band of invented glyphs.
+    r, th = _polar(u, v)
+    x, y = u * 2 - 1, v * 2 - 1
+
+    def line(d, w=0.008):
+        return 1 - smoothstep(w, w + 0.010, np.abs(d))
+
+    out = np.maximum.reduce([line(r - 0.92, 0.010), line(r - 0.72), line(r - 0.69, 0.004), line(r - 0.24)])
+    corners = int(np.clip(round(6 * s), 5, 9))
+    angles = np.arange(corners) / corners * 2 * np.pi - np.pi / 2
+    points = np.stack([np.cos(angles), np.sin(angles)], 1) * 0.69
+    for k in range(corners):
+        (ax, ay), (bx, by) = points[k], points[(k + 2) % corners]
+        t = np.clip(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2), 0, 1)
+        out = np.maximum(out, line(np.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)), 0.005))
+    glyphs = 24
+    sector = (th / (2 * np.pi) + 0.5) * glyphs
+    cell = np.floor(sector).astype(int) % glyphs
+    gx, gy = sector - np.floor(sector) - 0.5, (r - 0.82) / 0.07
+    marks = rng.integers(0, 2, (glyphs, 5))
+    marks[marks.sum(1) == 0, 0] = 1
+    strokes = [line(gx + 0.18, 0.045), line(gx - 0.18, 0.045), line(gy - 0.55, 0.13), line(gy + 0.55, 0.13),
+               line(gy - gx * 3, 0.16)]
+    glyph = np.zeros_like(r)
+    for k, stroke in enumerate(strokes):
+        glyph = np.maximum(glyph, stroke * marks[cell, k])
+    out = np.maximum(out, glyph * (np.abs(gx) < 0.27) * (np.abs(gy) < 0.75))
+    out = out * (1 - smoothstep(0.94, 0.99, r))
+    return np.clip(out * 0.95, 0, 1), out
+
+
+@generator
+def gen_streak(u, v, rng, s):
+    # For beams and trails: u runs along the ribbon and repeats, v goes across it.
+    n = _cells(4, s)
+    d = np.abs(v * 2 - 1)
+    flow = 0.5 + 0.7 * fbm(u, v, n, _cells(6, s), rng, 3)
+    core = np.exp(-((d / 0.16) ** 2))
+    soft = np.clip(1 - d, 0, 1) ** 2
+    i = np.clip(core + soft * flow * 0.7, 0, 1)
+    return i, np.clip(core + soft * (0.35 + 0.65 * flow), 0, 1) * (1 - smoothstep(0.85, 1.0, d))
+
+
 def mask(kind: str, u: np.ndarray, v: np.ndarray, rng: np.random.Generator) -> np.ndarray | float:
     if kind == "slash":
         return gen_slash(u, v, rng, 1.0)[1]
@@ -199,7 +286,8 @@ def mask(kind: str, u: np.ndarray, v: np.ndarray, rng: np.random.Generator) -> n
 
 
 # Generators that already shape their own alpha; "auto" leaves them alone.
-SELF_MASKED = {"slash", "shockwave", "glow", "flare", "spark", "smoke", "frost", "snowflake"}
+SELF_MASKED = {"slash", "shockwave", "glow", "flare", "spark", "smoke", "frost", "snowflake", "bolt", "wisp", "rune",
+               "streak"}
 AUTO_MASK = {"arc": "slash", "plane": "radial", "contour": "radial", "sprite": "radial", "ring": "band",
              "cone": "band", "cylinder": "band"}
 
@@ -243,3 +331,59 @@ def generate(kind: str, size: int | tuple[int, int], seed: int, palette: dict, s
     if intensity != 1.0:
         i, a = np.clip(i * intensity, 0, 1), np.clip(a * intensity, 0, 1)
     return to_rgba(ramp(i, palette), a)
+
+
+def _blur(a: np.ndarray, sigma_x: float, sigma_y: float, wrap: bool) -> np.ndarray:
+    """Gaussian blur; outside the image counts as empty, or as the other side when u wraps around."""
+    for axis, sigma in ((1, sigma_x), (0, sigma_y)):
+        if sigma < 0.3:
+            continue
+        reach = min(max(1, int(sigma * 3)), a.shape[axis])
+        k = np.exp(-0.5 * (np.arange(-reach, reach + 1) / sigma) ** 2)
+        k /= k.sum()
+        pad = [(0, 0), (0, 0)]
+        pad[axis] = (reach, reach)
+        wide = np.pad(a, pad, mode="wrap" if wrap and axis == 1 else "constant")
+        a = np.apply_along_axis(np.convolve, axis, wide, k, "valid")
+    return a
+
+
+def add_halo(rgba: np.ndarray, color: str, strength: float, pad: tuple[float, float, float, float],
+             reach: tuple[float, float], wrap: bool = False, limit: int = 1024) -> np.ndarray:
+    """Surround a texture with a glow of its own shape.
+
+    `pad` widens the canvas on the left, right, top and bottom, and `reach` is how far the light spreads along u and
+    v; both are shares of the original size. The caller enlarges the geometry by the same shares.
+    """
+    h, w = rgba.shape[:2]
+    left, right, top, bottom = pad
+    full_w, full_h = 1 + left + right, 1 + top + bottom
+    out_w = min(limit, int(np.ceil(w * full_w / 8)) * 8)
+    out_h = min(limit, int(np.ceil(h * full_h / 8)) * 8)
+    inner = (max(1, round(out_w / full_w)), max(1, round(out_h / full_h)))
+    x0, y0 = min(round(out_w * left / full_w), out_w - inner[0]), min(round(out_h * top / full_h), out_h - inner[1])
+    source = rgba.astype(np.float32) / 255
+    source[..., :3] *= source[..., 3:]
+    canvas = np.zeros((out_h, out_w, 4), np.float32)
+    canvas[y0 : y0 + inner[1], x0 : x0 + inner[0]] = np.stack([
+        np.asarray(Image.fromarray(source[..., c]).resize(inner, Image.BILINEAR)) for c in range(4)], -1)
+    # Light comes from what is bright, not only from what is opaque.
+    light = canvas[..., 3] * (0.35 + 0.65 * canvas[..., :3].max(-1) / np.maximum(canvas[..., 3], 1e-4))
+    small = (min(out_w, 160), min(out_h, 160))
+    seed = np.asarray(Image.fromarray(light).resize(small, Image.BOX))
+    sx, sy = reach[0] * small[0] / full_w, reach[1] * small[1] / full_h
+    halo = np.zeros_like(seed)
+    for share, weight in ((0.16, 0.9), (0.42, 0.9)):
+        blurred = _blur(seed, sx * share, sy * share, wrap)
+        halo += weight * blurred / max(float(blurred.max()), 1e-4) * min(1.0, float(seed.max()) * 1.2)
+    halo = np.asarray(Image.fromarray(halo.astype(np.float32)).resize((out_w, out_h), Image.BICUBIC))
+    # Nothing may touch the edge of the canvas, or the geometry's outline would show.
+    u, v = (np.arange(out_w) + 0.5) / out_w, ((np.arange(out_h) + 0.5) / out_h)[:, None]
+    edge = np.ones((out_h, out_w), np.float32)
+    if not wrap:
+        edge *= smoothstep(0, 0.10, u) * smoothstep(0, 0.10, 1 - u)
+    edge *= smoothstep(0, 0.12, v) * smoothstep(0, 0.12, 1 - v)
+    halo = (1 - np.exp(-np.clip(halo, 0, None) * strength * 0.8)) * edge
+    total = canvas[..., 3] + halo * (1 - canvas[..., 3])
+    rgb = (canvas[..., :3] + (halo * (1 - canvas[..., 3]))[..., None] * hex_rgb(color)) / np.maximum(total, 1e-4)[..., None]
+    return to_rgba(rgb, total)

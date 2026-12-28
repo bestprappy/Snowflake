@@ -44,6 +44,13 @@ class Renderer:
         self.view = np.stack([right, np.cross(right, fwd), fwd])
         self.focal = height / 2 / math.tan(math.radians(FOV / 2))
         self.textures = {k: _mipmaps(_premultiply(t.rgba)) for k, t in build.textures.items()}
+        # Beams and trails repeat their texture along u and add light instead of covering what is behind them.
+        self.ribbons = {}
+        for ir in build.layers:
+            if ir["kind"] in ("beam", "trail") and ir["texture"] not in self.ribbons:
+                tex = _premultiply(build.textures[ir["texture"]].rgba)
+                tex[..., 3] = 0
+                self.ribbons[ir["texture"]] = _mipmaps(np.concatenate([tex, tex], 1))
         self.background = self._stage()
 
     def project(self, p: np.ndarray) -> np.ndarray:
@@ -63,6 +70,7 @@ class Renderer:
         sky = np.array([0.030, 0.042, 0.075])
         img = np.where(hit[..., None], sky + (np.array([0.075, 0.09, 0.125]) + 0.035 * line) * fog, sky)
         img = Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8))
+        self.ground = np.asarray(img, np.float32) / 255
         draw = ImageDraw.Draw(img)
         # A block figure gives the effect a sense of scale.
         boxes = [((-1, -3, -.5), (0, -1, .5)), ((0, -3, -.5), (1, -1, .5)), ((-1, -1, -.5), (1, 1, .5)),
@@ -77,20 +85,29 @@ class Renderer:
                     quads.append((np.linalg.norm(f.mean(0) - self.eye), f, 38 + 22 * max(0, np.dot(n, (0.3, 0.9, 0.3)))))
         for _, f, s in sorted(quads, key=lambda q: -q[0]):
             draw.polygon([tuple(p[:2]) for p in self.project(f)], fill=(int(s), int(s * 1.12), int(s * 1.45)))
-        return np.asarray(img, np.float32) / 255
+        out = np.asarray(img, np.float32) / 255
+        self.figure = (out != self.ground).any(-1)
+        return out
 
     # --- Timeline, mirroring the Luau runtime ---
 
     def instances(self, time: float):
         """Yield (world vertices, uvs, faces, texture, tint, opacity, gain, normals) for everything visible."""
+        effect = self.build.effect
+        if effect.loop:
+            time += effect.duration  # by the second round everything has started
         for ir in self.build.layers:
-            if ir["kind"] == "light":
+            if ir["kind"] in ("light", "sound", "shake"):
                 continue
             tint = np.array(ir["color"], np.float32) / 255
             gain = max(ir["brightness"], 0.2)
             base_rot, base_pos = rotation(*ir["rotation"]), np.array(ir["position"], float)
+            base_pos = base_pos + ir.get("attach_offset", (0, 0, 0))
+            if ir["kind"] in ("beam", "trail"):
+                yield from self._ribbon(ir, time, base_rot, base_pos, tint, gain)
+                continue
             if ir["kind"] == "mesh":
-                t = (time - ir["start"]) / ir["life"]
+                t = self.age(time - ir["start"]) / ir["life"]
                 if not 0 <= t < 1:
                     continue
                 m = self.build.meshes[ir["mesh"]]
@@ -106,7 +123,7 @@ class Renderer:
                 continue
             tex = self.build.textures[ir["texture"]]
             for row in item_rows(ir):
-                age = time - row[0]
+                age = self.age(time - row[0])
                 t = age / row[1]
                 if not 0 <= t < 1:
                     continue
@@ -131,14 +148,65 @@ class Renderer:
                     yield (verts, np.array([[u0, v0], [u1, v0], [u1, v1], [u0, v1]]), np.array([[0, 1, 2], [0, 2, 3]]),
                            self.textures[ir["texture"]], tint, opacity, gain, None)
 
+    def age(self, elapsed: float) -> float:
+        """Time since a start. In a loop it begins again every round."""
+        return elapsed % self.build.effect.duration if self.build.effect.loop and elapsed >= 0 else elapsed
+
+    def _ribbon(self, ir, time, base_rot, base_pos, tint, gain):
+        """A beam or trail as short camera-facing pieces, each with its own opacity."""
+        tex = self.ribbons[ir["texture"]]
+        age = self.age(time - ir["start"])
+        if ir["kind"] == "beam":
+            t = age / ir["life"]
+            if not 0 <= t < 1:
+                return
+            a, b = (np.array(p, float) for p in ir["points"])
+            arms = [np.array([math.cos(c) * math.cos(y), math.sin(c), -math.cos(c) * math.sin(y)]) * size
+                    for (y, c), size in zip(ir["turns"], ir["curves"])]
+            s = np.linspace(0, 1, max(ir["segments"], 8) + 1)[:, None]
+            points = (1 - s) ** 3 * a + 3 * (1 - s) ** 2 * s * (a + arms[0]) + 3 * (1 - s) * s**2 * (b - arms[1]) + s**3 * b
+            width = np.linspace(*ir["width"], len(points)) * curves.lookup(ir["scale"], t, 3, 0)
+            fade = np.full(len(points), curves.lookup(ir["opacity"], t))
+            along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1))])
+            u = along / ir["texture_length"] - time * ir["texture_speed"]
+        else:
+            newest, oldest = min(age, ir["life"]), age - ir["length"]
+            if not self.build.effect.loop or not ir["closed"] or ir["life"] < self.build.effect.duration - 1e-6:
+                oldest = max(oldest, 0.0)
+            if newest <= oldest:
+                return
+            moments = np.linspace(newest, oldest, 25)
+            points = np.array([[curves.lookup(ir["path"], (m / ir["life"]) % 1.0 if m < 0 else m / ir["life"], 3, c)
+                                for c in range(3)] for m in moments])
+            left = np.clip(1 - (age - moments) / ir["length"], 0, 1)
+            taper = np.interp(1 - left, [0, 0.12, 1], [0.3, 1, 0])
+            width, fade, u = 2 * float(np.linalg.norm(ir["edge"])) * taper, left, 1 - left
+        points = points @ base_rot.T + base_pos
+        tangent = np.gradient(points, axis=0)
+        if ir["kind"] == "beam" or ir["face_camera"]:
+            side = np.cross(tangent, points - self.eye)
+        else:
+            side = np.tile(base_rot @ np.array(ir["edge"]), (len(points), 1))
+        side /= np.maximum(np.linalg.norm(side, axis=1, keepdims=True), 1e-6)
+        top, bottom = points + side * width[:, None] / 2, points - side * width[:, None] / 2
+        for i in range(len(points) - 1):
+            u0 = u[i] % 1.0
+            u1 = u0 + min(max(u[i + 1] - u[i], -u0), 1.0)
+            yield (np.stack([top[i], top[i + 1], bottom[i + 1], bottom[i]]),
+                   np.array([[u0 / 2, 0], [u1 / 2, 0], [u1 / 2, 1], [u0 / 2, 1]]), np.array([[0, 1, 2], [0, 2, 3]]),
+                   tex, tint, float(fade[i] + fade[i + 1]) / 2, gain, None)
+
     def frame(self, time: float) -> Image.Image:
-        img = self.background.copy()
-        batches: list[Any] = []
+        img = self.ground.copy()
+        batches: list[Any] = [(float((-self.eye @ self.view.T)[2]), None)]  # the character, at the origin
         for inst in self.instances(time):
             depth = float((((inst[0].min(0) + inst[0].max(0)) / 2 - self.eye) @ self.view.T)[2])
             batches.append((depth, inst))
         for _, inst in sorted(batches, key=lambda b: -b[0]):
-            self._draw(img, *inst)
+            if inst is None:
+                img[self.figure] = self.background[self.figure]
+            else:
+                self._draw(img, *inst)
         self._bloom(img)
         # Soft shoulder, so overlapping highlights roll off instead of clipping.
         img = np.where(img > 0.8, 0.8 + 0.2 * (1 - np.exp(-(img - 0.8) / 0.2)), img)

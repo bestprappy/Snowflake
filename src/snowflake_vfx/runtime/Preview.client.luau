@@ -79,7 +79,17 @@ end
 local function play()
 	local at = origin()
 	placeCamera(at)
-	table.insert(handles, effect:play(at, { speed = if slow then 0.2 else 1 }))
+	if effect.data.loop then
+		-- Worn on the character, so the key switches it on and off.
+		local worn = table.remove(handles)
+		if worn then
+			worn.stop(0.4)
+			return
+		end
+		table.insert(handles, effect:play(player.Character :: Model, { speed = if slow then 0.2 else 1 }))
+	else
+		table.insert(handles, effect:play(at, { speed = if slow then 0.2 else 1 }))
+	end
 end
 
 UserInputService.InputBegan:Connect(function(input, processed)
@@ -110,7 +120,7 @@ gui:GetAttributeChangedSignal("Freeze"):Connect(function()
 		local where = origin()
 		local _, yaw = where:ToOrientation()
 		gui:SetAttribute("Origin", `{where.X},{where.Y},{where.Z},{yaw}`)
-		table.insert(handles, effect:play(where, { pause = at }))
+		table.insert(handles, effect:play(where, { pause = if effect.data.loop then at + effect.duration else at }))
 	end
 end)
 

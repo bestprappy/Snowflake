@@ -205,3 +205,86 @@ def test_emitter_direction(direction, tmp_path):
     out = play(result, tmp_path, uploads=uploads)
     expected = mesh.rotation(0, YAW, 0) @ (np.array(direction) / np.linalg.norm(direction))
     np.testing.assert_allclose(out["emitted"][0]["up"], expected, atol=1e-3)
+
+
+# --- Loops, characters, beams, trails and sounds ---
+
+
+def small(*layers, **fields):
+    return Result(parse_effect({"version": 1, "name": "small", "duration": 2, "layers": list(layers)} | fields))
+
+
+def test_beam_and_trail_match_the_renderer(tmp_path):
+    result = small(
+        {"name": "beam", "type": "beam", "start_point": [1, 2, 0], "end_point": [4, -1, -9], "bend": [0, 3, 1],
+         "width": 2, "timing": {"lifetime": 2}, "transform": {"position": [0, 1, 0], "rotation": [10, 40, 5]}},
+        {"name": "trail", "type": "trail", "orbit": {"radius": 3, "turns": 2, "rise": 4}, "width": 1.5,
+         "timing": {"lifetime": 2}})
+    frames = play(result, tmp_path)["frames"]
+    beam, trail = result.build.layers
+    for time, frame in zip(TIMES, frames, strict=True):
+        found = {r["name"]: r for r in frame["ribbons"]}  # the last of the three plain ribbons is the thin one
+        if time >= 2:
+            assert not found
+            continue
+        rot = mesh.rotation(*beam["rotation"])
+        for end, point in zip(found["beam"]["ends"], beam["points"], strict=True):
+            np.testing.assert_allclose(end, to_world(rot @ point + beam["position"]), atol=1e-3)
+        arm = (np.array([4, -1, -9]) - [1, 2, 0]) / 3 + [0, 3, 1]
+        np.testing.assert_allclose(found["beam"]["arm"], mesh.rotation(0, YAW, 0) @ rot @ arm, atol=2e-3)
+        center = np.mean(found["trail"]["ends"], axis=0)
+        path = [curves.lookup(trail["path"], time / 2, 3, c) for c in range(3)]
+        np.testing.assert_allclose(center, to_world(path), atol=1e-3)
+
+
+def test_loop_repeats_without_a_seam(tmp_path):
+    result = small({"name": "p", "type": "particles", "count": 40, "lifetime": 1, "texture": {"resolution": 16}},
+                   {"name": "s", "type": "sound", "sound": "swing", "start": 0.5}, loop=True)
+    times = [0.4, 2.4, 4.4, 5.9, 7.9]
+    out = play(result, tmp_path, times=times)
+    boards = [sorted(np.round(b["position"], 3).tolist() for b in f["boards"]) for f in out["frames"]]
+    assert boards[1] == boards[2] and boards[3] == boards[4]
+    assert len(boards[0]) < len(boards[1]) == 20  # the first round fills up, later ones are always equally full
+    assert [p["time"] for p in out["played"]] == [2.4, 4.4, 5.9, 7.9]
+    assert out["leftovers"] == 0
+
+
+def test_published_loop_keeps_emitting(tmp_path):
+    effect = parse_effect({"version": 1, "name": "l", "duration": 2, "loop": True, "layers": [
+        {"name": "p", "type": "particles", "count": 40, "lifetime": 1, "spawn_radius": 0}]})
+    result, uploads = publish(effect)
+    out = play(result, tmp_path, uploads=uploads, times=[1, 2, 3, 4, 10])
+    assert [e["count"] for e in out["emitted"]][:4] == [20, 20, 20, 20]
+
+
+@pytest.mark.parametrize("part, name, drop", [("RightHand", "right_hand", 0), ("Right Arm", "right_hand", 1)])
+def test_effect_follows_a_character(tmp_path, part, name, drop):
+    lamp = {"type": "sprite", "timing": {"lifetime": 2}, "texture": {"resolution": 16}}
+    result = small({"name": "body", **lamp}, {"name": "hand", "attach": name, **lamp},
+                   {"name": "stays", "follow": False, **lamp},
+                   {"name": "sparks", "type": "particles", "count": 1, "velocity": 0, "spawn_radius": 0, "lifetime": 2})
+    body = {"HumanoidRootPart": [0, 0, 0], part: [1.5, 0, 0]}
+    out = play(result, tmp_path, walk=5, body=body, times=[0.5, 1.5], vanish=True)
+    for time, frame in zip([0.5, 1.5], out["frames"], strict=True):
+        at = {b["name"]: np.array(b["position"]) for b in frame["boards"]}
+        step = np.array([time * 5, 0, 0])
+        np.testing.assert_allclose(at["stays"], ORIGIN, atol=1e-3)
+        np.testing.assert_allclose(at["sparks"], ORIGIN, atol=1e-3)  # born at the start, then left behind
+        np.testing.assert_allclose(at["hand"], to_world([1.5, -drop, 0]) + step, atol=1e-3)
+    assert out["leftovers"] == 0
+
+
+def test_wear_script_follows_the_attribute():
+    here = Path(__file__).parent
+    script = here.parent / "src/snowflake_vfx/runtime/Auras.client.luau"
+    run = subprocess.run([LUNE, "run", str(here / "luau/auras.luau"), str(script)], capture_output=True, text=True,
+                         timeout=60, check=False)
+    assert run.returncode == 0, run.stderr or run.stdout
+    steps = " ".join(line.replace(" ", "_") for line in json.loads(run.stdout)).split("-")
+    ordered = [sorted(s.split()) for s in steps]
+    assert ordered[1] == ["ana_wears_flame", "load_flame", "load_frost", "npc_wears_frost"]
+    assert ordered[2] == []
+    assert ordered[3] == ["ana_stops_flame", "ana_wears_frost"]
+    assert ordered[4] == ["ana2_wears_frost", "ana_stops_frost"]
+    assert [s for s in ordered[5] if "stops" in s] == ["ana2_stops_frost", "npc_stops_frost"]
+    assert sum("warn" in s for s in ordered[5]) == 2 and ordered[6] == []  # each problem is reported once

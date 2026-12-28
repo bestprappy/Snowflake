@@ -14,6 +14,7 @@ local guis = {} -- every BillboardGui, in creation order
 local emitted, scales = {}, {} -- what ParticleEmitters were told to do
 local clock = 0
 local surfaces = 0
+local ribbons, played = {}, {}
 
 local function instance(class: string)
 	local children, props = {}, { ClassName = class }
@@ -43,7 +44,7 @@ local function instance(class: string)
 	if class == "ParticleEmitter" then
 		props.Emit = function(self, count)
 			local anchor = self.Parent
-			local at = anchor.Parent.CFrame * anchor.CFrame
+			local at = anchor.WorldCFrame
 			assert(self.Texture and self.Size and self.Transparency and self.Lifetime, "emitter is not set up")
 			table.insert(emitted, {
 				name = anchor.Name,
@@ -58,6 +59,30 @@ local function instance(class: string)
 			scales[self.TimeScale] = true
 		end
 		props.Clear = function() end
+	end
+	if class == "Beam" or class == "Trail" then
+		table.insert(ribbons, object)
+		props.Clear = function() end
+	elseif class == "Sound" then
+		props.Stop = function() end
+		props.Play = function(self)
+			table.insert(played, { id = self.SoundId, time = clock, pitch = self.PlaybackSpeed })
+		end
+	elseif class == "Model" then
+		props.IsA = function(_, name)
+			return name == "Model"
+		end
+		props.IsDescendantOf = function(self)
+			return self.Parent ~= nil
+		end
+		props.FindFirstChild = function(self, name)
+			for child in self._children do
+				if child.Name == name then
+					return child
+				end
+			end
+			return nil
+		end
 	end
 	props.Destroy = function(self)
 		assert(not props.destroyed, "destroyed twice")
@@ -220,6 +245,7 @@ local decoded = {}
 local services = {
 	AssetService = AssetService,
 	EncodingService = {},
+	GuiService = {},
 	ContentProvider = { PreloadAsync = function() end },
 	RunService = {
 		IsClient = function()
@@ -289,6 +315,9 @@ local environment = {
 			return { uri = uri }
 		end,
 	},
+	typeof = function(value)
+		return if type(value) == "table" and value._children then "Instance" else typeof(value)
+	end,
 	Vector3 = Vector3,
 	Vector2 = Vector2,
 	CFrame = CFrame,
@@ -346,17 +375,56 @@ if request.data then
 end
 effect:preload()
 local origin = CFrame.new(unpack(request.origin)) * CFrame.Angles(0, request.yaw, 0)
-local handle = effect:play(origin)
+local target, root = origin, nil
+if request.walk then
+	-- A character that moves `walk` studs per second along X.
+	target = instance("Model")
+	target.Parent = services.Workspace
+	for name, at in request.body do
+		local part = instance("Part")
+		part.Name = name
+		part.Size = Vector3.one * 2
+		part.offset = CFrame.new(unpack(at))
+		part.CFrame = origin * part.offset
+		part.Parent = target
+		if name == "HumanoidRootPart" then
+			root = part
+		end
+	end
+end
+local handle = effect:play(target)
 local frames, now = {}, 0
 for _, time in request.times do
 	clock = time
+	if root then
+		for part in target._children do
+			part.CFrame = CFrame.new(time * request.walk, 0, 0) * origin * part.offset
+		end
+	end
 	for step in stepped do
 		step(time - now)
 	end
 	now = time
-	local frame = { meshes = {}, boards = {} }
-	local folder = next(services.Workspace._children)
-	for child in folder._children do
+	local frame = { meshes = {}, boards = {}, ribbons = {} }
+	local folder
+	for child in services.Workspace._children do
+		folder = if child.ClassName == "Folder" then child else folder
+	end
+	for _, ribbon in ribbons do
+		if ribbon.Enabled then
+			local function at(anchor)
+				return xyz(if anchor.WorldPosition then anchor.WorldPosition else anchor.WorldCFrame.Position)
+			end
+			table.insert(frame.ribbons, {
+				name = ribbon.Attachment0.Name,
+				ends = { at(ribbon.Attachment0), at(ribbon.Attachment1) },
+				arm = if ribbon.CurveSize0 then xyz(ribbon.Attachment0.WorldCFrame.RightVector * ribbon.CurveSize0) else nil,
+				width = ribbon.Width0,
+				hidden = ribbon.LocalTransparencyModifier,
+			})
+		end
+	end
+	for child in if folder then folder._children else {} do
 		if child.ClassName == "MeshPart" then
 			local mesh, points = child.mesh, {}
 			for _, i in { 1, #mesh.vertices // 2 + 1, #mesh.vertices } do
@@ -383,8 +451,26 @@ for _, time in request.times do
 	end
 	frames[#frames + 1] = frame
 end
+if request.vanish then
+	target.Parent = nil -- the character is gone, so the effect has to stop by itself
+	for step in stepped do
+		step(0.01)
+	end
+elseif effect.data.loop then
+	handle.stop(0.5)
+	local fading = next(stepped) ~= nil
+	for _ = 1, 3 do
+		for step in stepped do
+			step(0.2)
+		end
+	end
+	assert(fading and not next(stepped), "a loop fades out and then stops")
+end
 for step in stepped do
 	step(1000)
+end
+if root then
+	target.Parent = nil
 end
 local again = effect:play(origin) -- must reuse the finished rig
 local imagesAfterReuse = images
@@ -404,6 +490,7 @@ print(serde.encode("json", {
 	unfreed = used,
 	surfaces = surfaces,
 	paused = paused,
+	played = played,
 	emitted = emitted,
 	frames = frames,
 	images = imagesAfterReuse,

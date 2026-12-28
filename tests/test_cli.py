@@ -1,4 +1,5 @@
 import json
+from xml.etree import ElementTree
 
 import pytest
 from PIL import Image
@@ -119,3 +120,24 @@ def test_doctor_finds_studio_in_every_windows_install_folder(tmp_path, monkeypat
     assert cli.studio_path() == exe
     checks = {c["name"]: c["found"] for c in run_json("doctor")["checks"]}
     assert checks["Roblox Studio"] == str(exe)
+
+
+@pytest.mark.parametrize("style", cli._templates(cli.AURAS))
+def test_aura_styles_loop_without_warnings(tmp_path, monkeypatch, style):
+    monkeypatch.chdir(tmp_path)
+    run("aura", "new", "mine", "--style", style, "--color", "#30ff60")
+    text = (tmp_path / "effects/mine.sfx.yaml").read_text()
+    assert '  primary: "#30FF60"' in text and "name: mine" in text
+    info = run_json("validate", "mine")
+    assert info["warnings"] == []
+
+
+def test_aura_export(project):
+    run("aura", "new", "blaze")
+    info = run_json("aura", "export", "blaze", "-o", "worn.rbxmx")
+    assert info["auras"] == ["blaze"]
+    root = ElementTree.parse(project / "worn.rbxmx").getroot()
+    names = [n.text for n in root.findall("./Item/Item/Properties/string[@name='Name']")]
+    assert names == ["Wear", "blaze"]
+    assert run_json("aura", "export", "puff", code=1)["errors"][0]["path"] == "loop"
+    assert run_json("aura", "export", "blaze", "blaze", "--force", code=1)["errors"][0]["code"] == "SF005"

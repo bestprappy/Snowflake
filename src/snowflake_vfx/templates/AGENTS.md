@@ -15,6 +15,9 @@ Effects live in `effects/<name>.sfx.yaml`. Edit those files, never anything unde
 9. `snowflake optimize <name> --json` writes `<name>_light`, which looks the same and costs less. `snowflake profile
    <name> --json` measures an effect in a Studio playtest.
 
+10. `snowflake aura new <name> --style flame --color "#30FF60"` makes a looping aura for a character, and
+    `snowflake aura export <name>` packages it with the script that players' `Aura` attribute controls.
+
 Add `--json` to get machine-readable output on stdout. Exit codes: 0 success, 1 effect or build problem, 2 wrong usage.
 The same effect file and seed always produce the same effect.
 
