@@ -65,6 +65,14 @@ def derive_seed(*parts: Any) -> int:
     return zlib.crc32("/".join(map(str, parts)).encode())
 
 
+def emission(brightness: float) -> float:
+    """Self-illumination for a layer's brightness. 1.0 shows a texture in its own colors.
+
+    Studio multiplies the texture by this value, so using brightness directly burned everything to white.
+    """
+    return round(0.5 + 0.25 * brightness, 3) if brightness else 0.0
+
+
 FADE = [(0, 0), (0.1, 1), (0.6, 1), (1, 0)]
 FLASH = [(0, 0), (0.15, 1), (1, 0, "in_quad")]
 SWEEP = [(0, 0), (0.45, 0.47, "out_quad"), (1, 0.60)]
@@ -151,7 +159,7 @@ class Compiler:
             "kind": kind, "name": layer.name, "position": list(layer.transform.position),
             "rotation": [round(math.radians(a), 6) for a in layer.transform.rotation],
             "color": [int(c) for c in np.round(textures.hex_rgb(layer.color or "#FFFFFF") * 255)],
-            "brightness": layer.brightness,
+            "brightness": layer.brightness if kind == "light" else emission(layer.brightness),
         }
         if animation:
             out["opacity"] = curves.sample(animation.opacity or opacity)

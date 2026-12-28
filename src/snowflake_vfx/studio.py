@@ -271,7 +271,7 @@ def capture(client: StudioClient, times: list[float], camera: str, folder: Path)
         raw = client.luau(f"""-- snowflake: freeze
 local gui = game:GetService("Players").LocalPlayer.PlayerGui.SnowflakePreview
 gui:SetAttribute("Freeze", {at:.4f})
-task.wait(0.2)
+task.wait(0.8) -- lighting and bloom need a moment to settle
 return gui:GetAttribute("Origin")""", "Client")
         x, y, z, yaw = (float(v) for v in raw.split(","))
         eye, target = (rotation(0, yaw, 0) @ np.array(p, float) + [x, y, z] for p in CAMERAS[camera])

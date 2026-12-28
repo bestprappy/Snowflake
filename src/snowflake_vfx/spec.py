@@ -133,7 +133,7 @@ class LayerBase(Strict):
     enabled: bool = True
     transform: Transform = Transform()
     color: Color | None = Field(None, description="Tint multiplied over the texture")
-    brightness: Annotated[float, Field(ge=0, le=10)] = Field(1.5, description="Self-illumination strength")
+    brightness: Annotated[float, Field(ge=0, le=10)] = Field(1.5, description="Glow: 2 shows a texture in its own colors, more adds bloom. For a light, its Roblox Brightness")
 
 
 class MeshLayer(LayerBase):

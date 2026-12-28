@@ -77,8 +77,8 @@ layers:
     type: light
     transform: { position: [0, 0, -8] }
     timing: { start: 0.80, lifetime: 0.7 }
-    range: 26
-    brightness: 6
+    range: 20
+    brightness: 1.2
 
   - name: frost_sigil
     type: mesh

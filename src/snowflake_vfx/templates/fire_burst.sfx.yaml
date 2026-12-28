@@ -24,8 +24,8 @@ layers:
     type: light
     transform: { position: [0, 1, -8] }
     timing: { start: 0.0, lifetime: 0.6 }
-    range: 30
-    brightness: 8
+    range: 24
+    brightness: 1.6
 
   - name: shock_ring
     type: mesh

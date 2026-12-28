@@ -81,7 +81,8 @@ def gen_slash(u, v, rng, s):
     streak = np.clip(broad * 0.65 + fine * 0.6 - 0.12 - 0.40 * (1 - tail), 0, 1.3)
     i = np.clip(edge * (0.35 + 0.65 * tail) + 0.35 * halo * tail + fall * streak * 0.9, 0, 1)
     a = np.clip(edge * tail + 0.75 * halo * tail + 1.7 * fall * streak, 0, 1)
-    tip = 1 - smoothstep(0.93, 0.995, u)
+    # The leading end is slanted and soft, so a swing does not stop at a straight cut.
+    tip = 1 - smoothstep(0.72, 0.985, u + 0.22 * v * (1 - v) + 0.16 * v)
     return i, a * tip * smoothstep(0.0, 0.04, u) * smoothstep(0.0, 0.03, v)
 
 

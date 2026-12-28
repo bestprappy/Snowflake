@@ -197,7 +197,7 @@ function Runtime:_makeBillboard(layer)
 	local gui = Instance.new("BillboardGui")
 	gui.Adornee = anchor
 	gui.LightInfluence = 0
-	gui.Brightness = math.max(1, layer.brightness)
+	gui.Brightness = layer.brightness
 	gui.ClipsDescendants = false
 	gui.Enabled = false
 	local label = Instance.new("ImageLabel")
