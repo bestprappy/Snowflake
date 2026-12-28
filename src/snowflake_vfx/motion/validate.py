@@ -61,6 +61,14 @@ class Report:
 
 def overlap(turn_a, at_a, half_a, turn_b, at_b, half_b) -> np.ndarray:
     """How deep two turned boxes are in each other (separating axes); 0 when they do not touch."""
+    near = np.linalg.norm(at_b - at_a, axis=-1) < np.linalg.norm(half_a) + np.linalg.norm(half_b)
+    out = np.zeros(len(near))
+    if near.any():
+        out[near] = _depth(turn_a[near], at_a[near], half_a, turn_b[near], at_b[near], half_b)
+    return out
+
+
+def _depth(turn_a, at_a, half_a, turn_b, at_b, half_b) -> np.ndarray:
     rel = np.swapaxes(turn_a, -1, -2) @ turn_b
     size = np.abs(rel) + 1e-9
     d = tf.apply(np.swapaxes(turn_a, -1, -2), at_b - at_a)

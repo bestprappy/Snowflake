@@ -13,7 +13,7 @@ import numpy as np
 
 from . import transforms as tf
 from .rig import ROOT, Rig
-from .spec import Foot, Hand, Motion, Root
+from .spec import Foot, Hand, Motion, Pose, Root
 
 SIDES = ("Left", "Right")
 # How many steps of `overlap` a joint is ahead of the wrist.
@@ -95,8 +95,10 @@ def limb(u: np.ndarray, v: np.ndarray, target: np.ndarray, pole: np.ndarray, ben
 class Animator:
     """Evaluates one motion on one rig."""
 
-    def __init__(self, motion: Motion, rig: Rig):
+    def __init__(self, motion: Motion, rig: Rig, solved: dict[str, tuple] | None = None):
+        """`solved` keeps finished poses, for a caller that tries many versions of a motion on the same rig."""
         self.motion, self.rig = motion, rig
+        self.solved = {} if solved is None else solved
         self.keys: list[_Key] = []
         self.short: dict[str, list[tuple[float, float]]] = {}
         for k in motion.keys:
@@ -142,6 +144,17 @@ class Animator:
 
     def _solve(self, time: float, name: str) -> _Key:
         pose = self.motion.full_pose(name)
+        known = pose.model_dump_json()
+        if known not in self.solved:
+            self.solved[known] = self._solve_pose(pose)
+        parts, short = self.solved[known]
+        for hand, missing in short.items():
+            self.short.setdefault(hand, []).append((time, missing))
+        return _Key(time, *parts)
+
+    def _solve_pose(self, pose: Pose) -> tuple[tuple, dict[str, float]]:
+        """Everything in a _Key but its time, and which hands do not reach their place."""
+        short = {}
         root = pose.root or Root()
         joints = {j: tf.euler(pose.joints.get(j, (0, 0, 0)))[None] for j in
                   ("Waist", "Neck", *(f"{s}{j}" for s in SIDES for j in ("Shoulder", "Elbow", "Wrist")))}
@@ -157,9 +170,9 @@ class Animator:
                 solved, missing = self._arm(side, hand, turn, at)
                 joints |= solved
                 if missing > 0.05:
-                    self.short.setdefault(f"{side}Hand", []).append((time, missing))
+                    short[f"{side}Hand"] = missing
             two = max(two, float(hand == "weapon"))
-        return _Key(time, {k: tf.quaternion(v)[0] for k, v in joints.items()}, tf.quaternion(root_turn)[0], move[0], feet, two)
+        return ({k: tf.quaternion(v)[0] for k, v in joints.items()}, tf.quaternion(root_turn)[0], move[0], feet, two), short
 
     def _sole(self, side: str, at: np.ndarray, turn: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """The turn of a foot and where its ankle is."""

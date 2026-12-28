@@ -147,13 +147,16 @@ def validate_command(
 @command(app, "repair")
 def repair_command(
     name: MotionName, project: Root = Path("."), in_place: Annotated[bool, typer.Option("--in-place", help="Change the file itself instead of writing <name>_fixed")] = False,
-    seconds: Annotated[float, typer.Option(min=1, max=600, help="Give up after this long")] = 40, force: Force = False, json_out: JsonFlag = False,
+    tries: Annotated[int, typer.Option(min=1, max=20000, help="How many versions to try at most")] = repair.TRIES, force: Force = False, json_out: JsonFlag = False,
 ):
     """Move hands, feet and joints of the key poses a little until the checks find less. Writes a new file and a comparison."""
     motion, animator, path = load(name, project)
-    fixed, before, after, tried = repair.repair(motion, animator.rig, seconds=seconds)
+    done = repair.repair(motion, animator.rig, tries=tries)
+    fixed, before, after = done.motion, done.before, done.after
+    more = f"Stopped after {done.tried} versions, before everything was tried. To search further, use --tries {4 * tries}"
     if fixed is motion:
-        raise SnowflakeError.make("SF902", "No small change makes this better", hint="Change the poses that `snowflake animation validate` names")
+        raise SnowflakeError.make("SF902", f"No small change makes this better ({done.tried} versions tried)",
+                                  hint="Change the poses that `snowflake animation validate` names" if done.complete else more)
     if in_place:
         write_file(path, (json.dumps(fixed.model_dump(exclude_defaults=True) | {"version": 1}, indent=2) if path.suffix == ".json" else
                           generate.to_yaml(fixed, fixed.description or "")).encode(), True)
@@ -164,11 +167,13 @@ def repair_command(
     picture.parent.mkdir(parents=True, exist_ok=True)
     _compare(animator, before, Animator(fixed, animator.rig), after).save(picture)
     if json_out:
-        return emit({"status": "success", "animation": fixed.name, "path": str(path), "comparison": str(picture), "versions_tried": tried,
+        return emit({"status": "success", "animation": fixed.name, "path": str(path), "comparison": str(picture), "versions_tried": done.tried, "complete": done.complete,
                      "before": before.to_dict(), "after": after.to_dict()})
-    say(f"Flagged frames: {len(before.flagged)} -> {len(after.flagged)} ({tried} versions tried)\nWrote {path}\nWrote {picture}")
+    say(f"Flagged frames: {len(before.flagged)} -> {len(after.flagged)} ({done.tried} versions tried)\nWrote {path}\nWrote {picture}")
     for f in after.findings:
         say(_finding(f))
+    if not done.complete:
+        say(more)
 
 
 def _worst(report: validate.Report, animator: Animator, count: int = 6) -> tuple[list[float], list[set[str]]]:

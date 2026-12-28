@@ -297,7 +297,7 @@ def test_wear_script_follows_the_attribute():
     run = subprocess.run([LUNE, "run", str(here / "luau/auras.luau"), str(script)], capture_output=True, text=True,
                          timeout=60, check=False)
     assert run.returncode == 0, run.stderr or run.stdout
-    steps = " ".join(line.replace(" ", "_") for line in json.loads(run.stdout)).split("-")
+    steps = " ".join("|" if line == "-" else line.replace(" ", "_") for line in json.loads(run.stdout)).split("|")
     ordered = [sorted(s.split()) for s in steps]
     assert ordered[1] == ["ana_wears_flame", "load_flame", "load_frost", "npc_wears_frost"]
     assert ordered[2] == []

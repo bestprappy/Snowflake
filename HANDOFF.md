@@ -25,7 +25,7 @@ guessing: `--json`, stable error codes, the same output for the same input. `REA
 | Designed sounds (`sounds.py`): `design`/`recipe` layers, `mix`, `sound list/render/check/link`, sound in `render --video` | Automatic tests pass, also of the runtime under Lune. **Nobody has listened to it critically yet, and the soundtrack was never imported or played in Studio** |
 | MCP server (`server.py`, `snowflake mcp`) | Tested with a real client over stdio. `preview_in_studio` and `upload_plan` were not tried with a real Studio; no agent of the owner uses it yet |
 | Template library (`library.py`, `snowflake templates`) | Works; tested with folders and a local Git repository. No public collection of templates exists yet |
-| Snowflake Animation (`motion/`, `snowflake animation`) | 46 automatic tests pass, the player runs under Lune. **Not yet seen in Studio**; the sizes of the built-in block R15 are from memory, compare them with `animation rig inspect --studio` |
+| Snowflake Animation (`motion/`, `snowflake animation`) | Automatic tests pass, the player runs under Lune. **Not yet seen in Studio**; the sizes of the built-in block R15 are from memory, compare them with `animation rig inspect --studio` |
 | `aura breakdown` | Read-only design plans from reusable styles and parts or the Abyssal Cosmic brief. Reports planning targets and checks for review after rendering. |
 | `void_resonance` | Looping Abyssal Cosmic example with a procedural ground sigil, tendrils, mist, shards and a timed pulse. |
 | `cinder_crown`, `astral_rift`, `aureate_ascension` | Offline GIF previews. The first two use video-inspired masks and preview.framing for wide and portrait renders. The Heavenly study uses `docs/heavenly_aura_prompt.md`. |
@@ -58,6 +58,8 @@ draw.py draws it with the effects; generate.py and library/ hold the ready-made 
 - A joint is `child = parent * C0 * Transform * C1^-1`; a `Pose` holds `Transform`. The test
   `test_keyframes_rebuild_the_movement` puts the skeleton together from the file alone and compares it.
 - The hidden marker `Snowflake` starts effects (`effect 1`) and the trail; other markers are for the game.
+- `repair` stops after a number of versions (`--tries`), never after a time: the same file must give the same result on a slow
+  computer. It says so when it stopped before everything was tried.
 - After a change to `evaluate.py` or `validate.py`, all nine movements must still have no flagged frame (tested).
 - Known: walking at 12 studs/s and running at 24 or more give warnings. Hands have no fingers. Effects stay where the character
   stood when they started. A dropped keyframe may differ by 3 degrees between two samples.

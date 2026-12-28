@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -94,17 +95,54 @@ def test_loop_that_does_not_close():
     assert codes(spec.parse(data)) & {"SF917", "SF918"}
 
 
-def test_repair_makes_a_broken_swing_better():
+def broken_swing():
+    """A sword slash with the hand through the head in one pose, and too far to the side in another."""
     motion = generate.generate("sword_slash", "s")
-    name = motion.keys[1].pose
     poses = motion.model_dump()["poses"]
-    hand = poses[name]["right_hand"]
-    hand["at"] = [hand["at"][0] - 0.9, hand["at"][1] - 0.7, hand["at"][2] + 0.4]  # through the head
-    broken = spec.parse(motion.model_dump() | {"poses": poses})
-    fixed, before, after, tried = repair.repair(broken, R15, seconds=12)
-    assert before.flagged and tried > 1
-    assert repair.badness(after) < 0.5 * repair.badness(before)
-    assert repair.badness(validate.validate(Animator(fixed, R15))) == pytest.approx(repair.badness(after))
+    for key, off in ((1, (-0.9, -0.7, 0.4)), (4, (-0.8, 0.5, 0.9))):
+        hand = poses[motion.keys[key].pose]["right_hand"]
+        hand["at"] = [a + b for a, b in zip(hand["at"], off, strict=True)]
+    return spec.parse(motion.model_dump() | {"poses": poses})
+
+
+TRIES = 150
+
+
+def test_repair_makes_a_broken_swing_better():
+    done = repair.repair(broken_swing(), R15, tries=TRIES)
+    assert done.before.flagged and 1 < done.tried <= TRIES
+    assert repair.badness(done.after) < 0.5 * repair.badness(done.before)
+    assert repair.badness(validate.validate(Animator(done.motion, R15))) == pytest.approx(repair.badness(done.after))
+
+
+def test_repair_always_gives_the_same_motion():
+    """Also in another process, where Python orders sets differently."""
+    done = repair.repair(broken_swing(), R15, tries=TRIES)
+    again = repair.repair(broken_swing(), R15, tries=TRIES)
+    assert (again.motion, again.tried, again.complete) == (done.motion, done.tried, done.complete)
+    code = "import test_motion as t; d = t.repair.repair(t.broken_swing(), t.R15, tries=t.TRIES); print(d.tried, d.motion.model_dump_json())"
+    path = os.pathsep.join([str(Path(__file__).parent), str(Path(repair.__file__).parents[2])])
+    other = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True, timeout=120,
+                           env=os.environ | {"PYTHONHASHSEED": "7", "PYTHONPATH": path})
+    assert other.stdout.strip() == f"{done.tried} {done.motion.model_dump_json()}"
+
+
+def test_repair_says_when_it_stopped_early(project):
+    assert not repair.repair(broken_swing(), R15, tries=3).complete
+    (project / "animations").mkdir()
+    (project / "animations" / "s.motion.yaml").write_text(generate.to_yaml(broken_swing(), "x"), encoding="utf-8")
+    result = run("animation", "repair", "s", "--tries", "3", "-C", project)
+    assert "Stopped after 3 versions" in result.output and "--tries 12" in result.output
+
+
+def test_solved_poses_change_nothing():
+    motion, solved = broken_swing(), {}
+    Animator(motion, R15, solved)
+    kept, fresh = Animator(motion, R15, solved), Animator(motion, R15)
+    times = np.linspace(0, motion.duration, 30)
+    for part, at in fresh.at(times).at.items():
+        np.testing.assert_array_equal(kept.at(times).at[part], at)
+    assert kept.short == fresh.short
 
 
 def test_every_finding_has_a_documented_code():
@@ -297,7 +335,7 @@ def test_validate_and_render_commands(project):
     (project / "animations" / "bad.motion.yaml").write_text(json.dumps(pose(joints={"RightElbow": [-70, 0, 0]}) | {"name": "bad"}))
     result = run_json("animation", "validate", "bad", "-C", project, "--json", code=1)
     assert result["status"] == "error" and any(f["code"] == "SF914" for f in result["findings"])
-    fixed = run_json("animation", "repair", "bad", "--seconds", "5", "-C", project, "--json")
+    fixed = run_json("animation", "repair", "bad", "-C", project, "--json")
     assert Path(fixed["comparison"]).is_file() and not any(f["code"] == "SF914" for f in fixed["after"]["findings"])
 
 

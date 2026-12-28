@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
@@ -15,7 +16,7 @@ from .validate import Report, validate
 
 WEIGHT = {"error": 3.0, "warning": 1.0, "info": 0.0}
 SCALE = {"studs": 1.0, "degrees": 1 / 60, "studs/s": 1 / 15, "degrees/s": 1 / 1500, "seconds": 0.0, "joints": 0.0}
-FULL = {"SF919": 0.5}  # counts per finding, whatever its size
+TRIES = 1000
 
 
 def badness(report: Report) -> float:
@@ -44,10 +45,10 @@ def _handles(motion: Motion) -> list[tuple[str, str, int, float]]:
 
 def _shifted(motion: Motion, moves: dict[tuple[str, str, int], float], animator: Animator) -> Motion:
     poses = dict(motion.poses)
-    for name in {m[0] for m in moves}:
+    for name in sorted({m[0] for m in moves}):
         pose = motion.full_pose(name)
         change: dict[str, Any] = {"joints": dict(pose.joints)}
-        for what in {m[1] for m in moves if m[0] == name}:
+        for what in sorted({m[1] for m in moves if m[0] == name}):
             by = np.array([moves.get((name, what, i), 0.0) for i in range(3)])
             if not by.any():
                 continue
@@ -74,12 +75,19 @@ def _shifted(motion: Motion, moves: dict[tuple[str, str, int], float], animator:
     return motion.model_copy(update={"poses": poses})
 
 
-def repair(motion: Motion, rig: Rig, rounds: int = 4, seconds: float = 40.0) -> tuple[Motion, Report, Report, int]:
-    """The changed motion, the reports before and after, and how many versions were tried."""
-    import time
+@dataclass
+class Repair:
+    motion: Motion  # the same object as before when nothing better was found
+    before: Report
+    after: Report
+    tried: int  # versions of the motion that were built and checked
+    complete: bool  # False: `tries` ran out while there was more to try
 
-    started = time.perf_counter()
-    animator = Animator(motion, rig)
+
+def repair(motion: Motion, rig: Rig, rounds: int = 4, tries: int = TRIES) -> Repair:
+    """Stops after a number of versions, never after a time: a slow computer must find the same motion."""
+    solved: dict[str, tuple] = {}
+    animator = Animator(motion, rig, solved)
     before = validate(animator)
     handles = _handles(motion)
     moves: dict[tuple[str, str, int], float] = {}
@@ -87,27 +95,34 @@ def repair(motion: Motion, rig: Rig, rounds: int = 4, seconds: float = 40.0) -> 
 
     def score(moves) -> tuple[float, Report | None]:
         try:
-            report = validate(Animator(_shifted(motion, moves, animator), rig), 30)
+            report = validate(Animator(_shifted(motion, moves, animator), rig, solved), 30)
         except (ValueError, FloatingPointError):
             return np.inf, None
         # Changes cost something, so that nothing moves without a reason.
         return badness(report) + 0.02 * sum((v / first[k]) ** 2 for k, v in moves.items()), report
 
     best, report = score(moves)
-    tried, size = 1, 1.0
+    if report and report.findings:  # start with the poses around the worst moment
+        worst = max(report.findings, key=lambda f: badness(replace(report, findings=[f]))).worst_time
+        away = {k.pose: abs(k.time - worst) for k in sorted(motion.keys, key=lambda k: -abs(k.time - worst))}
+        handles.sort(key=lambda h: away[h[0]])
+    tried, size, complete = 1, 1.0, True
     for _ in range(rounds):
         gained = False
         for p, w, i, step in handles:
-            if badness(report) < 1e-9 or time.perf_counter() - started > seconds:
+            if badness(report) < 1e-9 or not complete:
                 break
             for sign in (1, -1):
+                if tried >= tries:
+                    complete = False
+                    break
                 new = moves | {(p, w, i): moves.get((p, w, i), 0.0) + sign * step * size}
                 value, found = score(new)
                 tried += 1
                 if value < best - 1e-4:
                     best, moves, report, gained = value, new, found, True
                     far = sign * step * size
-                    while badness(report) > 1e-9 and time.perf_counter() - started < seconds:  # go on while it helps
+                    while badness(report) > 1e-9 and tried < tries:  # go on while it helps
                         far *= 1.5
                         new = moves | {(p, w, i): moves[p, w, i] + far}
                         value, found = score(new)
@@ -116,7 +131,7 @@ def repair(motion: Motion, rig: Rig, rounds: int = 4, seconds: float = 40.0) -> 
                             break
                         best, moves, report = value, new, found
                     break
-        if badness(report) < 1e-9:
+        if badness(report) < 1e-9 or not complete:
             break
         size *= 1.0 if gained and size < 0.6 else 0.6
     fixed = parse(_shifted(motion, moves, animator).model_dump(exclude_none=True))
@@ -124,5 +139,5 @@ def repair(motion: Motion, rig: Rig, rounds: int = 4, seconds: float = 40.0) -> 
     if badness(after) >= badness(before):
         if not before.findings:
             raise SnowflakeError.make("SF902", "There is nothing to repair")
-        return motion, before, before, tried
-    return fixed, before, after, tried
+        return Repair(motion, before, before, tried, complete)
+    return Repair(fixed, before, after, tried, complete)
