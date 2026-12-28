@@ -9,20 +9,23 @@ from typing import Any
 
 import numpy as np
 
-from . import curves, material, mesh, simulation, textures
+from . import curves, material, mesh, sims, simulation, textures
 from .cache import Cache, digest, recipe
 from .diagnostics import Diagnostic, SnowflakeError
+from .sims import base
 from .spec import (
     SOUNDS,
     BeamLayer,
     Effect,
     FlipbookLayer,
+    Geometry,
     Glow,
     LightLayer,
     MeshLayer,
     Palette,
     ParticlesLayer,
     ShakeLayer,
+    SimulationLayer,
     SoundLayer,
     SpriteLayer,
     Texture,
@@ -32,6 +35,7 @@ from .spec import (
 MAX_TEXTURE = 1024  # EditableImage limit
 MAX_TRIANGLES = 20_000  # EditableMesh and imported mesh limit
 ITEM_FIELDS = 14  # numbers per particle, see _items
+TRACK_FIELDS = 8  # numbers per thing and frame of a simulation: position, rotation and size
 
 
 # Where body parts are on a standing character, relative to its root. Used when an effect plays at a fixed place.
@@ -116,7 +120,8 @@ class Compiler:
             self.path, self.layer = f"layers.{i}", layer
             handler = {MeshLayer: self.mesh_layer, ParticlesLayer: self.particles_layer,
                        FlipbookLayer: self.flipbook_layer, SpriteLayer: self.sprite_layer,
-                       LightLayer: self.light_layer, BeamLayer: self.beam_layer, TrailLayer: self.trail_layer,
+                       LightLayer: self.light_layer, SimulationLayer: self.simulation_layer,
+                       BeamLayer: self.beam_layer, TrailLayer: self.trail_layer,
                        SoundLayer: self.sound_layer, ShakeLayer: self.shake_layer}[type(layer)]
             ir = handler(layer)
             end = layer_end(ir)
@@ -404,13 +409,26 @@ class Compiler:
         if fps > 30:
             self.warn("SF203", f"Flipbook '{name}' plays at {fps:.0f} fps; Roblox particles stop at 30",
                       path, "Use fewer frames or a longer lifetime")
-        params = {"kind": spec.simulation, "frames": spec.frames, "resolution": size, "seed": self.seed(spec.simulation),
-                  "turbulence": spec.turbulence, "buoyancy": spec.buoyancy}
+        sim = sims.find(spec.simulation, f"{self.path}.simulation")
+        if sim.kind != "flipbook":
+            raise SnowflakeError.make("SF003", f"'{sim.name}' is not flat", f"{self.path}.simulation",
+                                      f"Use a layer of type simulation with simulation: {sim.name}")
+        for wrong in ("frames", "resolution"):
+            if wrong in spec.settings:
+                raise SnowflakeError.make("SF003", f"'{wrong}' is a field of the layer, not a setting", f"{self.path}.settings",
+                                          f"Write {wrong}: {spec.settings[wrong]} next to simulation")
+        given = {"seed": self.seed(sim.name) % 100_000 if sim.name not in ("smoke", "fire") else self.seed(sim.name)}
+        for shared in ("turbulence", "buoyancy"):
+            if shared in sim.settings:
+                given[shared] = getattr(spec, shared)
+        settings = sim.check(given | spec.settings, f"{self.path}.settings") | {"frames": spec.frames, "resolution": size}
+        # Smoke and fire keep the recipe that they had before there were others.
+        params = {"kind": sim.name, **settings} | ({} if sim.name in ("smoke", "fire") else {"code": sims.code()})
         palette = self.palette.model_dump()
         halo = self.halo(glow, (glow.size,) * 4, (glow.size, glow.size)) if glow else None
 
         def make() -> np.ndarray:
-            intensity, alpha = simulation.simulate(**params | {"resolution": 192} if trim else params)
+            intensity, alpha = sim.run(**settings | {"resolution": 192} if trim else settings)
             if trim:
                 intensity, alpha = simulation.trimmed(intensity, alpha, size)
             tones = np.stack([textures.to_rgba(textures.ramp(i, palette), a) for i, a in zip(intensity, alpha)])
@@ -493,6 +511,15 @@ class Compiler:
         out["texture"] = self.flipbook(layer.name, layer, glow, layer.frames / layer.timing.lifetime, f"{self.path}.frames")
         rng = np.random.default_rng([self.seed(layer.name), 5])
         n = layer.count
+        if layer.repeats > 1:
+            if n > 1:
+                raise SnowflakeError.make("SF003", "Use either count or repeats, not both", f"{self.path}.repeats")
+            out |= {"gravity": 0.0, "drag": 0.0, "start": 0.0}
+            n, life = layer.repeats, layer.timing.lifetime
+            out["items"] = self._items(
+                rng, n, t0=layer.timing.start + np.arange(n) * life, life=np.full(n, life), pos=np.zeros((n, 3)),
+                vel=np.zeros((n, 3)), size=np.full(n, layer.size * (1 + 2 * glow.size if glow else 1)), spin=0.0, angle=0.0)
+            return out
         phi = (np.arange(n) + rng.uniform(0, 0.9, n)) / n * 2 * np.pi
         radius = layer.spawn_radius * rng.uniform(0.5, 1, n)
         pos = np.stack([np.sin(phi) * radius, np.zeros(n), np.cos(phi) * radius], 1)
@@ -517,6 +544,81 @@ class Compiler:
             np.random.default_rng(0), 1, t0=np.array([layer.timing.start]), life=np.array([layer.timing.lifetime]),
             pos=np.zeros((1, 3)), vel=np.zeros((1, 3)),
             size=np.array([layer.size * (1 + 2 * glow.size if glow else 1)]), spin=0.0, angle=0.0)
+        return out
+
+    def playback(self, layer: SimulationLayer, tex_id: str, frames: int, seconds: float, loop: bool) -> dict[str, Any]:
+        """What every recording has in common."""
+        if layer.repeats > 1 and not loop:
+            self.warn("SF207", f"'{layer.simulation}' does not end the way it begins, so '{layer.name}' jumps when it repeats",
+                      f"{self.path}.repeats", "Use repeats: 1")
+        play = (layer.lifetime or seconds) * layer.repeats
+        out = self.common(layer, "take", layer.animation, [(0, 1.0)]) | {
+            "texture": tex_id, "start": layer.start, "life": play + layer.hold, "repeats": layer.repeats, "frames": frames,
+            "closed": loop}
+        if layer.hold:
+            out["played"] = round(play / (play + layer.hold), 6)  # the share of its life after which it stands still
+        out["scale"] = [round(x * layer.scale, 5) for x in out["scale"]]
+        return out
+
+    def flat_simulation(self, layer: SimulationLayer, sim: sims.Simulation) -> dict[str, Any]:
+        """Lies on the ground: one square for every frame, each showing its own part of the sheet."""
+        settings = sim.check(layer.settings, f"{self.path}.settings")
+        seconds = layer.lifetime or sim.usage.seconds
+        rest = {k: v for k, v in layer.settings.items() if k not in ("frames", "resolution")}
+        spec = FlipbookLayer(name=layer.name, type="flipbook", simulation=sim.name, settings=rest, frames=settings["frames"],
+                             resolution=settings["resolution"])
+        glow = self.glow(layer)
+        tex_id = self.flipbook(layer.name, spec, glow, spec.frames / seconds, f"{self.path}.settings.frames")
+        tex = self.build.textures[tex_id]
+        out = self.playback(layer, tex_id, spec.frames, seconds, sim.usage.loop)
+        half = layer.size / 2 * (1 + 2 * glow.size if glow else 1)
+        square = mesh.plane(half * 2)
+        ids = []
+        for i in range(spec.frames):
+            u, v = i % tex.cols, i // tex.cols
+            uvs = (square.uvs + [u, v]) / [tex.cols, tex.rows]
+            ids.append(self.add_mesh(f"{layer.name}_{i + 1:03d}", ["cell", half, i, tex.cols, tex.rows],
+                                     mesh.Mesh(square.vertices, uvs, square.faces)))
+        return out | {"mesh": ids[0], "meshes": ids}
+
+    def simulation_layer(self, layer: SimulationLayer) -> dict[str, Any]:
+        """Plays a recording: one mesh after the other, or pieces and points that follow their tracks."""
+        sim = sims.find(layer.simulation, f"{self.path}.simulation")
+        if sim.kind == "flipbook":
+            return self.flat_simulation(layer, sim)
+        given = {"seed": self.seed(layer.name) % 100_000, **layer.settings}
+        settings = sim.check(given, f"{self.path}.settings")
+        for name, share in (("segments", self.q.segments), ("detail", self.q.segments), ("count", self.q.particles)):
+            if name in settings and share != 1:
+                low = base.LIMITS[name][0]
+                settings[name] = type(settings[name])(max(low, settings[name] * share))
+        key = {"kind": "take", "code": sims.code(), "simulation": sim.name, "settings": settings}
+        take = sims.Take.unpack(self.cache.get(key, lambda: sim.run(**settings).pack()))
+        points = take.tracks is not None and not take.meshes
+        halo = None
+        if points and layer.geometry == "sprite" and (glow := self.glow(layer)):
+            halo = self.halo(glow, (glow.size,) * 4, (glow.size, glow.size))
+        tex_id = self.texture(layer.name, layer.texture, layer.geometry if points else "simulation", halo)
+        out = self.playback(layer, tex_id, take.frames, take.duration, take.loop)
+        if self.build.textures[tex_id].rgba[..., 3].min() > 250:
+            out["solid"] = True  # drawn like any other part while it is not fading
+        if tex_id in self.maps:
+            out["maps"] = self.maps[tex_id]
+        meshes = take.meshes
+        if points and layer.geometry != "sprite":
+            shape = Geometry(shape=layer.geometry, radius=0.5, **({"height": 2.0} if layer.geometry == "crystal" else {}))
+            meshes = [mesh.build(shape, self.seed(layer.name))[0]]
+        ids = []
+        for i, m in enumerate(meshes):
+            ids.append(self.add_mesh(f"{layer.name}_{i + 1:03d}" if len(meshes) > 1 else layer.name,
+                                     ["take", digest(key), i] if take.meshes else ["take", layer.geometry, self.seed(layer.name)], m))
+        if ids:
+            out |= {"mesh": ids[0], "meshes": ids}
+        if take.tracks is not None:
+            out["things"] = take.tracks.shape[1]
+            out["tracks"] = [round(float(x), 3) for x in take.tracks.ravel()]
+        self.decide(layer.name, {"mesh": "mesh for every frame", "pieces": "moving pieces", "points": "moving points"}[sim.kind],
+                    f"{take.frames} frames at {take.fps:g} per second" + (f", {out['things']} things" if "things" in out else ""))
         return out
 
     def light_layer(self, layer: LightLayer) -> dict[str, Any]:
@@ -615,7 +717,7 @@ def statistics(build: Build) -> dict[str, Any]:
     drawn = np.zeros(len(times), int)
     layered = np.zeros(len(times))  # translucent area on screen, in square studs
     for ir in build.layers:
-        if ir["kind"] not in ("mesh", "particles"):
+        if ir["kind"] not in ("mesh", "particles", "take"):
             continue
         scale = np.array([[abs(curves.lookup(ir["scale"], t, 3, c)) for c in range(3)] for t in np.linspace(0, 1, 33)])
         peak = scale.max(0)
@@ -626,6 +728,17 @@ def statistics(build: Build) -> dict[str, Any]:
             drawn += alive.sum(1) * (tris[ir["mesh"]] if "mesh" in ir else 2)
             if "mesh" not in ir:
                 layered += (alive * (rows[:, 8] * peak[0]) ** 2).sum(1)
+        elif ir["kind"] == "take":
+            alive = (times >= ir["start"]) & (times < ir["start"] + ir["life"])
+            if "things" not in ir:
+                drawn += alive * max(tris[m] for m in ir["meshes"])
+                continue
+            meshes = ir.get("meshes", [])
+            drawn += alive * (sum(tris[meshes[i % len(meshes)]] for i in range(ir["things"])) if meshes else 2 * ir["things"])
+            particles += alive * (0 if meshes else ir["things"])
+            if not meshes:
+                sizes = np.array(ir["tracks"]).reshape(ir["frames"], -1, TRACK_FIELDS)[..., 7]
+                layered += alive * float((sizes**2).sum(1).max()) * peak[0] ** 2
         else:
             alive = (times >= ir["start"]) & (times < ir["start"] + ir["life"])
             drawn += alive * tris[ir["mesh"]]

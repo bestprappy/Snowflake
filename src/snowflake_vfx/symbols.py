@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .noise import fbm, smoothstep
+from .noise import fbm, smoothstep, worley
 from .textures import _cells, _polar, generator
 
 
@@ -218,3 +218,87 @@ def gen_lash(u, v, rng, s):
     body = 1 - smoothstep(0.62, 1.0, d)
     core = np.exp(-((d / 0.24) ** 2)) * smoothstep(0.15, 0.6, along)
     return np.clip(0.34 + 0.62 * core, 0, 1), np.clip(body, 0, 1)
+
+
+# The next three are for simulated materials. Their picture lies on the mesh by direction, like the light on a ball: the
+# top of the picture is what faces up, the middle what faces the viewer.
+
+
+def _ball(u, v):
+    x, y = (u - 0.5) / 0.47, (0.5 - v) / 0.47
+    r = np.sqrt(x * x + y * y)
+    return x, y, np.clip(r, 0, 1)
+
+
+@generator
+def gen_liquid(u, v, rng, s):
+    # Clear in the middle, bright at the rim, with a sharp reflection of the sky.
+    x, y, r = _ball(u, v)
+    ripple = 0.05 * fbm(u, v, _cells(5, s), _cells(5, s), rng, 3)
+    rim = smoothstep(0.55, 1.0, r + ripple)
+    sky = smoothstep(0.30, 1.0, y + ripple * 2) * 0.14
+    shine = np.exp(-(((x + 0.32) / 0.16) ** 2 + ((y - 0.48) / 0.10) ** 2)) + 0.5 * np.exp(-(((x - 0.35) / 0.08) ** 2 + ((y - 0.2) / 0.06) ** 2))
+    i = np.clip(0.22 + 0.16 * (1 - r) + sky + 0.40 * rim * (0.55 + 0.35 * y) + shine, 0, 1)
+    return i, np.clip(0.50 + 0.45 * rim + shine, 0, 1)
+
+
+@generator
+def gen_lava(u, v, rng, s):
+    # Plates of dark crust that float on something glowing.
+    n = _cells(9, s)
+    bend = 0.03 * fbm(u, v, n, n, rng, 3)
+    _, seam, _ = worley((u + bend) % 1, (v - bend) % 1, n, n, rng)
+    seam = 2 * seam + 0.10 * fbm(u, v, n * 3, n * 3, rng, 3)
+    hot = np.clip(0.5 + 0.9 * fbm(u, v, 3, 3, rng, 3), 0, 1)
+    glow = 1 - smoothstep(0.02, 0.20 + 0.30 * hot, seam)
+    crust = 0.10 + 0.12 * fbm(u, v, n * 4, n * 4, rng, 3) + 0.26 * hot
+    return np.clip(np.maximum(crust, glow * (0.62 + 0.38 * hot)), 0, 1), np.ones_like(u)
+
+
+@generator
+def gen_matte(u, v, rng, s):
+    # Dry material: lit from above, dark below, with fine grain.
+    x, y, r = _ball(u, v)
+    grain = fbm(u, v, _cells(40, s), _cells(40, s), rng, 2)
+    light = np.clip(0.45 + 0.38 * y - 0.16 * x - 0.12 * r, 0.05, 0.9)
+    return np.clip(light + 0.12 * grain, 0, 1), np.ones_like(u)
+
+
+@generator
+def gen_water(u, v, rng, s):
+    # The net of light that the sun draws on moving water.
+    n = _cells(9, s)
+    bend_u, bend_v = 0.035 * fbm(u, v, n, n, rng, 3), 0.035 * fbm(u, v, n, n, rng, 3)
+    net = 0.0
+    for k, share in ((n, 0.75), (n * 2, 0.4)):
+        _, seam, _ = worley((u + bend_u) % 1, (v + bend_v) % 1, k, k, rng)
+        net = net + share * (1 - smoothstep(0.0, 0.30, 2 * seam)) ** 2.2
+    deep = 0.34 + 0.22 * fbm(u, v, 3, 3, rng, 3)
+    foam = smoothstep(0.18, 0.45, fbm(u, v, _cells(6, s), _cells(6, s), rng, 5)) * 0.18
+    i = np.clip(deep + 0.55 * net + foam, 0, 1)
+    return i, np.clip(0.74 + 0.4 * net + foam, 0, 1)
+
+
+@generator
+def gen_leaf(u, v, rng, s):
+    # One leaf that points up, with a middle rib and veins.
+    x, y = (u - 0.5) * 2, 1 - v
+    wide = 0.62 * np.sin(np.pi * np.clip(y - 0.08, 0, 1) ** 0.8) ** 0.8 * (y > 0.08)
+    wide = wide * (1 + 0.10 * np.sin(y * 60 * s))
+    d = np.abs(x) / np.maximum(wide, 1e-3)
+    body = 1 - smoothstep(0.88, 1.0, d)
+    rib = np.exp(-((x / 0.025) ** 2)) * (y < 0.94)
+    veins = np.exp(-(((np.abs(x) * 0.8 - y * 1.0) * 7 % 1 - 0.5) / 0.08) ** 2) * smoothstep(1.0, 0.3, d)
+    tone = 0.42 + 0.20 * (1 - d) + 0.12 * fbm(u, v, 6, 6, rng, 3)
+    stem = (np.abs(x) < 0.03) * (y < 0.12)
+    return np.clip(tone + 0.28 * rib + 0.12 * veins, 0, 1), np.clip(np.maximum(body, stem), 0, 1)
+
+
+@generator
+def gen_bark(u, v, rng, s):
+    # Fibres that run along a stem, lighter on top.
+    n = _cells(10, s)
+    fibre = fbm(u, v * 0.5, n, 2, rng, 4)
+    knots = fbm(u, v, _cells(4, s), _cells(6, s), rng, 3)
+    light = 0.5 + 0.5 * np.cos(2 * np.pi * (u - 0.3))
+    return np.clip(0.30 + 0.26 * light + 0.45 * fibre + 0.18 * knots, 0, 1), np.ones_like(u)

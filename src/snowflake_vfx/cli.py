@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+import inspect as inspect_module
 import json
 import os
 import platform
@@ -30,6 +32,7 @@ from . import (
     optimize,
     render,
     roblox,
+    sims,
     simulation,
     spec,
     studio,
@@ -40,6 +43,7 @@ from .build import Result, png_bytes
 from .cache import Cache
 from .diagnostics import CODES, Diagnostic, SnowflakeError
 from .project import AURA_PARTS, AURAS, MATERIALS, TEMPLATES, mix
+from .sims import SIMULATIONS, Simulation
 
 
 def choices(name: str, values) -> type[Enum]:
@@ -50,10 +54,10 @@ Quality = choices("Quality", compiler.QUALITIES)
 TextureKind = choices("TextureKind", get_args(spec.TextureKind))
 MaskKind = choices("MaskKind", get_args(spec.MaskKind))
 ShapeKind = choices("ShapeKind", [s for s in get_args(spec.ShapeKind) if s != "contour"])
-SimKind = choices("SimKind", ["smoke", "fire"])
+SimKind = choices("SimKind", SIMULATIONS)
 Target = choices("Target", ["roblox"])
 Method = choices("Method", ["alpha-contour", "quad"])
-Output = choices("Output", ["flipbook", "frames"])
+Output = choices("Output", ["effect", "flipbook", "frames"])
 Format = choices("Format", ["text", "json"])
 Camera = choices("Camera", render.CAMERAS)
 
@@ -368,32 +372,108 @@ def mesh_from_texture(
                 area_ratio=round(report.area_ratio, 4))
 
 
+def _settings(pairs: list[str] | None) -> dict[str, Any]:
+    """NAME=VALUE pairs, with the values read like YAML."""
+    import yaml
+
+    out = {}
+    for pair in pairs or []:
+        name, sign, value = pair.partition("=")
+        if not (sign and name.strip()):
+            raise SnowflakeError.make("SF005", f"Cannot read '{pair}'", hint="Write --set NAME=VALUE, such as --set pieces=50")
+        out[name.strip()] = yaml.safe_load(value)
+    return out
+
+
+def simulation_effect(sim: Simulation, name: str, settings: dict[str, Any], palette: dict[str, Any] | None,
+                      seed: int, lifetime: float | None = None) -> dict[str, Any]:
+    """An effect file that shows one simulation in the way that suits it."""
+    use, look = sim.usage, copy.deepcopy(sim.look)
+    colors = {**look.pop("palette", spec.Palette().model_dump(exclude_none=True)), **(palette or {})}
+    checked = sim.check(settings)
+    layer: dict[str, Any] = {"name": sim.name}
+    place: dict[str, Any] = {"position": list(use.at)}
+    if sim.kind == "flipbook":
+        seconds, loop, times = lifetime or use.seconds, use.loop, 3
+        rest = {k: v for k, v in settings.items() if k not in ("frames", "resolution")}
+        if use.way == "billboard":
+            layer |= {"type": "flipbook", "simulation": sim.name, "frames": checked["frames"],
+                      "resolution": checked["resolution"], "settings": rest, "timing": {"lifetime": seconds}, "size": use.size}
+        else:
+            layer |= {"type": "simulation", "simulation": sim.name, "settings": settings, "lifetime": seconds, "size": use.size}
+            if use.way == "wall":
+                place["rotation"] = [90, 0, 0]
+    else:
+        take = sim.run(**checked)
+        seconds, loop = lifetime or take.duration, take.loop
+        times = max(1, round(4 / seconds))
+        layer |= {"type": "simulation", "simulation": sim.name, "settings": settings, "lifetime": round(seconds, 4)}
+    if not layer["settings"]:
+        layer.pop("settings")
+    if loop:
+        layer["repeats"] = times
+    elif use.hold and layer["type"] == "simulation":
+        layer["hold"] = use.hold
+        look.setdefault("animation", {"opacity": [[0, 1], [0.85, 1], [1, 0]]})
+    if use.attach != "root":
+        layer["attach"] = use.attach
+    layer |= {"transform": place, **look}
+    whole = seconds * times if loop else seconds + layer.get("hold", 0)
+    return {"version": 1, "name": name, "target": "roblox", "seed": seed, "duration": round(whole, 4),
+            **({"loop": True} if loop else {}), "palette": colors, "layers": [layer]}
+
+
 @command(app)
 def simulate(
-    kind: Annotated[SimKind, typer.Argument(help="What to simulate")],
-    name: Annotated[str, typer.Argument(help="Output name")],
-    duration: Annotated[float, typer.Option(min=0.05, max=10, help="Seconds")] = 1.0,
-    fps: Annotated[float, typer.Option(min=1, max=60)] = 16,
-    resolution: Annotated[int, typer.Option(min=16, max=1024, help="Pixels per frame")] = 256,
-    turbulence: Annotated[float, typer.Option(min=0, max=4)] = 1.0,
-    buoyancy: Annotated[float, typer.Option(min=-4, max=4)] = 1.0,
+    kind: Annotated[SimKind, typer.Argument(help="What to simulate, see `snowflake simulations`", metavar="KIND")],
+    name: Annotated[str, typer.Argument(help="Name of the effect or picture")],
+    settings: Annotated[list[str] | None, typer.Option("--set", "-s", help="A setting as NAME=VALUE, see `snowflake "
+                                                       "simulations KIND`. Repeat it for more")] = None,
+    duration: Annotated[float | None, typer.Option(min=0.05, max=10, help="Seconds for one playback")] = None,
+    fps: Annotated[float, typer.Option(min=1, max=60, help="Pictures per second of a flat simulation")] = 16,
+    resolution: Annotated[int, typer.Option(min=16, max=1024, help="Pixels per frame of a flat simulation")] = 256,
+    turbulence: Annotated[float | None, typer.Option(min=0, max=4)] = None,
+    buoyancy: Annotated[float | None, typer.Option(min=-4, max=4)] = None,
     seed: Seed = 0, palette: PaletteOpt = None,
-    output: Annotated[Output, typer.Option(help="One sheet, or a PNG per frame")] = Output.flipbook,
-    out: Annotated[Path, typer.Option("--out", "-o")] = Path("build/simulations"),
-    force: Force = False, json_out: JsonFlag = False,
+    output: Annotated[Output | None, typer.Option(help="An effect file, one sheet of pictures, or a PNG per frame. smoke and "
+                                                  "fire make a sheet unless told otherwise, all others an effect")] = None,
+    out: Annotated[Path, typer.Option("--out", "-o", help="Folder for pictures")] = Path("build/simulations"),
+    project: Root = Path("."), force: Force = False, json_out: JsonFlag = False,
 ):
-    """Run a fluid simulation and bake it into flipbook frames."""
-    frames = round(duration * fps)
+    """Simulate water, cloth, breaking things, explosions and much more, and make an effect or pictures of it."""
+    import yaml
+
+    sim = sims.find(kind.value)
+    given = _settings(settings)
+    for key, value in (("turbulence", turbulence), ("buoyancy", buoyancy)):
+        if value is not None:
+            given[key] = value
+    wanted = output.value if output else "flipbook" if sim.name in ("smoke", "fire") else "effect"
+    if wanted == "effect":
+        data = simulation_effect(sim, name, given, parse_palette(palette) if palette else None, seed, duration)
+        path = _write_effect(yaml.safe_dump(data, sort_keys=False, default_flow_style=None, allow_unicode=True, width=110),
+                             name, project, force)
+        if json_out:
+            return emit({"status": "success", "effect": name, "simulation": sim.name, "path": str(path),
+                         "duration": data["duration"], "loop": data.get("loop", False)})
+        return say(f"Created {path}\nNext: snowflake render {name}")
+    if sim.kind != "flipbook":
+        raise SnowflakeError.make("SF005", f"'{sim.name}' is not flat, so it cannot be saved as pictures",
+                                  hint="Leave out --output to make an effect file")
+    frames = given.pop("frames", None) or round((duration or (1.0 if sim.name in ("smoke", "fire") else sim.usage.seconds)) * fps)
     if not 2 <= frames <= 64:
-        raise SnowflakeError.make("SF005", f"{duration:g}s at {fps:g} fps is {frames} frames; use 2 to 64")
+        raise SnowflakeError.make("SF005", f"{frames} frames; use 2 to 64", hint="Change --duration or --fps")
+    resolution = given.pop("resolution", resolution)
     cols, rows, size = simulation.sheet_layout(frames, resolution)
-    if output.value == "frames":
+    if wanted == "frames":
         size = resolution
-    i, a = simulation.simulate(kind.value, frames, size, seed, turbulence, buoyancy)
+    i, a = sim.run(**sim.check({"seed": seed, **given, "frames": frames, "resolution": size}))
     colors = parse_palette(palette)
+    if not palette:
+        colors |= sim.look.get("palette", {}) if sim.name not in ("smoke", "fire") else {}
     tones = np.stack([textures.to_rgba(textures.ramp(x, colors), y) for x, y in zip(i, a)])
     warnings = []
-    if output.value == "flipbook":
+    if wanted == "flipbook":
         paths = [out / f"{name}.png"]
         write_file(paths[0], png_bytes(simulation.pack(tones, cols, rows)), force)
         if size < resolution:
@@ -410,6 +490,37 @@ def simulate(
         + (f" in a {cols}x{rows} grid)" if len(paths) == 1 else ")"))
     for d in warnings:
         say(describe(d))
+
+
+KINDS = {"mesh": "Changing shapes", "pieces": "Moving pieces", "points": "Moving sprites", "flipbook": "Flat pictures"}
+
+
+@command(app)
+def simulations(name: Annotated[str | None, typer.Argument(help="Show the settings of this one")] = None,
+                json_out: JsonFlag = False):
+    """List everything that can be simulated, or the settings of one simulation."""
+    if name:
+        sim = sims.find(name)
+        settings = sim.describe()
+        if json_out:
+            return emit({"status": "success", "simulation": name, "kind": sim.kind, "about": sim.about, "settings": settings})
+        say(f"{name}: {sim.about}")
+        if sim.run.__doc__:
+            say(inspect_module.cleandoc(sim.run.__doc__))
+        say()
+        for key, what in settings.items():
+            low, high = what.get("range", (None, None))
+            note = ", ".join(map(str, what["choices"])) if "choices" in what else f"{low:g} to {high:g}" if low is not None else ""
+            say(f"  {key:<12} {json.dumps(what['default']):<18} {note}".rstrip())
+        return say(f"\nExample: snowflake simulate {name} my_{name}")
+    if json_out:
+        return emit({"status": "success", "simulations": {n: {"kind": s.kind, "about": s.about} for n, s in SIMULATIONS.items()}})
+    for kind, title in KINDS.items():
+        say(f"{title}")
+        for n, sim in SIMULATIONS.items():
+            if sim.kind == kind:
+                say(f"  {n:<16}{sim.about}")
+    say("\nNext: snowflake simulations NAME, then snowflake simulate NAME my_effect")
 
 
 # --- Building ---

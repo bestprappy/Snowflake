@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local ITEM_FIELDS = 14
+local TRACK_FIELDS = 8 -- numbers per thing and frame of a simulation: position, rotation, size
 -- Roblox only blends soft alpha edges on a mesh when the part itself is slightly transparent.
 local MIN_TRANSPARENCY = 0.02
 
@@ -237,7 +238,7 @@ function Runtime:_makePart(layer, meshContent)
 			MetalnessMap = maps.metalness and self.images[maps.metalness],
 		})
 	end)
-	surface.AlphaMode = Enum.AlphaMode.Transparency
+	surface.AlphaMode = if layer.solid then Enum.AlphaMode.Overlay else Enum.AlphaMode.Transparency
 	surface.Color = Color3.fromRGB(layer.color[1], layer.color[2], layer.color[3])
 	surface.EmissiveStrength = layer.brightness
 	surface.Parent = part
@@ -416,6 +417,26 @@ function Runtime:_makeRig()
 					slot.items[i] = board
 				end
 			end
+		elseif layer.kind == "take" then
+			slot.items = {}
+			if layer.meshes then
+				-- One part per frame, or one per moving piece.
+				local templates = {}
+				for i = 1, layer.things or #layer.meshes do
+					local id = layer.meshes[(i - 1) % #layer.meshes + 1]
+					local template = templates[id]
+					local part = if template then template:Clone() else self:_makePart(layer, self.meshes[id])
+					templates[id] = part
+					local center = self.data.meshes[id].center
+					slot.items[i] = { part = part, size = part.Size, center = Vector3.new(center[1], center[2], center[3]) }
+				end
+			else
+				for i = 1, layer.things do
+					local board = self:_makeBillboard(layer)
+					board.anchor.Parent = root
+					slot.items[i] = board
+				end
+			end
 		elseif layer.kind == "light" then
 			local anchor = Instance.new("Attachment")
 			anchor.Name = layer.name
@@ -543,6 +564,85 @@ local function updateParticles(data, rig, slot, time: number, dim: number)
 				item.label.ImageRectOffset =
 					Vector2.new((f % info.cols) * info.width / info.cols, (f // info.cols) * info.height / info.rows)
 			end
+			item.gui.Enabled = true
+		end
+	end
+end
+
+local function hideItem(item)
+	if item.part then
+		item.part.Parent = nil
+	else
+		item.gui.Enabled = false
+	end
+end
+
+-- A recorded simulation: one mesh after the other, or things that follow their tracks.
+local function updateTake(rig, slot, t: number, dim: number)
+	local layer = slot.layer
+	local items = slot.items
+	if t < 0 or t >= 1 then
+		for _, item in items do
+			hideItem(item)
+		end
+		return
+	end
+	local scale = Vector3.new(
+		sampleTrack(layer.scale, t, 3, 0),
+		sampleTrack(layer.scale, t, 3, 1),
+		sampleTrack(layer.scale, t, 3, 2)
+	):Max(Vector3.one * 0.001)
+	local opacity = sampleTrack(layer.opacity, t, 1, 0) * dim
+	local frame = slot.origin
+		* layerFrame(layer)
+		* CFrame.new(moved(layer, t))
+		* CFrame.Angles(0, sampleTrack(layer.spin, t, 1, 0), 0)
+	local transparency = if layer.solid and opacity >= 0.999 then 0 else math.max(MIN_TRANSPARENCY, 1 - opacity)
+	local played = t / (layer.played or 1)
+	local at = (if played < 1 then (played * layer.repeats) % 1 else 1) * layer.frames
+	local now = math.min(math.floor(at), layer.frames - 1)
+	if not layer.things then
+		for i, item in items do
+			if i ~= now + 1 then
+				hideItem(item)
+			end
+		end
+		local item = items[now + 1]
+		item.part.Size = item.size * scale
+		item.part.CFrame = frame * CFrame.new(item.center * scale)
+		item.part.Transparency = transparency
+		item.part.Parent = rig.folder
+		return
+	end
+	local after = if layer.closed then (now + 1) % layer.frames else math.min(now + 1, layer.frames - 1)
+	local share = at - now
+	local tracks = layer.tracks
+	for i, item in items do
+		local a = (now * layer.things + i - 1) * TRACK_FIELDS
+		local b = (after * layer.things + i - 1) * TRACK_FIELDS
+		if tracks[a + 8] <= 0 or tracks[b + 8] <= 0 then
+			hideItem(item)
+			continue
+		end
+		local function mix(k: number): number
+			return tracks[a + k] + (tracks[b + k] - tracks[a + k]) * share
+		end
+		local position = Vector3.new(mix(1), mix(2), mix(3)) * scale
+		local size = mix(8)
+		if item.part then
+			local x, y, z, w = mix(4), mix(5), mix(6), mix(7)
+			local length = math.sqrt(x * x + y * y + z * z + w * w)
+			local grown = scale * size
+			item.part.Size = item.size * grown
+			item.part.CFrame = frame
+				* CFrame.new(position.X, position.Y, position.Z, x / length, y / length, z / length, w / length)
+				* CFrame.new(item.center * grown)
+			item.part.Transparency = transparency
+			item.part.Parent = rig.folder
+		else
+			item.anchor.WorldPosition = (frame * CFrame.new(position)).Position
+			item.gui.Size = UDim2.fromScale(size * scale.X, size * scale.Y)
+			item.label.ImageTransparency = 1 - opacity
 			item.gui.Enabled = true
 		end
 	end
@@ -747,6 +847,8 @@ function Runtime:_update(rig, time: number, speed: number?, dim: number, ending:
 		local age, round = phase(data, time - layer.start)
 		if kind == "mesh" then
 			updateMesh(rig, slot, data.meshes[layer.mesh], age / layer.life, dim)
+		elseif kind == "take" then
+			updateTake(rig, slot, age / layer.life, dim)
 		elseif kind == "light" then
 			updateLight(slot, age / layer.life, dim)
 		elseif kind == "beam" then

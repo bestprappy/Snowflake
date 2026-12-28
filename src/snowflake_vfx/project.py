@@ -145,6 +145,9 @@ def _palette(child: Effect, at: EffectLayer, parent: Effect, own: Palette | None
 def _looped(layer: Any, child: float, parent: float) -> list[Any]:
     """A layer of a looping effect inside a loop that takes another time, without a gap."""
     ratio = parent / child
+    if layer.type == "flipbook" and layer.repeats > 1:
+        many = max(1, round(layer.repeats * ratio))
+        return [layer.model_copy(update={"repeats": many, "timing": layer.timing.model_copy(update={"lifetime": parent / many})})]
     if layer.type in ("particles", "flipbook") or getattr(layer, "copies", 1) > 1:
         many = "copies" if layer.type == "mesh" else "count"
         change = {many: max(1, round(getattr(layer, many) * ratio))}
@@ -155,6 +158,8 @@ def _looped(layer: Any, child: float, parent: float) -> list[Any]:
             change["timing"] = layer.timing.model_copy(update={"lifetime": parent})
         return [layer.model_copy(update=change)]
     rounds = max(1, round(ratio))
+    if layer.type == "simulation" and layer.lifetime and abs(layer.lifetime * layer.repeats - child) < 1e-3:
+        return [layer.model_copy(update={"repeats": layer.repeats * rounds, "lifetime": parent / rounds / layer.repeats})]
     if "timing" not in type(layer).model_fields or layer.timing.lifetime < child - 1e-6:
         return [layer.model_copy(update={"name": f"{layer.name}_{i + 1}" if i else layer.name, **_later(layer, i * parent / rounds)})
                 for i in range(rounds)]
@@ -230,6 +235,7 @@ def euler(m: np.ndarray) -> tuple[float, float, float]:
 LENGTHS = {
     "mesh": (), "particles": ("velocity", "gravity", "size", "spawn_radius", "area_height", "floor", "toward_camera"),
     "flipbook": ("size", "spawn_radius", "toward_camera"), "sprite": ("size", "toward_camera"), "light": ("range",),
+    "simulation": ("scale", "toward_camera"),
     "beam": ("start_point", "end_point", "bend", "width", "end_width"), "trail": ("width", "path"), "sound": (),
     "camera_shake": ("strength", "range"),
 }

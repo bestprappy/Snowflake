@@ -83,7 +83,7 @@ def _knobs(effect: Effect) -> dict[str, tuple[str, list[int]]]:
         if texture := _texture_of(layer):
             groups.setdefault(digest(["texture", texture.model_dump()]), ("texture", []))[1].append(i)
         if layer.type == "flipbook":
-            key = [layer.simulation, layer.frames, layer.resolution, layer.turbulence, layer.buoyancy]
+            key = [layer.simulation, layer.settings, layer.frames, layer.resolution, layer.turbulence, layer.buoyancy]
             groups.setdefault(digest(["flipbook", key]), ("flipbook", []))[1].append(i)
         if layer.type == "mesh" and layer.geometry.shape in ("arc", "ring", "cone", "cylinder"):
             groups.setdefault(digest(["segments", layer.geometry.model_dump()]), ("segments", []))[1].append(i)

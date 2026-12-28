@@ -23,6 +23,7 @@ CODES: dict[str, str] = {
     "SF204": "Flipbook was reduced to fit one texture sheet",
     "SF205": "Requested blending is not available for this Roblox representation",
     "SF206": "Contour mesh misses part of the visible texture",
+    "SF207": "A simulation that does not loop is repeated",
     "SF301": "Triangle budget exceeded",
     "SF302": "Package size budget exceeded",
     "SF303": "Active particle budget exceeded",

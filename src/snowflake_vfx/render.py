@@ -13,8 +13,9 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 from . import curves
-from .compiler import Build, item_rows
+from .compiler import TRACK_FIELDS, Build, item_rows
 from .mesh import rotation
+from .sims.base import matrices
 
 CAMERAS = {  # eye, target; the character stands at the origin and faces -Z
     "third_person": ((6.0, 6.0, 12.5), (0, 0.3, -5.5)),
@@ -128,6 +129,9 @@ class Renderer:
                 yield (verts, uvs, m.mesh.faces, self.textures[ir["texture"]], tint, curves.lookup(ir["opacity"], t),
                        gain, m.mesh.normals @ rot.T)
                 continue
+            if ir["kind"] == "take":
+                yield from self._take(ir, time, base_rot, base_pos, tint, gain)
+                continue
             tex = self.build.textures[ir["texture"]]
             for row in item_rows(ir):
                 age = self.age(time - row[0])
@@ -146,17 +150,56 @@ class Renderer:
                     yield (((m.vertices + pivot) * size) @ rot.T + center, m.uvs, m.faces, self.textures[ir["texture"]], tint,
                            opacity, gain, m.normals @ rot.T)
                 else:
-                    c, s = math.cos(angle), math.sin(angle)  # clockwise on screen, like GuiObject.Rotation
-                    corners = np.array([[-.5, .5], [.5, .5], [.5, -.5], [-.5, -.5]]) * size[:2]
-                    corners = corners @ np.array([[c, -s], [s, c]])
-                    verts = center + corners @ self.view[:2]
-                    if "toward" in ir:
-                        verts = self.eye + (verts - self.eye) * max(1 - ir["toward"] / np.linalg.norm(center - self.eye), 0.05)
+                    verts = self.facing(center, size[0], size[1], angle, ir.get("toward", 0))
                     f = min(int(t * tex.frames), tex.frames - 1)
                     u0, v0 = (f % tex.cols) / tex.cols, (f // tex.cols) / tex.rows
                     u1, v1 = u0 + 1 / tex.cols, v0 + 1 / tex.rows
                     yield (verts, np.array([[u0, v0], [u1, v0], [u1, v1], [u0, v1]]), np.array([[0, 1, 2], [0, 2, 3]]),
                            self.textures[ir["texture"]], tint, opacity, gain, None)
+
+    def facing(self, center: np.ndarray, width: float, height: float, angle: float, toward: float) -> np.ndarray:
+        """The corners of a sprite that faces the camera."""
+        c, s = math.cos(angle), math.sin(angle)  # clockwise on screen, like GuiObject.Rotation
+        corners = np.array([[-.5, .5], [.5, .5], [.5, -.5], [-.5, -.5]]) * [width, height]
+        verts = center + corners @ np.array([[c, -s], [s, c]]) @ self.view[:2]
+        if toward:
+            verts = self.eye + (verts - self.eye) * max(1 - toward / np.linalg.norm(center - self.eye), 0.05)
+        return verts
+
+    def _take(self, ir, time, base_rot, base_pos, tint, gain):
+        t = self.age(time - ir["start"]) / ir["life"]
+        if not 0 <= t < 1:
+            return
+        scale = np.array([curves.lookup(ir["scale"], t, 3, c) for c in range(3)])
+        opacity = curves.lookup(ir["opacity"], t)
+        rot = base_rot @ rotation(0, curves.lookup(ir["spin"], t), 0)
+        origin = base_pos + base_rot @ self.moved(ir, t)
+        played = t / ir.get("played", 1)
+        at = ((played * ir["repeats"]) % 1 if played < 1 else 1) * ir["frames"]
+        now = min(int(at), ir["frames"] - 1)
+        tex = self.textures[ir["texture"]]
+        if "things" not in ir:
+            m = self.build.meshes[ir["meshes"][now]]
+            yield (((m.mesh.vertices + m.center) * scale) @ rot.T + origin, m.mesh.uvs, m.mesh.faces, tex, tint, opacity,
+                   gain, m.mesh.normals @ rot.T)
+            return
+        tracks = np.array(ir["tracks"]).reshape(ir["frames"], ir["things"], TRACK_FIELDS)
+        after = (now + 1) % ir["frames"] if ir["closed"] else min(now + 1, ir["frames"] - 1)
+        state = tracks[now] + (tracks[after] - tracks[now]) * (at - now)
+        turned = matrices(state[:, 3:7]) if "meshes" in ir else None
+        for i, thing in enumerate(state):
+            if min(tracks[now, i, 7], tracks[after, i, 7]) <= 0:
+                continue
+            center = (thing[:3] * scale) @ rot.T + origin
+            if turned is None:
+                yield (self.facing(center, thing[7] * scale[0], thing[7] * scale[1], 0, ir.get("toward", 0)),
+                       np.array([[0, 0], [1, 0], [1, 1], [0, 1]]), np.array([[0, 1, 2], [0, 2, 3]]), tex, tint, opacity,
+                       gain, None)
+                continue
+            m = self.build.meshes[ir["meshes"][i % len(ir["meshes"])]]
+            r = rot @ turned[i]
+            yield (((m.mesh.vertices + m.center) * scale * thing[7]) @ r.T + center, m.mesh.uvs, m.mesh.faces, tex, tint,
+                   opacity, gain, m.mesh.normals @ r.T)
 
     @staticmethod
     def moved(ir: dict[str, Any], t: float) -> np.ndarray:

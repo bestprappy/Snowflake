@@ -89,7 +89,7 @@ TextureKind = Literal[
     "ice_crack", "voronoi", "noise", "slash", "shockwave", "glow", "flare", "spark", "smoke",
     "crystal", "frost", "snowflake", "gradient", "bolt", "wisp", "rune", "streak",
     "ring", "void", "swirl", "clock", "hologram", "bubble", "crescent", "jellyfish", "flames",
-    "strokes", "lash",
+    "strokes", "lash", "liquid", "lava", "matte", "water", "leaf", "bark",
 ]
 MaskKind = Literal["auto", "none", "slash", "radial", "band"]
 ShapeKind = Literal["arc", "ring", "cone", "cylinder", "plane", "crystal", "shard", "spikes", "contour", "shell", "bolt",
@@ -242,7 +242,8 @@ class MeshLayer(GlowingLayer):
 
 
 class Flipbook(Strict):
-    simulation: Literal["smoke", "fire"] = "fire"
+    simulation: str = Field("fire", description="A flat simulation, see `snowflake simulations`")
+    settings: dict[str, Any] = {}
     frames: Annotated[int, Field(ge=2, le=64)] = 16
     resolution: Annotated[int, Field(ge=16, le=1024)] = Field(128, description="Pixels per frame")
     turbulence: Annotated[float, Field(ge=0, le=4)] = 1.0
@@ -292,10 +293,13 @@ class ParticlesLayer(FacingLayer):
 
 class FlipbookLayer(FacingLayer):
     type: Literal["flipbook"]
-    simulation: Literal["smoke", "fire"] = "smoke"
+    simulation: str = Field("smoke", description="A flat simulation, see `snowflake simulations`")
+    settings: dict[str, Any] = Field({}, description="Settings of the simulation; `snowflake simulations <name>` lists them")
     frames: Annotated[int, Field(ge=2, le=64)] = 16
     resolution: Annotated[int, Field(ge=16, le=1024)] = Field(256, description="Pixels per frame")
     timing: Timing = Timing(lifetime=1.0)
+    repeats: Annotated[int, Field(ge=1, le=100)] = Field(1, description="How often it is played, one after the other. "
+                                                         "The layer lasts `repeats` times as long")
     size: Positive = Field(8.0, description="Billboard size in studs")
     count: Annotated[int, Field(ge=1, le=32)] = 1
     spawn_radius: NonNegative = 0.0
@@ -309,6 +313,26 @@ class SpriteLayer(FacingLayer):
     texture: Texture = Texture()
     timing: Timing = Timing(lifetime=0.3)
     size: Positive = 8.0
+    animation: Animation = Animation()
+
+
+class SimulationLayer(FacingLayer):
+    """Physics that is worked out while baking and played back in the game."""
+
+    type: Literal["simulation"]
+    simulation: str = Field(description="See `snowflake simulations`")
+    settings: dict[str, Any] = Field({}, description="Settings of the simulation; `snowflake simulations <name>` lists them")
+    texture: Texture = Texture(generator="noise", mask="none")
+    start: NonNegative = 0.0
+    lifetime: Positive | None = Field(None, description="Seconds for one playback; as long as the recording by default. "
+                                      "A shorter time plays it faster")
+    repeats: Annotated[int, Field(ge=1, le=100)] = Field(1, description="How often a looping simulation is played, one "
+                                                         "after the other. The layer lasts `repeats` times as long")
+    hold: NonNegative = Field(0.0, description="Seconds that the last frame stays")
+    scale: Positive = Field(1.0, description="Makes the whole simulation larger or smaller")
+    size: Positive = Field(10.0, description="Width in studs of a flat simulation, which lies on the ground here. "
+                           "A layer of type flipbook turns it to the camera instead")
+    geometry: Literal["sprite", "crystal", "shard"] = Field("sprite", description="What a simulation of points shows")
     animation: Animation = Animation()
 
 
@@ -395,7 +419,7 @@ class EffectLayer(LayerBase):
 
 
 Layer = Annotated[
-    MeshLayer | ParticlesLayer | FlipbookLayer | SpriteLayer | LightLayer | BeamLayer | TrailLayer | SoundLayer
+    MeshLayer | ParticlesLayer | FlipbookLayer | SpriteLayer | SimulationLayer | LightLayer | BeamLayer | TrailLayer | SoundLayer
     | ShakeLayer | EffectLayer, Field(discriminator="type")
 ]
 
@@ -443,7 +467,8 @@ def parse_effect(data: Any, source: str = "effect") -> Effect:
     try:
         return Effect.model_validate(data)
     except ValidationError as err:
-        kinds = {"mesh", "particles", "flipbook", "sprite", "light", "beam", "trail", "sound", "camera_shake", "effect"}
+        kinds = {"mesh", "particles", "flipbook", "sprite", "simulation", "light", "beam", "trail", "sound",
+                 "camera_shake", "effect"}
         out = []
         for e in err.errors():
             loc = [str(p) for p in e["loc"]]

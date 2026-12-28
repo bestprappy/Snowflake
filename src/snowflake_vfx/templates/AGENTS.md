@@ -21,6 +21,9 @@ Effects live in `effects/<name>.sfx.yaml`. Edit those files, never anything unde
     `snowflake aura export <name>` packages it with the script that players' `Aura` attribute controls.
 11. `snowflake compose <name> slash fire_burst@0.4:0,0,-8*1.5` joins effects. `snowflake material list` and
     `snowflake animate` show ready-made surfaces and curves.
+12. `snowflake simulations` lists 42 simulations (water, cloth, breaking, explosions, growth, swarms) and `snowflake
+    simulations <name>` its settings. `snowflake simulate <name> <effect> --set key=value` writes an effect file with it.
+    In your own file, use a layer of `type: simulation`, or `type: flipbook` for a flat one that faces the camera.
 
 Add `--json` to get machine-readable output on stdout. Exit codes: 0 success, 1 effect or build problem, 2 wrong usage.
 The same effect file and seed always produce the same effect.

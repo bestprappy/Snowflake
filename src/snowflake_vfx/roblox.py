@@ -128,7 +128,7 @@ def effect_data(build: Build, cache: Cache | None = None, assets: dict[tuple[str
     pixels: dict[str, list[str]] = {}
     # Beams and trails accept only uploaded images; until then they glow in plain color.
     ribbons = {ir["texture"] for ir in build.layers if ir["kind"] in ("beam", "trail")}
-    drawn = {tid for ir in build.layers if ir["kind"] in ("mesh", "particles")
+    drawn = {tid for ir in build.layers if ir["kind"] in ("mesh", "particles", "take")
              for tid in (ir["texture"], *ir.get("maps", {}).values())}
     for tid, tex in build.textures.items():
         if not assets and tid in ribbons - drawn:

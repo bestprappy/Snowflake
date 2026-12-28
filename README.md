@@ -116,7 +116,7 @@ from sweeping slashes. Sprites and flipbooks up to 40 studs become real `Particl
 | `animate` | Ready-made curves such as pulse, flicker, spring and bounce |
 | `texture generate` | One procedural texture |
 | `mesh generate`, `mesh from-texture` | One mesh; or cut a mesh to a texture's silhouette |
-| `simulate smoke`, `simulate fire` | Fluid simulation baked into a flipbook |
+| `simulations`, `simulate` | 42 simulations: water, cloth, breaking things, explosions, growth and more |
 | `schema`, `codes`, `doctor` | Effect format, error codes, installed tools |
 
 `--help` works on every command. `--quality mobile` builds a cheaper version of the same effect.
@@ -158,6 +158,30 @@ player:SetAttribute("Aura", "toxic") -- stays on after a respawn; nil takes it o
 
 An NPC needs the same attribute on its model and the tag `Aura`. Auras more than 200 studs from the camera pause.
 
+### Simulations
+
+![Twenty of the simulations](docs/images/simulations.gif)
+
+```
+snowflake simulations                                   # all 42, by kind
+snowflake simulations shatter                           # its settings and their limits
+snowflake simulate shatter ice_wall --set pieces=60 --set force=30 --palette "#65CFFF"
+snowflake simulate explosion boom
+snowflake preview ice_wall
+```
+
+`simulate` works the physics out on your computer and writes a normal effect file, so nothing is calculated in the game;
+Blender is not needed. Change the settings in the file, or put a simulation next to other layers. There are four kinds:
+
+- **Changing shapes**, one mesh per frame: splash, flood, fountain, goo, lava, jelly, sand, ocean, ripples, tidal wave,
+  whirlpool, flag, cape, curtain, vines, lightning and crystal growth. These cost the most memory.
+- **Moving pieces**: shatter, explode, ground break, collapse, chain, leaves.
+- **Moving sprites**: tornado, swarm, galaxy, fireworks, absorb, vortex ring, magnet.
+- **Flat pictures**: smoke, fire, explosion, energy, portal, frost, crack, pattern, burn, shockwave, caustics, ink. They face
+  the camera in a `flipbook` layer, and lie on the ground (or stand, when you turn them) in a `simulation` layer.
+
+`simulate smoke` and `simulate fire` write a sprite sheet unless you add `--output effect`.
+
 ### Join effects
 
 ```
@@ -197,7 +221,8 @@ for a full example, and `snowflake schema` for every field.
 | --- | --- | --- |
 | `mesh` | Arcs, rings, cones, planes, crystals, spikes | `MeshPart` + `SurfaceAppearance` |
 | `particles` | Crystals, shards or sprites with gravity and drag | Cloned `MeshPart`s or `BillboardGui`s |
-| `flipbook` | Simulated smoke or fire | `BillboardGui` stepping through a sprite sheet |
+| `simulation` | A recorded simulation: shapes, pieces or sprites that move | `MeshPart`s or `BillboardGui`s |
+| `flipbook` | A flat simulation that faces the camera | `BillboardGui` stepping through a sprite sheet |
 | `sprite` | Flares and glows | `BillboardGui` |
 | `light` | A flash | `PointLight` |
 | `beam` | A bolt or ray between two points | `Beam` |
@@ -207,6 +232,7 @@ for a full example, and `snowflake schema` for every field.
 
 - Positions are studs from the character's root: +X right, +Y up, -Z forward. The floor is at Y = -3.
 - Keyframes are `[time, value, easing]`, with time from 0 to 1 over the layer's lifetime.
+- `animation.move` happens inside the layer's `transform`: a layer that is turned also moves in the turned direction.
 - `palette` colors every generated texture, so changing it re-themes the whole effect.
 - `budget` turns costs into warnings; `bake --strict` turns warnings into failures.
 

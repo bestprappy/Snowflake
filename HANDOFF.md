@@ -3,7 +3,7 @@
 For whoever continues this work, human or AI. Update this file at the end of every work session: replace what is out of
 date instead of adding a log. Everything needed to continue is in this repository.
 
-Last updated: 2026-12-28, version 0.8.0.
+Last updated: 2026-12-28, version 0.9.0.
 
 ## What this is
 
@@ -18,16 +18,20 @@ guessing: `--json`, stable error codes, the same output for the same input. `REA
 | Bake, validate, inspect, render, watch, optimize | Works; tested automatically |
 | Live preview, automatic updates, profile, publish | Works; tried in Roblox Studio 0.751 |
 | Glow, beams, trails, sound, camera shake, loops, auras | Automatic tests pass; Studio check in progress |
-| Materials, curve presets, `animation.move`, `compose` | Automatic tests pass; not yet seen in Studio |
+| Materials, curve presets, `animation.move`, `compose` | Work in Studio, except for the faults below |
 | Auras from parts (0.8): `shell`, `bolt`, `lash` meshes, `copies`, `toward_camera`, particle `flipbook`, `recolor` | Automatic tests pass, looks right in `snowflake render`; **not yet seen in Studio** |
+| Simulations (0.9): `simulation` layers, 42 of them, `simulations`, `simulate` | Automatic tests pass, looks right in `snowflake render`; **not yet seen in Studio** |
 
 ## Plan, in the order the owner approved
 
 1. Check the untested parts above in Studio and fix what differs from `snowflake render`. On 2026-12-28 the owner gave the
    auras to another AI (Codex). Whoever works on something else should leave `templates/auras/` and
    `templates/aura_parts/` alone.
-2. Cloth, water and destruction, with Blender in background mode as the simulator.
-3. Later: a Snowflake MCP server, a template library, plugins, Houdini.
+2. Simulations: done as own solvers in `sims/`, because the owner asked for as many good ones as possible. Next: see them
+   in Studio, above all the loading time of the ones with one mesh per frame.
+3. Known faults in Studio: `preview --shots` leaves some mesh layers out of the frozen pictures (normal playback shows
+   them); the relief of materials (`NormalMap`) is hardly visible.
+4. Later: a Snowflake MCP server, a template library, plugins, Houdini.
 
 Snowflake Model (3D models) and Snowflake Animation (characters) are future products. **Do not build them yet.** Keep the
 mesh, texture, cache and Roblox modules free of effect-specific code where that costs nothing, so they can share them.
@@ -59,7 +63,10 @@ render.py draws the same layers without Studio. It must match Runtime.luau; test
 ```
 
 - `textures.py`, `symbols.py`: generators that return (brightness, alpha). `material.py` combines them.
-- `simulation.py`: smoke and fire. `emitters.py`: turns sprite layers into ParticleEmitters for published effects.
+- `simulation.py`: the fluid solver behind smoke and fire. `sims/`: all simulations. `base.py` has `Take` (a recording),
+  the registry and the checks of settings; `usage.py` says where a new effect puts each one. To add one, write a function
+  with `@simulation(...)` whose arguments are its settings, and a line in `usage.py`; commands, checks and tests find it.
+- `emitters.py`: turns sprite layers into ParticleEmitters for published effects.
 - `assets.py`: remembers uploads in `snowflake.assets.json`. `studio.py`: talks to Roblox Studio's own MCP server.
 - `optimize.py`: finds smaller textures that look the same. `cli.py`: the commands.
 
