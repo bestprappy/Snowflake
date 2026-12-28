@@ -86,6 +86,7 @@ ScaleTrack = Annotated[
 ]
 
 TextureKind = Literal[
+    "event_horizon", "rapids", "gaze", "splinter",
     "ice_crack", "voronoi", "noise", "slash", "shockwave", "glow", "flare", "spark", "smoke",
     "crystal", "frost", "snowflake", "gradient", "bolt", "wisp", "rune", "streak",
     "ring", "void", "swirl", "clock", "hologram", "bubble", "crescent", "jellyfish", "flames",
@@ -458,6 +459,8 @@ class Budget(Strict):
 
 
 class Preview(Strict):
+    framing: Literal["aura", "overhead_aura"] | None = Field(
+        None, description="Offline render framing for body-level or tall auras. An explicit camera overrides this.")
     trigger: Annotated[str, Field(pattern=r"^[A-Z]$"), AfterValidator(_check_trigger)] = "F"
     camera: Literal["third_person", "side", "front", "top"] = "third_person"
     stage: Literal["grid", "meadow"] = Field("grid", description="What `render` puts around the effect. meadow has colors, "

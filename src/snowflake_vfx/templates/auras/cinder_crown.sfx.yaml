@@ -1,0 +1,132 @@
+version: 1
+name: cinder_crown
+description: Crimson shoulder streamers, glowing eyes and quick white-hot lashes over a broken whirlpool.
+target: roblox
+seed: 101
+duration: 4
+loop: true
+
+palette:
+  primary: "#BD0504"
+  secondary: "#FF2824"
+  core: "#FFF1E8"
+  shadow: "#150103"
+
+layers:
+  - name: scorched_ground
+    type: mesh
+    representation: mesh
+    geometry: {shape: plane, width: 14}
+    texture: {generator: rapids, resolution: 512, seed: 72}
+    timing: {lifetime: 4}
+    transform: {position: [0, -2.94, 0]}
+    brightness: 1.2
+    animation:
+      spin: [[0, 0], [1, -720]]
+      opacity: [[0, 0.78], [1, 0.78]]
+
+  - name: inner_current
+    type: mesh
+    representation: mesh
+    geometry: {shape: plane, width: 8.5}
+    texture: {generator: strokes, resolution: 512, scale: 0.52, seed: 18}
+    timing: {lifetime: 4}
+    transform: {position: [0, -2.88, 0]}
+    brightness: 3.2
+    glow: {strength: 1, size: 0.065}
+    animation:
+      spin: [[0, 0], [1, -1440]]
+      opacity: [[0, 0.9], [1, 0.9]]
+
+  - name: smoke
+    type: particles
+    flipbook: {simulation: smoke, frames: 16, resolution: 128, turbulence: 2}
+    count: 36
+    transform: {position: [0, -2.2, 0.65]}
+    area: column
+    area_height: 2.7
+    spawn_radius: 1.85
+    toward_camera: -2
+    velocity: [1.6, 3.8]
+    spread: 21
+    size: [4, 6.5]
+    spin: 18
+    lifetime: [1.2, 2.4]
+    brightness: 1.05
+    animation:
+      opacity: [[0, 0], [0.21, 0.68], [0.63, 0.35], [1, 0]]
+
+  - name: backlight
+    type: sprite
+    toward_camera: -2
+    texture: {generator: glow, resolution: 128}
+    size: 10
+    color: "#FF1610"
+    brightness: 2.8
+    timing: {lifetime: 4}
+    animation:
+      opacity: {preset: flicker, low: 0.55, high: 0.92, count: 13}
+
+  - name: eyes
+    type: sprite
+    attach: head
+    transform: {position: [0, 0.04, -0.69]}
+    texture: {generator: gaze, resolution: 256}
+    size: 1.46
+    brightness: 5
+    glow: {strength: 1.35, size: 0.15}
+    timing: {lifetime: 4}
+    animation:
+      opacity: [[0, 1], [1, 1]]
+
+  - name: shoulder_fire
+    type: mesh
+    geometry: {shape: lash, radius: 1.4, top_radius: 2.26, bulge: 0.5, height: 4.85, twist: -145, width: 0.67, segments: 24}
+    texture: {generator: lash, resolution: 256, seed: 9}
+    transform: {position: [0, -2.78, 0.45]}
+    copies: 21
+    vary: 0.14
+    timing: {lifetime: 1.04}
+    brightness: 3
+    color: "#FF3027"
+    animation:
+      spin: [[0, 0], [1, 72]]
+      opacity: [[0, 0], [0.2, 0.9], [0.67, 0.75], [1, 0]]
+
+  - {name: lashes, type: effect, effect: lashes, recolor: true, scale: 1.16, transform: {position: [0, 0.47, 0]}}
+  - {name: rising_coals, type: effect, effect: embers, recolor: true}
+
+  - name: flying_edges
+    type: particles
+    texture: {generator: splinter, resolution: 128}
+    count: 46
+    area: column
+    area_height: 4.6
+    spawn_radius: 4.8
+    transform: {position: [0, -2.4, 0]}
+    velocity: [3, 8]
+    spread: 95
+    size: [2.4, 5.2]
+    lifetime: [0.13, 0.32]
+    spin: 270
+    brightness: 5
+    glow: {strength: 1.35, size: 0.14}
+    animation:
+      opacity: [[0, 0], [0.17, 1], [0.62, 0.88], [1, 0]]
+
+  - name: stars
+    type: particles
+    texture: {generator: flare, resolution: 128}
+    count: 44
+    area: column
+    area_height: 6.2
+    spawn_radius: 4.4
+    transform: {position: [0, -2.7, 0]}
+    velocity: [0.4, 1.8]
+    size: [0.45, 1.12]
+    lifetime: [0.35, 0.85]
+    brightness: 4
+    spin: 35
+    tilt: 15
+
+preview: {trigger: F, camera: front, framing: aura}

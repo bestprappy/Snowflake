@@ -19,6 +19,13 @@ Effects live in `effects/<name>.sfx.yaml`. Edit those files, never anything unde
     (`snowflake aura parts`), or start from `--style` and use `--with` and `--without`. Pick the parts that the person
     described; do not add smoke or lightning that nobody asked for.
     `snowflake aura export <name>` packages it with the script that players' `Aura` attribute controls.
+    Before creating an aura, run `snowflake aura breakdown <name> --style <style> --json` or pass `--with` to review
+    the proposed layers. `snowflake aura breakdown void_resonance --json` prints the Abyssal Cosmic design brief.
+    For video references, compare a quiet frame and a peak frame with the render before settling on a style.
+    Match the focal element's size relative to the avatar, camera elevation, direction of travel, flash duration
+    and dark gaps. Use `cinder_crown` for a close crimson aura with a gaze and shoulder ribbons, or `astral_rift`
+    for a striped overhead void with an equatorial disc. Reuse `rapids` for broken currents and `splinter` for
+    tapered debris. Set preview.framing to aura or overhead_aura for the matching offline composition.
 11. `snowflake compose <name> slash fire_burst@0.4:0,0,-8*1.5` joins effects. `snowflake material list` and
     `snowflake animate` show ready-made surfaces and curves.
 12. `snowflake simulations` lists 42 simulations (water, cloth, breaking, explosions, growth, swarms) and `snowflake

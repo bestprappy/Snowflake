@@ -24,6 +24,10 @@ CAMERAS = {  # eye, target; the character stands at the origin and faces -Z
     "top": ((0.01, 30, -4), (0, 0, -4)),
 }
 FOV = 50.0
+FRAMING = {  # eye, target, vertical field of view, offline animation size
+    "aura": ((-2, 2.45, -18), (0, -0.1, 0), 39, (768, 432)),
+    "overhead_aura": ((-1, 5.2, -24), (0, 2.55, 0), 47, (432, 768)),
+}
 GROUND = -3.0  # floor height relative to the character's root
 
 
@@ -36,12 +40,16 @@ def _axis_angle(axis: np.ndarray, angle: float) -> np.ndarray:
 class Renderer:
     def __init__(self, build: Build, width=640, height=360, camera: str | None = None):
         self.build, self.w, self.h = build, width, height
-        self.home = tuple(np.array(p, float) for p in CAMERAS[camera or build.effect.preview.camera])
-        self.aim(*self.home, FOV)
+        preview = build.effect.preview
+        if preview.framing and camera is None:
+            eye, target, fov, _ = FRAMING[preview.framing]
+        else:
+            eye, target, fov = *CAMERAS[camera or preview.camera], FOV
+        self.home = np.array(eye, float), np.array(target, float), fov
+        self.aim(*self.home)
         # A cinematic, a drained world, light on the ground or a raised arm change the stage in every frame.
         self.shots = [ir for ir in build.layers if ir["kind"] == "camera"] if camera is None else []
         self.worlds = [ir for ir in build.layers if ir["kind"] == "world"]
-        preview = build.effect.preview
         self.arm = curves.sample(preview.arm) if preview.arm else None
         self.meadow = preview.stage == "meadow"
         self.live = bool(self.shots or self.worlds or self.arm)
@@ -185,7 +193,7 @@ class Renderer:
 
     def _shot(self, story: float) -> None:
         """Puts the camera where a cinematic wants it."""
-        eye, target, fov = *self.home, FOV
+        eye, target, fov = self.home
         for ir in self.shots:
             age = story - ir["start"]
             t = age / ir["life"]
