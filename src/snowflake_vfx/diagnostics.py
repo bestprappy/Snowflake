@@ -72,6 +72,20 @@ CODES: dict[str, str] = {
     "SF961": "A bone turns around the wrong point",
     "SF962": "The size of a model or rig cannot be right",
     "SF963": "Automatic skin weights are not good enough here",
+    "SF970": "Model file does not match the schema",
+    "SF971": "This style is not made yet",
+    "SF972": "The model has too many triangles",
+    "SF973": "The mesh has a hole",
+    "SF974": "More than two faces share an edge",
+    "SF975": "Faces look inward",
+    "SF976": "A triangle has no area",
+    "SF977": "Pieces overlap on the texture, or lie outside it",
+    "SF978": "A part is very thin",
+    "SF979": "The size of the model cannot be right",
+    "SF980": "The pivot is far from the model",
+    "SF981": "This step waits for an approval",
+    "SF982": "The texture does not suit the size of the model",
+    "SF983": "The model cannot be built from its file",
 }
 
 

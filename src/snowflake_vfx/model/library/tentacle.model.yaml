@@ -1,0 +1,25 @@
+# One bending mesh with bones and automatic weights.
+version: 1
+name: tentacle
+type: creature
+style: stylized
+seed: 1
+mode: guided
+palette: { skin: "#8A5CF0", tip: "#FF7AC6" }
+size: 5
+components:
+  - name: arm
+    shape: { kind: lathe, sides: 12, profile: [[0, 0], [0.7, 0], [0.62, 0.7], [0.55, 1.4], [0.47, 2.1], [0.39, 2.8], [0.3, 3.5], [0.2, 4.2], [0, 4.6]] }
+    color: skin
+  - name: suckers
+    shape: { kind: sphere, size: [0.34, 0.34, 0.14], sides: 8, rings: 4 }
+    at: [0, 0.6, -0.62]
+    turn: [9, 0, 0]
+    array: { count: 5, step: [0, 0.6, 0.075] }
+    color: tip
+bones:
+  root: { at: [0, 0, 0] }
+  low: { at: [0, 1.2, 0], parent: root }
+  middle: { at: [0, 2.4, 0], parent: low }
+  tip: { at: [0, 3.5, 0], parent: middle }
+budget: { max_triangles: 600, texture: 64 }
