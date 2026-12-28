@@ -1,0 +1,166 @@
+version: 1
+name: aureate_ascension
+description: An ivory and gold crown above a breathing sigil and rising satin ribbons.
+target: roblox
+seed: 209
+duration: 4
+loop: true
+
+palette:
+  primary: "#D78D24"
+  secondary: "#F6C954"
+  core: "#FFF4D6"
+  shadow: "#5A3211"
+
+layers:
+  - name: ground_glow
+    type: mesh
+    geometry: {shape: plane, width: 12.3}
+    texture: {generator: glow, resolution: 256, seed: 25}
+    transform: {position: [0, -2.97, 0]}
+    timing: {lifetime: 4}
+    brightness: 1.25
+    animation:
+      opacity: [[0, 0.36], [0.47, 0.82, smooth], [1, 0.36, smooth]]
+
+  - name: gold_sigil
+    type: mesh
+    geometry: {shape: plane, width: 11.3}
+    texture: {generator: rune, resolution: 1024, seed: 42}
+    transform: {position: [0, -2.91, 0]}
+    timing: {lifetime: 4}
+    brightness: 3.02
+    glow: {strength: 0.65, size: 0.05, color: "#EEA531"}
+    animation:
+      spin: [[0, 0], [1, -360]]
+      opacity: [[0, 0.72], [0.49, 1, smooth], [1, 0.72, smooth]]
+
+  - name: ascending_ribbons
+    type: mesh
+    geometry: {shape: lash, radius: 4.15, top_radius: 1.9, bulge: 0.35, height: 3.7, twist: 142, width: 0.78, segments: 25}
+    texture: {generator: lash, resolution: 256, seed: 47}
+    transform: {position: [0, -2.91, 0], rotation: [0, 0, 11]}
+    copies: 6
+    vary: 0.26
+    timing: {lifetime: 0.68}
+    brightness: 4.0
+    glow: {strength: 0.5, size: 0.1, color: "#FABC4D"}
+    animation:
+      spin: [[0, 0], [1, 97, out_quad]]
+      opacity: [[0, 0], [0.24, 0.94, smooth], [0.66, 0.56], [1, 0, smooth]]
+      scale: [[0, [1.0, 0.55, 1.0]], [1, [1.13, 1.18, 1.13], out_quad]]
+
+  - name: low_ivory_sweeps
+    type: mesh
+    geometry: {shape: lash, radius: 3.1, top_radius: 4.5, bulge: 0.32, height: 1.35, twist: -168, width: 0.66, segments: 25}
+    texture: {generator: lash, resolution: 256, seed: 47}
+    color: "#FFD977"
+    transform: {position: [0, -2.93, 0]}
+    copies: 6
+    timing: {lifetime: 0.44}
+    brightness: 3.4
+    animation:
+      spin: [[0, 0], [1, -95, out_quad]]
+      opacity: [[0, 0], [0.2, 0.84], [1, 0, smooth]]
+
+  - name: standing_halo
+    type: sprite
+    texture: {generator: ring, resolution: 512, seed: 12, intensity: 1.15}
+    transform: {position: [0, 5.2, -0.8]}
+    timing: {lifetime: 4}
+    size: 5.25
+    brightness: 5.1
+    glow: {strength: 0.8, size: 0.1, color: "#FFD473"}
+    animation:
+      scale: [[0, 0.97], [0.47, 1.05, smooth], [1, 0.97, smooth]]
+      opacity: [[0, 0.85], [0.5, 1, smooth], [1, 0.85, smooth]]
+
+  - name: crown_circlet
+    type: mesh
+    geometry: {shape: plane, width: 7.85}
+    texture: {generator: rune, resolution: 512, seed: 71}
+    transform: {position: [0, 4.88, -0.78], rotation: [-11, 0, 19]}
+    timing: {lifetime: 4}
+    color: "#FADB80"
+    brightness: 3.3
+    glow: {strength: 0.55, size: 0.055, color: "#FFD077"}
+    animation:
+      spin: [[0, 0], [1, 360]]
+      opacity: [[0, 0.62], [0.49, 0.87, smooth], [1, 0.62, smooth]]
+
+  - name: crown_comet
+    type: trail
+    orbit: {radius: 3.4, turns: -1, wave: 0.35, waves: 1, phase: 30}
+    transform: {position: [0, 5.05, -0.8], rotation: [-27, 0, -12]}
+    texture: {generator: streak, resolution: 128, seed: 43}
+    color: "#FFF1BF"
+    width: 0.29
+    length: 0.86
+    brightness: 4.75
+    timing: {lifetime: 4}
+
+  - name: crown_star
+    type: sprite
+    texture: {generator: flare, resolution: 128, seed: 62}
+    transform: {position: [0, 7.32, -0.83]}
+    timing: {lifetime: 4}
+    color: "#FFFAEB"
+    size: 1.2
+    brightness: 4.1
+    animation:
+      scale: [[0, 0.69], [0.49, 1.13, smooth], [1, 0.69, smooth]]
+      opacity: [[0, 0.71], [0.49, 1, smooth], [1, 0.71, smooth]]
+
+  - name: upward_gold_dust
+    type: particles
+    texture: {generator: glow, resolution: 64, seed: 84}
+    transform: {position: [0, -2.55, 0]}
+    count: 52
+    area: column
+    area_height: 5.65
+    spawn_radius: 3.8
+    velocity: [0.24, 1.35]
+    spread: 36
+    size: [0.11, 0.28]
+    lifetime: [1.25, 2.2]
+    color: "#FFD477"
+    brightness: 3.3
+    animation:
+      opacity: [[0, 0], [0.22, 0.75, smooth], [0.57, 0.54], [1, 0, smooth]]
+
+  - name: crest_ring
+    type: mesh
+    geometry: {shape: plane, width: 13.2}
+    texture: {generator: ring, resolution: 512, seed: 17, intensity: 0.8}
+    transform: {position: [0, -2.85, 0]}
+    timing: {start: 1.84, lifetime: 1.15}
+    brightness: 4.15
+    glow: {strength: 0.8, size: 0.055, color: "#FFD87D"}
+    animation:
+      scale: [[0, 0.32], [1, 1.13, out_cubic]]
+      opacity: [[0, 0], [0.17, 1], [1, 0, smooth]]
+
+  - name: ivory_glint_burst
+    type: particles
+    texture: {generator: flare, resolution: 128, seed: 62}
+    transform: {position: [0, -1.3, 0]}
+    count: 12
+    area: column
+    area_height: 5.5
+    spawn_radius: 3.55
+    start: 1.88
+    emit_duration: 0.34
+    velocity: [0.7, 2.4]
+    spread: 72
+    size: [0.33, 0.78]
+    lifetime: [0.29, 0.68]
+    tilt: 14
+    spin: 35
+    color: "#FFFAEB"
+    brightness: 5
+    animation:
+      scale: [[0, 0.42], [0.22, 1, out_quad], [1, 0.2, smooth]]
+      opacity: [[0, 0], [0.17, 1], [1, 0, smooth]]
+
+budget: {triangles: 1600, active_particles: 110}
+preview: {trigger: F, camera: third_person}

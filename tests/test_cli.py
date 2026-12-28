@@ -123,6 +123,44 @@ def test_doctor_finds_studio_in_every_windows_install_folder(tmp_path, monkeypat
     assert checks["Roblox Studio"] == str(exe)
 
 
+def test_abyssal_breakdown_is_read_only_and_reports_design_estimates(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Breakdown must run before compilation")
+
+    monkeypatch.setattr(cli.compiler, "compile_effect", forbidden)
+    plan = run_json("aura", "breakdown", "void_resonance")
+    assert plan["stage"] == "design" and plan["theme"] == "abyssal_cosmic"
+    assert plan["estimates"]["unique_triangles"] == 576
+    assert plan["estimates"]["instanced_mesh_triangles"] == 800
+    assert plan["estimates"]["average_continuous_particles"] == pytest.approx(48.85)
+    assert "rate_per_second" not in plan["particles"]["hero_sparks"]
+    assert plan["budget_targets"]["peak_active_particles"] == 100
+    assert plan["over_budget"] == []
+
+    light = yaml.safe_load(run("aura", "breakdown", "another_void", "--style", "abyssal_cosmic",
+                               "--quality", "lightweight").stdout)
+    assert light["name"] == "another_void"
+    assert {"metric": "unique_textures", "estimate": 12, "target": 5} in light["over_budget"]
+    assert not list(tmp_path.iterdir())
+
+
+def test_aura_breakdown_matches_the_reusable_style_and_parts(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    options = ("--style", "flame", "--without", "smoke", "--with", "bolts")
+    plan = run_json("aura", "breakdown", "torch", *options)
+    assert not list(tmp_path.iterdir())
+    run("aura", "new", "torch", *options)
+    effect = yaml.safe_load((tmp_path / "effects/torch.sfx.yaml").read_text(encoding="utf-8"))
+    assert [layer["name"] for layer in plan["layers"]] == [layer["name"] for layer in effect["layers"]]
+    assert sum(layer["priority"] == "primary" for layer in plan["layers"]) == 1
+    assert plan["over_budget"] is None
+    parts = run_json("aura", "breakdown", "custom", "--with", "motes,sparks")
+    assert [layer["part"] for layer in parts["layers"]] == ["motes", "sparks"]
+    assert run_json("aura", "breakdown", "torch", "--with", "unknown", code=1)["errors"][0]["code"] == "SF005"
+
+
 @pytest.mark.parametrize("style", cli.files.names(cli.AURAS))
 def test_aura_styles_loop_without_warnings(tmp_path, monkeypatch, style):
     monkeypatch.chdir(tmp_path)

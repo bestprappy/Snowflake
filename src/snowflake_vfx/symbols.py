@@ -8,6 +8,61 @@ from .noise import fbm, smoothstep
 from .textures import _cells, _polar, generator
 
 
+@generator
+def gen_event_horizon(u, v, rng, s):
+    """Dark sphere with a narrow rim and stratified light bent around its poles."""
+    x, y = 2 * u - 1, 2 * v - 1
+    radius = np.hypot(x, y)
+    edge = np.abs(radius - 0.69)
+    turbulence = fbm(u, v, _cells(8, s), _cells(24, s), rng, 3)
+    latitude = y * (1 + 0.7 * x**2) + 0.025 * turbulence
+    bands = np.exp(-((np.sin(latitude * 26 * s + 0.5 * np.sin(9 * x)) / 0.43) ** 2))
+    bands *= np.clip(0.15 + np.abs(latitude) + 0.5 * turbulence, 0, 1)
+    rim = np.exp(-((edge / 0.056) ** 2))
+    inside = 1 - smoothstep(0.65, 0.71, radius)
+    corona = np.exp(-edge * 11) * np.clip(0.7 + turbulence, 0, 1)
+    light = np.clip(1.25 * rim + 0.72 * bands * inside + corona * (1 - inside), 0, 1)
+    alpha = np.clip(inside + rim + corona, 0, 1) * (1 - smoothstep(0.88, 0.99, radius))
+    return light, alpha
+
+
+@generator
+def gen_rapids(u, v, rng, s):
+    """Broken spiral filaments with gaps and torn, bright edges."""
+    r, angle = _polar(u, v)
+    flow = angle + 3.6 * r
+    x, y = r * np.cos(flow), r * np.sin(flow)
+    noise = fbm(x, y, _cells(4, s), _cells(5, s), rng, 4)
+    warped = r + 0.072 * noise
+    foam = fbm(warped, np.sin(flow), _cells(24, s), _cells(3, s), rng, 4)
+    ridges = np.exp(-((np.sin(36 * warped + 1.3 * noise) / 0.33) ** 2))
+    light = np.clip(0.2 + foam + 0.55 * ridges + 0.4 * noise, 0, 1)
+    envelope = smoothstep(0.06, 0.26, r) * (1 - smoothstep(0.62, 0.98, r))
+    return light, envelope * np.clip(0.19 + 1.35 * light, 0, 1)
+
+
+@generator
+def gen_gaze(u, v, rng, s):
+    """Mirrored tapered slashes and a diffuse penumbra."""
+    x = np.abs(u - 0.5)
+    d = v - 0.59 + 0.76 * x
+    width = np.maximum(0, 1 - ((x - 0.175) / 0.143) ** 2)
+    eye = np.exp(-((d / (0.055 * width + 0.001)) ** 2)) * smoothstep(0, 0.3, width)
+    haze = np.exp(-((d / 0.12) ** 2) - ((x - 0.17) / 0.17) ** 2)
+    return np.clip(eye + 0.48 * haze, 0, 1), np.clip(eye + 0.82 * haze, 0, 1)
+
+@generator
+def gen_splinter(u, v, rng, s):
+    """A broken tapered brush stroke with a white spine and a hooked tip."""
+    along = np.clip((u - 0.06) / 0.88, 0, 1)
+    path = np.interp(along, [0, 0.23, 0.45, 0.75, 0.86, 1], [0.65, 0.53, 0.57, 0.39, 0.41, 0.29])
+    width = np.maximum(np.sin(np.pi * along), 0) ** 0.9 * (0.028 + 0.1 * along**3)
+    grain = fbm(u, v, _cells(7, s), 35, rng, 3)
+    distance = np.abs(v - path + 0.014 * grain) / np.maximum(width, 0.0001)
+    edge = (1 - smoothstep(0.58, 1.25, distance)) * smoothstep(0, 0.004, width)
+    return np.clip(1.15 - 0.72 * distance + 0.17 * grain, 0, 1), edge
+
+
 def _line(d, w, soft=0.010):
     return 1 - smoothstep(w, w + soft, np.abs(d))
 

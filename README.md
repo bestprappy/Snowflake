@@ -110,7 +110,7 @@ from sweeping slashes. Sprites and flipbooks up to 40 studs become real `Particl
 | `validate`, `inspect` | Check limits and budgets; show assets, costs and compiler choices |
 | `publish` | Upload an effect's textures and meshes to Roblox |
 | `export` | Write a single `.rbxmx` for your game |
-| `aura styles`, `aura parts`, `aura new`, `aura export` | Looping effects that a character wears |
+| `aura styles`, `aura parts`, `aura breakdown`, `aura new`, `aura export` | Plan and build looping effects that a character wears |
 | `compose` | Join several effects into one, each at its own time, place and size |
 | `material list`, `material new`, `material render` | Combine textures into materials that effects share |
 | `animate` | Ready-made curves such as pulse, flicker, spring and bounce |
@@ -141,11 +141,24 @@ your computer, so test on a phone too.
 ```
 snowflake aura styles                                   # ready-made auras
 snowflake aura parts                                    # what they are made of: flames, bolts, smoke, swirl...
+snowflake aura breakdown void_resonance --json           # Abyssal Cosmic design brief
+snowflake aura new crimson --style cinder_crown          # red shoulder ribbons and glowing eyes
+snowflake aura new eclipse --style astral_rift           # overhead void with a horizontal disk
+snowflake render eclipse --fps 20
+snowflake aura breakdown toxic --style flame --without smoke --with bolts
+snowflake aura new void_resonance --style void_resonance  # runnable Abyssal Cosmic example
+snowflake render void_resonance
 snowflake aura new toxic --style flame --color "#30FF60" --without smoke --with bolts
 snowflake aura new torch --with flames,embers           # only these two parts
 snowflake preview toxic
 snowflake aura export toxic -o auras.rbxmx
 ```
+
+`aura breakdown` prints a design plan as YAML or JSON. `void_resonance` selects the Abyssal Cosmic brief, which you can
+also use with another name via `--style abyssal_cosmic`. It includes texture and mesh assignments, motion, particle
+settings, budget estimates and preview checks. With a reusable `--style` or `--with` selection, the plan lists the
+corresponding layers and parts. `--quality lightweight|standard|premium` chooses planning targets. Compare the plan
+with `validate`, `render` and `profile` after authoring the effect. The breakdown command only reads project files.
 
 `aura new` writes a normal effect file with `loop: true`. Each part is one line in it, so an aura has what you ask for and
 nothing else; delete a line to take a part out. Parts surround the body in 3D, and the ground moves too. `--color` derives the other

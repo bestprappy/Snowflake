@@ -1,0 +1,196 @@
+version: 1
+name: astral_rift
+description: A striped black sun, horizontal accretion disk and a rising storm of violet fragments.
+target: roblox
+seed: 127
+duration: 4
+loop: true
+
+palette:
+  primary: "#493294"
+  secondary: "#B599FF"
+  core: "#FFF9FF"
+  shadow: "#020117"
+
+layers:
+  - name: dark_sun
+    type: sprite
+    texture: {generator: event_horizon, resolution: 512}
+    transform: {position: [0, 7.3, 0]}
+    size: 6.4
+    toward_camera: 0.45
+    timing: {lifetime: 4}
+    brightness: 3.1
+    animation:
+      scale: [[0, 1], [0.28, 1.035, smooth], [0.67, 0.97, smooth], [1, 1, smooth]]
+      opacity: [[0, 1], [1, 1]]
+
+  - name: photon_ring
+    type: sprite
+    texture: {generator: ring, resolution: 512, scale: 2.8}
+    transform: {position: [0, 7.3, 0]}
+    size: 6.42
+    timing: {lifetime: 4}
+    brightness: 3.7
+    animation:
+      opacity: [[0, 0.84], [1, 0.84]]
+
+  - name: accretion
+    type: mesh
+    geometry: {shape: plane, width: 15}
+    representation: mesh
+    texture: {generator: rapids, resolution: 512, seed: 13}
+    transform: {position: [0, 7.3, 0], rotation: [4, 0, 0]}
+    timing: {lifetime: 4}
+    brightness: 5
+    glow: {strength: 1, size: 0.04}
+    animation:
+      spin: [[0, 0], [1, 1080]]
+      opacity: [[0, 1], [1, 1]]
+
+  - name: horizon_flare
+    type: sprite
+    texture: {generator: streak, resolution: 256, seed: 9}
+    transform: {position: [0, 7.3, 0]}
+    toward_camera: -1.2
+    size: 13.5
+    brightness: 3.6
+    timing: {lifetime: 4}
+    animation:
+      scale: [[0, [1, 0.18, 1]], [1, [1, 0.18, 1]]]
+      opacity: {preset: flicker, low: 0.78, high: 1, count: 16}
+
+  - name: axial_stream
+    type: beam
+    start_point: [-0.75, -2.83, 2.4]
+    end_point: [0.3, 17, 1.6]
+    bend: [1.35, 0.5, 0.5]
+    width: 2.9
+    end_width: 1.7
+    texture: {generator: streak, resolution: 256, seed: 9}
+    texture_speed: 2.5
+    timing: {lifetime: 4}
+    brightness: 5.5
+    animation:
+      opacity: {preset: flicker, low: 0.59, high: 0.98, count: 13}
+
+  - name: sky_dust
+    type: particles
+    texture: {generator: glow, resolution: 64}
+    count: 220
+    area: column
+    spawn_radius: 2.85
+    area_height: 5.9
+    transform: {position: [0, 4.05, 0]}
+    velocity: [0.3, 2.3]
+    spread: 160
+    lifetime: [0.6, 1.4]
+    size: [0.1, 0.31]
+    brightness: 4.5
+
+  - name: lens_arc
+    type: trail
+    orbit: {radius: 3.5, turns: -3, wave: 0.74, waves: 3, phase: 47}
+    transform: {position: [0, 7.3, 0], rotation: [7, 0, 18]}
+    width: 1.2
+    length: 0.55
+    brightness: 5
+    timing: {lifetime: 4}
+
+  - name: solar_spurs
+    type: particles
+    texture: {generator: wisp, resolution: 128}
+    count: 60
+    area: column
+    spawn_radius: 3.6
+    area_height: 5.1
+    transform: {position: [0, 4.8, 0]}
+    velocity: [2, 6]
+    spread: 175
+    lifetime: [0.24, 0.57]
+    size: [1.1, 2.85]
+    brightness: 4.7
+
+  - name: ground_storm
+    type: mesh
+    geometry: {shape: plane, width: 14.6}
+    representation: mesh
+    texture: {generator: rapids, resolution: 512, seed: 32}
+    transform: {position: [0, -2.92, 0]}
+    timing: {lifetime: 4}
+    brightness: 3.2
+    animation:
+      spin: [[0, 0], [1, -720]]
+      opacity: [[0, 1], [1, 1]]
+
+  - {name: fog, type: effect, effect: ground_smoke, recolor: true}
+  - {name: debris, type: effect, effect: ink}
+  - {name: glints, type: effect, effect: sparks, recolor: true}
+
+  - name: fragments
+    type: particles
+    texture: {generator: splinter, resolution: 128}
+    count: 135
+    area: disc
+    spawn_radius: 6.4
+    transform: {position: [0, -2.75, 0]}
+    velocity: [2.2, 7.3]
+    spread: 74
+    gravity: 3.8
+    spin: 420
+    lifetime: [0.35, 0.95]
+    size: [1.2, 3.1]
+    brightness: 4.8
+    animation:
+      scale: [[0, [0.2, 0.1, 1]], [0.23, [1.45, 0.52, 1]], [1, [0.55, 0.08, 1]]]
+
+  - name: backlight
+    type: sprite
+    texture: {generator: glow, resolution: 128}
+    toward_camera: -2
+    size: 8
+    brightness: 2.2
+    timing: {lifetime: 4}
+    animation:
+      opacity: {preset: flicker, low: 0.42, high: 0.73, count: 10}
+
+  - name: luminous_chips
+    type: particles
+    texture: {generator: splinter, resolution: 128}
+    transform: {position: [0, -2.6, 0]}
+    count: 90
+    area: ring
+    spawn_radius: 5.4
+    velocity: [2, 6]
+    spread: 100
+    lifetime: [0.38, 0.92]
+    size: [1.2, 3.5]
+    brightness: 5
+    glow: {strength: 1, size: 0.16}
+
+  - name: plasma
+    type: particles
+    texture: {generator: wisp, resolution: 128}
+    transform: {position: [0, -2.7, 0]}
+    count: 72
+    area: disc
+    spawn_radius: 5.4
+    velocity: [2.2, 5]
+    spread: 56
+    lifetime: [0.35, 1.1]
+    size: [1.5, 3.25]
+    brightness: 4
+    glow: {strength: 0.9, size: 0.15}
+    animation:
+      opacity: [[0, 0], [0.27, 0.88], [1, 0]]
+
+  - name: orbit
+    type: trail
+    orbit: {radius: 5.3, turns: 2, wave: 0.65, waves: 2, phase: 33}
+    transform: {position: [0, -1.3, 0]}
+    timing: {lifetime: 4}
+    width: 0.55
+    length: 0.9
+    brightness: 4.5
+
+preview: {trigger: F, camera: front, framing: overhead_aura}

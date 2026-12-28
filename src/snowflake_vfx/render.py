@@ -23,6 +23,10 @@ CAMERAS = {  # eye, target; the character stands at the origin and faces -Z
     "top": ((0.01, 30, -4), (0, 0, -4)),
 }
 FOV = 50.0
+FRAMING = {  # eye, target, vertical field of view, offline animation size
+    "aura": ((-2, 2.45, -18), (0, -0.1, 0), 39, (768, 432)),
+    "overhead_aura": ((-1, 5.2, -24), (0, 2.55, 0), 47, (432, 768)),
+}
 GROUND = -3.0  # floor height relative to the character's root
 
 
@@ -35,14 +39,19 @@ def _axis_angle(axis: np.ndarray, angle: float) -> np.ndarray:
 class Renderer:
     def __init__(self, build: Build, width=640, height=360, camera: str | None = None):
         self.build, self.w, self.h = build, width, height
-        eye, target = CAMERAS[camera or build.effect.preview.camera]
+        preview = build.effect.preview
+        if preview.framing and camera is None:
+            eye, target, fov, _ = FRAMING[preview.framing]
+        else:
+            eye, target = CAMERAS[camera or preview.camera]
+            fov = FOV
         self.eye = np.array(eye, float)
         fwd = np.array(target, float) - self.eye
         fwd /= np.linalg.norm(fwd)
         right = np.cross(fwd, [0, 1, 0])
         right /= np.linalg.norm(right)
         self.view = np.stack([right, np.cross(right, fwd), fwd])
-        self.focal = height / 2 / math.tan(math.radians(FOV / 2))
+        self.focal = height / 2 / math.tan(math.radians(fov / 2))
         lit = {ir["texture"]: build.textures[ir["maps"]["normal"]].rgba for ir in build.layers
                if "normal" in ir.get("maps", ())}
         self.textures = {k: _mipmaps(_shade(_premultiply(t.rgba), lit.get(k))) for k, t in build.textures.items()}

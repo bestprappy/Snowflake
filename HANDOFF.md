@@ -20,6 +20,9 @@ guessing: `--json`, stable error codes, the same output for the same input. `REA
 | Glow, beams, trails, sound, camera shake, loops, auras | Automatic tests pass; Studio check in progress |
 | Materials, curve presets, `animation.move`, `compose` | Automatic tests pass; not yet seen in Studio |
 | Auras from parts (0.8): `shell`, `bolt`, `lash` meshes, `copies`, `toward_camera`, particle `flipbook`, `recolor` | Automatic tests pass, looks right in `snowflake render`; **not yet seen in Studio** |
+| `aura breakdown` | Read-only design plans from reusable styles and parts or the Abyssal Cosmic brief. Reports planning targets and checks for review after rendering. |
+| `void_resonance` | Looping Abyssal Cosmic example with a procedural ground sigil, tendrils, mist, shards and a timed pulse. |
+| `cinder_crown`, `astral_rift`, `aureate_ascension` | Offline GIF previews. The first two use video-inspired masks and preview.framing for wide and portrait renders. The Heavenly study uses `docs/heavenly_aura_prompt.md`. |
 
 ## Plan, in the order the owner approved
 
@@ -62,6 +65,7 @@ render.py draws the same layers without Studio. It must match Runtime.luau; test
 - `simulation.py`: smoke and fire. `emitters.py`: turns sprite layers into ParticleEmitters for published effects.
 - `assets.py`: remembers uploads in `snowflake.assets.json`. `studio.py`: talks to Roblox Studio's own MCP server.
 - `optimize.py`: finds smaller textures that look the same. `cli.py`: the commands.
+- `aura.py`: design plans and per-aura budget targets. The Abyssal Cosmic brief lives in `templates/aura_breakdowns/`.
 
 A new layer field goes into `spec.py`, `compiler.py`, `render.py` and `Runtime.luau`, with a test that compares the last two.
 If it is a length, add it to `LENGTHS` in `project.py`, or `compose` will not scale it.

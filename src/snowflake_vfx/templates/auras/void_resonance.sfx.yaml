@@ -1,0 +1,260 @@
+version: 1
+name: void_resonance
+description: A violet rift underfoot with an asymmetric vortex, orbital shards and a single resonance pulse.
+target: roblox
+seed: 74
+duration: 6
+loop: true
+
+palette:
+  primary: "#46208A"
+  secondary: "#8151D9"
+  core: "#CAB2FF"
+  shadow: "#100C25"
+
+layers:
+  - name: ground_glow
+    type: mesh
+    geometry: {shape: plane, width: 6.7}
+    representation: mesh
+    texture: {generator: glow, resolution: 256}
+    transform: {position: [0, -2.99, 0]}
+    timing: {lifetime: 6}
+    brightness: 0.8
+    animation:
+      scale: [[0, 2.24], [1, 2.24]]
+      opacity: [[0, 0.25], [0.4, 0.65, smooth], [0.75, 0.3, smooth], [1, 0.25, smooth]]
+
+  - name: ground_runes
+    type: mesh
+    geometry: {shape: plane, width: 12}
+    texture: {generator: rune, resolution: 1024, seed: 40}
+    transform: {position: [0, -2.95, 0]}
+    timing: {lifetime: 6}
+    color: "#C6ADFF"
+    brightness: 2.5
+    glow: {strength: 0.65, size: 0.055}
+    animation:
+      spin: [[0, -9], [0.5, 9, smooth], [1, -9, smooth]]
+      opacity: [[0, 0.73], [0.62, 0.98, smooth], [1, 0.73, smooth]]
+
+  - name: dark_core
+    type: mesh
+    geometry: {shape: plane, width: 8.6}
+    texture: {generator: void, resolution: 512}
+    transform: {position: [0, -2.92, 0]}
+    timing: {lifetime: 6}
+    brightness: 1.3
+    animation:
+      spin: [[0, 0], [1, 360]]
+      scale: [[0, 0.96], [0.55, 1.04, smooth], [1, 0.96, smooth]]
+
+  - name: broken_vortex
+    type: mesh
+    geometry: {shape: plane, width: 10.3}
+    texture: {generator: strokes, resolution: 512, scale: 1.25, seed: 74}
+    transform: {position: [0, -2.87, 0]}
+    timing: {lifetime: 6}
+    brightness: 3.3
+    color: "#B795FF"
+    glow: {strength: 0.55, size: 0.075}
+    animation:
+      spin: [[0, 0], [1, 720]]
+      opacity: [[0, 0.67], [0.58, 1, smooth], [1, 0.67, smooth]]
+
+  - name: inner_ring
+    type: mesh
+    geometry: {shape: plane, width: 6.7}
+    representation: mesh
+    texture: {generator: swirl, resolution: 512, seed: 47}
+    transform: {position: [0, -2.81, 0]}
+    timing: {lifetime: 6}
+    color: "#9E76FF"
+    brightness: 2.2
+    animation:
+      spin: [[0, 0], [1, -360]]
+      opacity: [[0, 0.7], [0.64, 0.86, smooth], [1, 0.7, smooth]]
+
+  - name: orbit_ribbon
+    type: trail
+    orbit: {radius: 3.4, turns: -1, wave: 0.8, waves: 1, phase: 38}
+    transform: {position: [0, -1.17, 0]}
+    width: 0.12
+    length: 1.1
+    texture: {generator: streak, resolution: 128, seed: 17}
+    color: "#A375FF"
+    brightness: 2.8
+    timing: {lifetime: 6}
+
+  - name: tendril_back
+    type: beam
+    start_point: [-3.6, -2.88, -2.2]
+    end_point: [2.7, 3.1, -3.6]
+    bend: [-3.4, 0.55, -0.3]
+    width: 0.56
+    end_width: 0.04
+    texture: {generator: streak, resolution: 128, seed: 17}
+    texture_speed: 1.0
+    color: "#9D74FF"
+    brightness: 2.75
+    timing: {lifetime: 6}
+    animation:
+      opacity: [[0, 0.34], [0.52, 0.68, smooth], [1, 0.34, smooth]]
+
+  - name: tendril_right
+    type: beam
+    start_point: [4.6, -2.82, 0.7]
+    end_point: [2.55, 2.1, -2.7]
+    bend: [2.05, -0.15, 1.3]
+    width: 0.46
+    end_width: 0.04
+    texture: {generator: streak, resolution: 128, seed: 17}
+    texture_speed: 1.5
+    color: "#BD9EFF"
+    brightness: 2.85
+    timing: {lifetime: 6}
+    animation:
+      opacity: [[0, 0.5], [0.3, 0.22, smooth], [0.65, 0.73, smooth], [1, 0.5, smooth]]
+
+  - name: tendril_left
+    type: beam
+    start_point: [-4.5, -2.86, 1.8]
+    end_point: [-2.25, 1.0, -0.6]
+    bend: [-1.3, -0.15, 1.0]
+    width: 0.4
+    end_width: 0.03
+    texture: {generator: streak, resolution: 128, seed: 17}
+    texture_speed: 1.0
+    color: "#9666FF"
+    brightness: 2.6
+    timing: {lifetime: 6}
+    animation:
+      opacity: [[0, 0.45], [0.27, 0.66, smooth], [0.75, 0.15, smooth], [1, 0.45, smooth]]
+
+  - name: tendril_rear
+    type: beam
+    start_point: [2.8, -2.83, -4.15]
+    end_point: [-3.65, 1.65, -2.5]
+    bend: [-0.2, 1.3, -1.4]
+    width: 0.34
+    end_width: 0.02
+    texture: {generator: streak, resolution: 128, seed: 17}
+    texture_speed: 0.5
+    color: "#8151D9"
+    brightness: 2.2
+    timing: {lifetime: 6}
+    animation:
+      opacity: [[0, 0.44], [0.3, 0.17, smooth], [0.7, 0.58, smooth], [1, 0.44, smooth]]
+
+  - name: crystal_shards
+    type: particles
+    geometry: shard
+    texture: {generator: crystal, resolution: 128}
+    transform: {position: [0, -2.45, 0]}
+    count: 12
+    area: ring
+    spawn_radius: 3.65
+    emit_duration: 6
+    velocity: [0.45, 1.35]
+    spread: 45
+    size: [0.52, 0.92]
+    spin: 90
+    lifetime: [2.5, 3.8]
+    brightness: 3.3
+    animation:
+      scale: [[0, 0.12], [0.25, 1, smooth], [0.74, 0.85], [1, 0.1, smooth]]
+      opacity: [[0, 0], [0.25, 0.96, smooth], [0.78, 0.85], [1, 0, smooth]]
+
+  - name: ambient_dust
+    type: particles
+    texture: {generator: glow, resolution: 64, seed: 22}
+    transform: {position: [0, -2.5, 0]}
+    count: 72
+    area: column
+    area_height: 5.4
+    spawn_radius: 4.35
+    emit_duration: 6
+    velocity: [0.35, 1.15]
+    spread: 95
+    drag: 0.5
+    size: [0.12, 0.3]
+    lifetime: [1.5, 2.5]
+    brightness: 2.7
+    animation:
+      opacity: [[0, 0], [0.18, 0.82, smooth], [0.56, 0.53], [1, 0, smooth]]
+
+  - name: mist
+    type: particles
+    flipbook: {simulation: smoke, frames: 16, resolution: 128, turbulence: 1.7, buoyancy: 0.25}
+    transform: {position: [0, -2.72, 0]}
+    count: 18
+    area: ring
+    spawn_radius: 4.8
+    emit_duration: 6
+    velocity: [0.35, 0.7]
+    spread: 100
+    floor: -2.68
+    size: [2.5, 3.7]
+    lifetime: [2.0, 3.5]
+    spin: 18
+    brightness: 0.64
+    color: "#624394"
+    animation:
+      opacity: [[0, 0], [0.32, 0.36, smooth], [0.72, 0.27], [1, 0, smooth]]
+
+  - name: glints
+    type: particles
+    texture: {generator: flare, resolution: 128}
+    transform: {position: [0, -2.3, 0]}
+    count: 13
+    area: column
+    area_height: 5.7
+    spawn_radius: 4.8
+    emit_duration: 6
+    velocity: [0.15, 0.65]
+    spread: 60
+    tilt: 12
+    spin: 20
+    size: [0.38, 0.78]
+    lifetime: [0.3, 0.62]
+    color: "#CAB2FF"
+    brightness: 3.8
+    animation:
+      scale: [[0, 0.1], [0.28, 1, out_quad], [1, 0.05, smooth]]
+      opacity: [[0, 0], [0.22, 1], [1, 0, smooth]]
+
+  - name: ring_pulse
+    type: mesh
+    geometry: {shape: plane, width: 13.8}
+    texture: {generator: ring, resolution: 512, intensity: 0.85}
+    transform: {position: [0, -2.78, 0]}
+    timing: {start: 3.2, lifetime: 1.15}
+    color: "#AF8AFF"
+    brightness: 3.4
+    glow: {strength: 0.7, size: 0.07}
+    animation:
+      scale: [[0, 0.28], [1, 1.17, out_cubic]]
+      opacity: [[0, 0], [0.18, 0.92, out_quad], [1, 0, smooth]]
+
+  - name: hero_sparks
+    type: particles
+    texture: {generator: spark, resolution: 128, seed: 13}
+    transform: {position: [0, -2.4, 0]}
+    count: 8
+    area: ring
+    spawn_radius: 3.4
+    start: 3.27
+    emit_duration: 0.2
+    velocity: [3.4, 7.7]
+    spread: 75
+    drag: 0.7
+    size: [0.4, 0.83]
+    lifetime: [0.31, 0.65]
+    color: "#F3ECFF"
+    brightness: 4.3
+    animation:
+      opacity: [[0, 0], [0.12, 1], [1, 0, smooth]]
+      scale: [[0, 0.2], [0.2, 1, out_quad], [1, 0.16, smooth]]
+
+budget: {triangles: 1000, active_particles: 100}
+preview: {trigger: F, camera: third_person}

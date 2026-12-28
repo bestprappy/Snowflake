@@ -19,10 +19,12 @@ from typing import Annotated, Any, get_args
 import numpy as np
 import typer
 from PIL import Image
+from pydantic import TypeAdapter, ValidationError
 
 from . import (
     __version__,
     assets,
+    aura,
     compiler,
     curves,
     material,
@@ -47,6 +49,7 @@ def choices(name: str, values) -> type[Enum]:
 
 
 Quality = choices("Quality", compiler.QUALITIES)
+AuraQuality = choices("AuraQuality", aura.QUALITY_TARGETS)
 TextureKind = choices("TextureKind", get_args(spec.TextureKind))
 MaskKind = choices("MaskKind", get_args(spec.MaskKind))
 ShapeKind = choices("ShapeKind", [s for s in get_args(spec.ShapeKind) if s != "contour"])
@@ -505,16 +508,21 @@ def render_command(
     folder = out or project / "build" / result.effect.name / "render"
     folder.mkdir(parents=True, exist_ok=True)
     view = camera.value if camera else None
+    framing = result.effect.preview.framing
+    sizes = {}
+    if framing and view is None:
+        width, height = render.FRAMING[framing][3]
+        sizes = {"width": width, "height": height}
     paths = []
     if at is not None:
         paths.append(folder / f"frame_{at:.2f}.png")
-        render.Renderer(result.build, 960, 540, view).frame(at).save(paths[-1])
+        render.Renderer(result.build, camera=view, **(sizes or {"width": 960, "height": 540})).frame(at).save(paths[-1])
     else:
         paths.append(folder / "contact_sheet.png")
-        render.contact_sheet(result.build, camera=view).save(paths[-1])
+        render.contact_sheet(result.build, camera=view, **sizes).save(paths[-1])
         if gif:
             paths.append(folder / "animation.gif")
-            frames = render.animation(result.build, fps, camera=view)
+            frames = render.animation(result.build, fps, camera=view, **sizes)
             frames[0].save(paths[-1], save_all=True, append_images=frames[1:], duration=round(1000 / fps), loop=0)
     if json_out:
         return emit({"status": "success", "effect": result.effect.name, "paths": [str(p) for p in paths]})
@@ -731,16 +739,7 @@ def _assembled(text: str, add: list[str], drop: list[str], known: list[str]) -> 
     return f"{head}layers:\n{''.join(found.values())}\n{tail}"
 
 
-@command(aura_app, "new")
-def aura_new(name: Annotated[str, typer.Argument(help="Name of the aura")],
-             style: Annotated[str | None, typer.Option("--style", "-s", help="See `snowflake aura styles`; flame when "
-                                                       "neither a style nor parts are given")] = None,
-             with_parts: Annotated[str | None, typer.Option("--with", help="Parts separated by commas, see `snowflake "
-                                   "aura parts`. Without a style, the aura has these parts and nothing else")] = None,
-             without: Annotated[str | None, typer.Option(help="Layers of the style to leave out, separated by commas")] = None,
-             color: Annotated[str | None, typer.Option(help="One hex color; the other shades follow from it")] = None,
-             palette: PaletteOpt = None, project: Root = Path("."), force: Force = False, json_out: JsonFlag = False):
-    """Create an aura from a style, from parts or from both, in any color."""
+def _aura_source(name: str, style: str | None, with_parts: str | None, without: str | None) -> tuple[str, list[str]]:
     add, drop = ([x.strip() for x in (text or "").split(",") if x.strip()] for text in (with_parts, without))
     known = files.names(AURA_PARTS)
     if add and not style:
@@ -752,6 +751,55 @@ def aura_new(name: Annotated[str, typer.Argument(help="Name of the aura")],
         text = _template_text(AURAS, style or "flame", "aura style")
     if add or drop:
         text = _assembled(text, add, drop, known)
+    return text, add
+
+
+@command(aura_app, "breakdown")
+def aura_breakdown(
+    name: Annotated[str, typer.Argument(help="Name for the proposed aura; void_resonance uses Abyssal Cosmic")],
+    style: Annotated[str | None, typer.Option("--style", "-s", help="A built-in aura style or abyssal_cosmic")] = None,
+    with_parts: Annotated[str | None, typer.Option("--with", help="Comma-separated reusable aura parts")] = None,
+    without: Annotated[str | None, typer.Option(help="Comma-separated layers to leave out of a reusable style")] = None,
+    quality: Annotated[AuraQuality, typer.Option(help="Choose planning targets for the asset budget")] = AuraQuality.standard,
+    project: Root = Path("."), json_out: JsonFlag = False,
+):
+    """Print a design breakdown before generating assets or starting Studio."""
+    import yaml
+
+    try:
+        TypeAdapter(spec.Name).validate_python(name)
+    except ValidationError as err:
+        raise SnowflakeError.make("SF005", err.errors()[0]["msg"].removeprefix("Value error, "), "name") from None
+
+    if style == "abyssal_cosmic" or (name == "void_resonance" and not any((style, with_parts, without))):
+        if with_parts or without:
+            raise SnowflakeError.make("SF005", "Use --with or --without with a reusable style or part selection")
+        plan = aura.abyssal_cosmic()
+    else:
+        if not style and not (with_parts or "").replace(",", "").strip():
+            raise SnowflakeError.make("SF005", "Choose an aura style or parts for the breakdown",
+                                      hint="Use --style from `snowflake aura styles`, or --with from `snowflake aura parts`")
+        text, _ = _aura_source(name, style, with_parts, without)
+        effect = spec.parse_effect({**yaml.safe_load(text), "name": name}, name)
+        plan = aura.from_effect(effect, project)
+        plan["style"] = style
+    result = aura.breakdown(name, quality.value, plan)
+    if json_out:
+        return emit({"status": "success", **result})
+    say(yaml.safe_dump(result, sort_keys=False).rstrip())
+
+
+@command(aura_app, "new")
+def aura_new(name: Annotated[str, typer.Argument(help="Name of the aura")],
+             style: Annotated[str | None, typer.Option("--style", "-s", help="See `snowflake aura styles`; flame when "
+                                                       "neither a style nor parts are given")] = None,
+             with_parts: Annotated[str | None, typer.Option("--with", help="Parts separated by commas, see `snowflake "
+                                   "aura parts`. Without a style, the aura has these parts and nothing else")] = None,
+             without: Annotated[str | None, typer.Option(help="Layers of the style to leave out, separated by commas")] = None,
+             color: Annotated[str | None, typer.Option(help="One hex color; the other shades follow from it")] = None,
+             palette: PaletteOpt = None, project: Root = Path("."), force: Force = False, json_out: JsonFlag = False):
+    """Create an aura from a style, from parts or from both, in any color."""
+    text, add = _aura_source(name, style, with_parts, without)
     if color and palette:
         raise SnowflakeError.make("SF005", "Use either --color or --palette, not both")
     if color or palette:

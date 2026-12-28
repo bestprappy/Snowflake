@@ -1,0 +1,90 @@
+theme: abyssal_cosmic
+target: roblox
+rig: R15
+description: An asymmetrical ground vortex that pulls in violet dust and releases short, bright sparks.
+palette:
+  core: "#100C25"
+  primary: "#46208A"
+  secondary: "#8151D9"
+  highlight: "#CAB2FF"
+  energy_peak: "#F3ECFF"
+
+layers:
+  - name: vortex
+    priority: primary
+    placement: ground
+    purpose: Keep the dark center and broken spiral readable around the feet.
+    textures: [vortex.png]
+    meshes: [vortex]
+    motion: {rotation_degrees_per_second: 70}
+  - name: ground_sigil
+    priority: secondary
+    placement: ground
+    purpose: Frame the vortex with runes and a counter-rotating inner ring.
+    textures: [rune_circle.png, energy_ring.png, soft_glow.png]
+    meshes: [ground_disc, outer_ring, inner_ring]
+    motion: {outer_degrees_per_second: 8, inner_degrees_per_second: -25, glow_period_seconds: [2, 4]}
+  - name: orbit
+    priority: secondary
+    placement: body
+    purpose: Keep angled crystal shards and a thin ribbon at different heights around the silhouette.
+    textures: [thin_ring.png]
+    meshes: [spiral_ribbon, crystal_shard]
+    motion: {rotation_degrees_per_second: 15}
+  - name: tendrils
+    priority: secondary
+    placement: body
+    purpose: Draw four tapered curves up from the ground with staggered phases and gaps around the face.
+    textures: [beam_mask.png]
+    beams: 4
+  - name: pulse
+    priority: secondary
+    placement: ground
+    purpose: Release a short swell from the inner ring and use the peak color on a few outgoing sparks.
+    textures: [energy_flipbook.png, spark_streak.png]
+    particle_emitters: [energy_pulse, hero_sparks]
+    motion: {interval_seconds: [4, 8]}
+  - name: ambient_detail
+    priority: tertiary
+    placement: ground_and_body
+    purpose: Drift low mist behind the silhouette, draw sparse dust inward and place glints away from the face.
+    textures: [mist_flipbook.png, wisp.png, micro_particle.png, star_glint.png]
+    particle_emitters: [mist, micro_dust, glints]
+
+textures:
+  - {file: rune_circle.png, size: [1024, 1024], use: Ground sigil}
+  - {file: soft_glow.png, size: [256, 256], use: Breathing ground glow}
+  - {file: energy_ring.png, size: [512, 512], use: Inner ring}
+  - {file: thin_ring.png, size: [512, 512], use: Orbit ribbon}
+  - {file: vortex.png, size: [1024, 1024], use: Dark-centered spiral}
+  - {file: beam_mask.png, size: [512, 128], use: Shared tendril mask}
+  - {file: spark_streak.png, size: [128, 128], use: Directional hero sparks}
+  - {file: micro_particle.png, size: [64, 64], use: Inward-drifting dust}
+  - {file: star_glint.png, size: [128, 128], use: Sparse glints}
+  - {file: wisp.png, size: [256, 256], use: Static alternative to animated mist}
+  - {file: mist_flipbook.png, size: [1024, 1024], grid: [4, 4], use: Drifting mist}
+  - {file: energy_flipbook.png, size: [1024, 1024], grid: [4, 4], use: Pulse swell}
+
+meshes:
+  - {name: ground_disc, triangles: 64}
+  - {name: outer_ring, triangles: 128}
+  - {name: inner_ring, triangles: 96}
+  - {name: vortex, triangles: 128}
+  - {name: spiral_ribbon, triangles: 128}
+  - {name: crystal_shard, triangles: 32, instances: 8}
+
+particles:
+  micro_dust: {texture: micro_particle.png, rate_per_second: 18, lifetime_seconds: [1.5, 2.5], speed: [0.5, 1.5]}
+  mist: {texture: mist_flipbook.png, rate_per_second: 4, lifetime_seconds: [2, 4], speed: [0.3, 0.8]}
+  glints: {texture: star_glint.png, rate_per_second: 2, lifetime_seconds: [0.25, 0.6], speed: [0.2, 0.8]}
+  hero_sparks: {texture: spark_streak.png, burst_count: [6, 8], lifetime_seconds: [0.3, 0.7], speed: [3, 8]}
+  energy_pulse: {texture: energy_flipbook.png, burst_count: [1, 1], lifetime_seconds: [0.4, 0.7]}
+
+texture_requirements:
+  - Use transparent PNGs with clean edges and padding around each silhouette and frame.
+  - Use grayscale masks for tintable elements and share the beam mask across all tendrils.
+
+preview:
+  trigger: F
+  camera: third_person
+  distances_studs: [5, 15, 30]
