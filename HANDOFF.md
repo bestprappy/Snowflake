@@ -1,0 +1,87 @@
+# Handoff
+
+For whoever continues this work, human or AI. Update this file at the end of every work session: replace what is out of
+date instead of adding a log. Everything needed to continue is in this repository.
+
+Last updated: 2026-12-28, version 0.7.0.
+
+## What this is
+
+Snowflake is a command-line VFX compiler for Roblox: an effect is a YAML file, and `snowflake bake` turns it into
+textures, meshes and Luau. It is for developers and for AI agents. The owner wants commands that an agent can use without
+guessing: `--json`, stable error codes, the same output for the same input. `README.md` shows how to use it.
+
+## State
+
+| Part | State |
+| --- | --- |
+| Bake, validate, inspect, render, watch, optimize | Works; tested automatically |
+| Live preview, automatic updates, profile, publish | Works; tried in Roblox Studio 0.751 |
+| Glow, beams, trails, sound, camera shake, loops, auras | Automatic tests pass; Studio check in progress |
+| Materials, curve presets, `animation.move`, `compose`, the 8 newer auras | Automatic tests pass; not yet seen in Studio |
+
+## Plan, in the order the owner approved
+
+1. Check the untested parts above in Studio and fix what differs from `snowflake render`.
+2. Cloth, water and destruction, with Blender in background mode as the simulator.
+3. Later: a Snowflake MCP server, a template library, plugins, Houdini.
+
+Snowflake Model (3D models) and Snowflake Animation (characters) are future products. **Do not build them yet.** Keep the
+mesh, texture, cache and Roblox modules free of effect-specific code where that costs nothing, so they can share them.
+
+## Decisions to respect
+
+- The look of `ice_combo` is approved. Do not change its output. A dimmer version is on the branch `softer-glow`.
+- Glow is optional for each effect and layer, and off by default.
+- Uploads to Roblox are permanent and belong to the owner's account. Ask before every upload; `publish --dry-run` lists
+  them. Never save or publish the owner's game without being asked.
+- The owner's reference pictures for auras: black hole with rings, clocks, screens, jellyfish, red lightning, white burst,
+  crimson demon and a soft outline. Each has a style in `templates/auras/`.
+
+## How it fits together
+
+```
+effect.sfx.yaml -> project.py  finds files, joins in materials and other effects
+                -> spec.py     schema and error messages (Pydantic)
+                -> compiler.py textures, meshes and a list of plain layers ("ir")
+                -> roblox.py   Luau modules, .rbxmx, preview place
+                -> runtime/Runtime.luau  plays it in the game
+render.py draws the same layers without Studio. It must match Runtime.luau; tests/test_runtime.py compares them.
+```
+
+- `textures.py`, `symbols.py`: generators that return (brightness, alpha). `material.py` combines them.
+- `simulation.py`: smoke and fire. `emitters.py`: turns sprite layers into ParticleEmitters for published effects.
+- `assets.py`: remembers uploads in `snowflake.assets.json`. `studio.py`: talks to Roblox Studio's own MCP server.
+- `optimize.py`: finds smaller textures that look the same. `cli.py`: the commands.
+
+A new layer field goes into `spec.py`, `compiler.py`, `render.py` and `Runtime.luau`, with a test that compares the last two.
+If it is a length, add it to `LENGTHS` in `project.py`, or `compose` will not scale it.
+
+## Development
+
+```
+pip install -e ".[dev]"
+ruff check . && pytest -q -n auto
+```
+
+Install [Lune](https://github.com/lune-org/lune) 0.11 and put it on PATH or in `$LUNE`; without it, the tests of the Luau
+code are skipped. CI runs on Linux and Windows for every push to `main`.
+
+## What Roblox does (measured in Studio 0.751)
+
+- `ParticleEmitter`, `Beam` and `Trail` accept only uploaded textures. An unpublished effect uses `BillboardGui`s, and
+  plain ribbons.
+- A `ParticleEmitter` draws two studs per unit of `Size`. Its `Brightness` matches a `BillboardGui`'s.
+- `EditableImage` holds at most 1024x1024 pixels. A playtest has about 80 MiB for editable content, and each resizable
+  `EditableMesh` reserves about 10, so the runtime makes them static one at a time.
+- Every saved or published game must allow Mesh / Image APIs in Experience Settings > Security, unless the effect is published.
+- `CreateSurfaceAppearanceAsync` refuses uploaded images. Published modules carry finished `SurfaceAppearance`s that the
+  runtime copies.
+- `AssetService:CreatePlatformContentAsync` uploads from Studio in Edit mode without an API key.
+- The same texture can differ in its last bit between computers. Uploads are therefore also matched by their inputs.
+
+## Known limits
+
+- A player who has never loaded a published effect may see white shapes the first time. It was seen once, right after the upload.
+- `snowflake render` shows less glow than Studio, because Studio multiplies textures by `EmissiveStrength`.
+- Gravity on a layer that is tilted by `transform.rotation` tilts with it.

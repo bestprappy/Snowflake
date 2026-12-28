@@ -1,0 +1,165 @@
+"""Texture generators for recognizable shapes: rings, clocks, screens, bubbles and brush strokes."""
+
+from __future__ import annotations
+
+import numpy as np
+
+from .noise import fbm, smoothstep
+from .textures import _cells, _polar, generator
+
+
+def _line(d, w, soft=0.010):
+    return 1 - smoothstep(w, w + soft, np.abs(d))
+
+
+def _to_segment(x, y, ax, ay, bx, by):
+    t = np.clip(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / max((bx - ax) ** 2 + (by - ay) ** 2, 1e-9), 0, 1)
+    return np.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay))
+
+
+@generator
+def gen_ring(u, v, rng, s):
+    # One clean ring of light. scale sets how thin it is.
+    r, _ = _polar(u, v)
+    d = np.abs(r - 0.80)
+    core = np.exp(-((d * s / 0.022) ** 2))
+    i = np.clip(core + 0.45 * np.exp(-d * s / 0.05), 0, 1) * (1 - smoothstep(0.90, 0.99, r))
+    return i, i
+
+
+@generator
+def gen_void(u, v, rng, s):
+    # A black hole: nothing in the middle, a burning rim and torn light around it.
+    r, th = _polar(u, v)
+    ring = 0.40
+    turn = th / (2 * np.pi) + 0.5
+    torn = 0.5 + 0.8 * fbm((turn + r * 0.35) % 1.0, r, _cells(9, s), 3, rng, 4)
+    out = np.clip((r - ring) / (1 - ring), 0, 1)
+    rim = np.exp(-(((r - ring) / 0.045) ** 2))
+    light = np.exp(-out * 5.5) * (0.45 + 0.8 * torn) * (r > ring)
+    i = np.clip(rim * 1.1 + light, 0, 1)
+    hole = 1 - smoothstep(ring - 0.05, ring, r)
+    return i * (1 - hole * (1 - rim)), np.clip(np.maximum(hole, i), 0, 1) * (1 - smoothstep(0.80, 0.99, r))
+
+
+@generator
+def gen_swirl(u, v, rng, s):
+    # Brush strokes that circle the middle, as if the ground were stirred.
+    r, th = _polar(u, v)
+    turn = (th / (2 * np.pi) + 0.5 + r * 0.18) % 1.0
+    strokes = np.zeros_like(r)
+    for _ in range(_cells(22, s)):
+        at, start, length = 0.22 + 0.72 * rng.random() ** 0.7, rng.random(), rng.uniform(0.15, 0.6)
+        along = ((turn - start) % 1.0) / length
+        width = rng.uniform(0.006, 0.026) * np.clip(np.sin(np.clip(along, 0, 1) * np.pi), 0, 1)
+        line = np.exp(-(((r - at - 0.02 * np.sin(along * 5)) / np.maximum(width, 1e-4)) ** 2)) * (along < 1)
+        strokes = np.maximum(strokes, line * rng.uniform(0.45, 1.0))
+    haze = np.clip(0.5 + fbm(turn, r, 5, 9, rng, 3), 0, 1) * smoothstep(0.1, 0.5, r) * (1 - smoothstep(0.6, 0.98, r))
+    i = np.clip(strokes + 0.22 * haze, 0, 1) * (1 - smoothstep(0.92, 0.99, r))
+    return i, i
+
+
+@generator
+def gen_clock(u, v, rng, s):
+    # A clock face with Roman numerals and two hands.
+    r, th = _polar(u, v)
+    x, y = u * 2 - 1, v * 2 - 1
+    out = np.maximum.reduce([_line(r - 0.93, 0.012), _line(r - 0.87, 0.003), _line(r - 0.58, 0.004), _line(r - 0.10, 0.010)])
+    minute = np.abs(((th / (2 * np.pi)) * 60) % 1.0 - 0.5)
+    out = np.maximum(out, (minute > 0.42) * (r > 0.87) * (r < 0.93) * 0.9)
+    numerals = ["XII", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI"]
+    for k, text in enumerate(numerals):
+        a = k / 12 * 2 * np.pi
+        # Every numeral stands on the ring with its feet toward the middle.
+        side, height = x * np.cos(a) + y * np.sin(a), x * np.sin(a) - y * np.cos(a) - 0.725
+        if np.abs(side).min() > 0.2:
+            continue
+        gap = 0.052
+        widths = [gap if c == "I" else gap * 1.8 for c in text]
+        at = -sum(widths) / 2
+        for c, w in zip(text, widths, strict=True):
+            left, right, h = at + 0.012, at + w - 0.012, 0.085
+            if c == "I":
+                strokes = [((left + right) / 2, -h, (left + right) / 2, h)]
+            elif c == "V":
+                strokes = [(left, h, (left + right) / 2, -h), (right, h, (left + right) / 2, -h)]
+            else:
+                strokes = [(left, h, right, -h), (right, h, left, -h)]
+            for ax, ay, bx, by in strokes:
+                out = np.maximum(out, _line(_to_segment(side, height, ax, ay, bx, by), 0.007) * (height > -0.14))
+            at += w
+    for angle, length, wide in ((rng.uniform(0, 6.28), 0.50, 0.016), (rng.uniform(0, 6.28), 0.34, 0.024)):
+        bx, by = np.cos(angle) * length, np.sin(angle) * length
+        d = _to_segment(x, y, 0, 0, bx, by)
+        out = np.maximum(out, _line(d, wide * np.clip(1 - np.hypot(x, y) / (length * 1.05), 0.15, 1)))
+    glow = 0.16 * (1 - smoothstep(0.2, 0.93, r))
+    return np.clip(out * 0.95 + glow, 0, 1), np.clip(out + glow, 0, 1) * (1 - smoothstep(0.95, 0.99, r))
+
+
+@generator
+def gen_hologram(u, v, rng, s):
+    # A floating screen: corner brackets, a title bar and lines of unreadable code.
+    x, y = np.abs(u * 2 - 1), np.abs(v * 2 - 1)
+    box = np.maximum(x - 0.86, y - 0.66)
+    inside = (box < 0).astype(np.float32)
+    out = _line(box, 0.008) * np.maximum((x > 0.62) * (y > 0.45), 0.35)
+    out = np.maximum(out, inside * (v < 0.265) * (v > 0.185) * 0.55)
+    rows = _cells(9, s)
+    row = np.floor((v - 0.31) / 0.48 * rows).astype(int)
+    within = ((v - 0.31) / 0.48 * rows) % 1.0
+    for k in range(rows):
+        at = 0.11 + 0.05 * rng.integers(0, 3)
+        for _ in range(rng.integers(2, 6)):
+            length = rng.uniform(0.04, 0.2)
+            if at + length > 0.88:
+                break
+            out = np.maximum(out, (row == k) * (within > 0.3) * (within < 0.7) * (u > at) * (u < at + length)
+                             * rng.uniform(0.5, 1.0))
+            at += length + 0.03
+    scan = 0.10 + 0.05 * np.sin(v * 200)
+    return np.clip(out + inside * scan, 0, 1), np.clip(out + inside * (0.22 + scan), 0, 1)
+
+
+@generator
+def gen_bubble(u, v, rng, s):
+    # A thin sphere: bright at the rim, with a highlight and its reflection.
+    r, th = _polar(u, v)
+    x, y = u * 2 - 1, v * 2 - 1
+    shell = np.clip(r / 0.9, 0, 1) ** 5 * (1 - smoothstep(0.88, 0.93, r))
+    shimmer = 0.7 + 0.3 * np.sin(th * 3 + rng.random() * 6.28)
+    light = np.exp(-(((x + 0.38) / 0.16) ** 2 + ((y + 0.42) / 0.11) ** 2)) + 0.4 * np.exp(
+        -(((x - 0.42) / 0.12) ** 2 + ((y - 0.45) / 0.08) ** 2))
+    i = np.clip(shell * shimmer + light, 0, 1)
+    return i, np.clip(i + 0.10 * (r < 0.9), 0, 1)
+
+
+@generator
+def gen_crescent(u, v, rng, s):
+    # A brush stroke bent into a half moon, thick in the middle, frayed at the ends.
+    r, th = _polar(u, v)
+    along = np.clip(np.abs(th) / 2.0, 0, 1.2)  # 0 in the middle of the stroke, 1 at its tips
+    fray = fbm(u, v, _cells(5, s), _cells(5, s), rng, 4)
+    hairs = 0.5 + 0.8 * fbm((th / (2 * np.pi) + 0.5) % 1.0, r, 3, _cells(26, s), rng, 3)
+    width = 0.40 * np.clip(1 - along**1.6, 0, 1)
+    d = (0.86 - r) / np.maximum(width, 1e-3)  # 0 at the outer edge, 1 at the inner edge
+    body = smoothstep(-0.02, 0.10, d) * (1 - smoothstep(0.35, 1.0, d + fray * 0.5))
+    edge = np.exp(-(((d - 0.12) / 0.14) ** 2)) * (width > 0.01)
+    i = np.clip(edge + body * hairs * 0.8, 0, 1)
+    return i, np.clip(edge + body * (0.4 + 0.8 * hairs), 0, 1) * (width > 0.004)
+
+
+@generator
+def gen_jellyfish(u, v, rng, s):
+    x, y = (u * 2 - 1) / 0.62, (v - 0.36) / 0.27
+    bell = np.hypot(x, np.minimum(y, 0))
+    dome = (y < 0.12) * (1 - smoothstep(0.90, 0.98, bell))
+    rim = np.exp(-(((bell - 0.90) / 0.09) ** 2)) * (y < 0.12) + _line(y - 0.10, 0.05, 0.08) * (np.abs(x) < 0.92)
+    out = np.clip(rim, 0, 1) + 0.28 * dome * (1 + np.cos(x * 9))
+    for k in range(_cells(7, s)):
+        at, phase = -0.75 + 1.5 * k / max(_cells(7, s) - 1, 1), rng.random() * 6.28
+        length = rng.uniform(0.36, 0.56)
+        t = np.clip((v - 0.39) / length, 0, 1)
+        wave = at * (1 - 0.25 * t) + 0.12 * np.sin(t * 8 + phase) * t
+        out = np.maximum(out, np.exp(-(((x - wave) / 0.035) ** 2)) * (v > 0.39) * (1 - t) ** 0.7 * 0.9)
+    i = np.clip(out, 0, 1)
+    return i, np.clip(i + 0.15 * dome, 0, 1)

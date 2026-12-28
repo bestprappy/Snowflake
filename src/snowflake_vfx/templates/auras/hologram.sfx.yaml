@@ -1,0 +1,124 @@
+# A hacker at work: screens full of code float around the body above a targeting ring.
+version: 1
+name: hologram
+description: Floating screens, falling data and a targeting ring
+target: roblox
+seed: 9
+duration: 3.0
+loop: true
+
+palette:
+  primary: "#FF2A3C"
+  secondary: "#FF9AA0"
+  core: "#FFF2F0"
+  shadow: "#3A0208"
+
+layers:
+  - name: target_ring
+    type: mesh
+    geometry: { shape: plane, width: 11, max_triangles: 60 }
+    texture: { generator: rune, scale: 0.84, resolution: 512 }
+    transform: { position: [0, -2.88, 0] }
+    timing: { lifetime: 3.0 }
+    brightness: 2.2
+    glow: { strength: 0.39, size: 0.07 }
+    animation:
+      spin: [[0, 0], [1, 60]]
+      opacity: [[0, 0.8], [0.5, 1, smooth], [1, 0.8, smooth]]
+
+  - name: scan_ring
+    type: mesh
+    geometry: { shape: plane, width: 7.5, max_triangles: 60 }
+    texture: { generator: ring, scale: 1.5, resolution: 512 }
+    transform: { position: [0, -2.84, 0] }
+    timing: { lifetime: 3.0 }
+    brightness: 2.5
+    glow: { strength: 0.45, size: 0.07 }
+    animation:
+      opacity: [[0, 0.8], [0.5, 1, smooth], [1, 0.8, smooth]]
+
+  - name: main_screen
+    type: mesh
+    geometry: { shape: plane, width: 4.6, max_triangles: 60 }
+    texture: { generator: hologram, resolution: 512 }
+    transform: { position: [0, 0.6, -2.4], rotation: [90, 0, 0] }
+    timing: { lifetime: 3.0 }
+    brightness: 1.8
+    glow: { strength: 0.48, size: 0.08 }
+    animation:
+      opacity: [[0, 0.75], [0.5, 0.9, smooth], [1, 0.75, smooth]]
+
+  - name: screen_left
+    type: sprite
+    texture: { generator: hologram, resolution: 256 }
+    size: 2.6
+    transform: { position: [-4, 0.2, -0.6] }
+    timing: { lifetime: 3.0 }
+    brightness: 2
+    glow: { strength: 1.2, size: 0.25 }
+    animation:
+      opacity: [[0, 1], [1, 1]]
+      move: [[0, [0, 0, -0]], [0.0625, [0, 0.115, -0]], [0.125, [0, 0.212, -0]], [0.1875, [0, 0.277, -0]], [0.25, [0, 0.3, -0]], [0.3125, [0, 0.277, 0]], [0.375, [0, 0.212, 0]], [0.4375, [0, 0.115, 0]], [0.5, [0, 3.67e-17, 0]], [0.5625, [-0, -0.115, 0]], [0.625, [-0, -0.212, 0]], [0.6875, [-0, -0.277, 0]], [0.75, [-0, -0.3, 0]], [0.8125, [-0, -0.277, -0]], [0.875, [-0, -0.212, -0]], [0.9375, [-0, -0.115, -0]], [1, [-0, -7.35e-17, -0]]]
+
+  - name: screen_right
+    type: sprite
+    texture: { generator: hologram, resolution: 256 }
+    size: 2.2
+    transform: { position: [3.9, 0.9, -0.4] }
+    timing: { lifetime: 3.0 }
+    brightness: 2
+    glow: { strength: 1.2, size: 0.25 }
+    animation:
+      opacity: [[0, 1], [1, 1]]
+      move: [[0, [0, -0, -0]], [0.0625, [0, -0.115, -0]], [0.125, [0, -0.212, -0]], [0.1875, [0, -0.277, -0]], [0.25, [0, -0.3, -0]], [0.3125, [0, -0.277, 0]], [0.375, [0, -0.212, 0]], [0.4375, [0, -0.115, 0]], [0.5, [0, -3.67e-17, 0]], [0.5625, [-0, 0.115, 0]], [0.625, [-0, 0.212, 0]], [0.6875, [-0, 0.277, 0]], [0.75, [-0, 0.3, 0]], [0.8125, [-0, 0.277, -0]], [0.875, [-0, 0.212, -0]], [0.9375, [-0, 0.115, -0]], [1, [-0, 7.35e-17, -0]]]
+
+  - name: falling_data
+    type: particles
+    texture: { generator: gradient, resolution: 32, mask: none }
+    count: 60
+    area: disc
+    spawn_radius: 3
+    transform: { position: [0, 5.2, 0] }
+    direction: [0, -1, 0]
+    velocity: [3, 6]
+    spread: 0
+    size: [0.14, 0.3]
+    lifetime: [0.6, 1.1]
+    spin: 0
+    tilt: 0
+    brightness: 3
+    animation:
+      scale: [[0, [0.6, 2.4, 1]], [1, [0.6, 2.4, 1]]]
+      opacity: [[0, 0], [0.15, 1], [0.7, 0.8], [1, 0]]
+
+  - name: pixels
+    type: particles
+    texture: { generator: gradient, resolution: 64 }
+    count: 24
+    area: column
+    area_height: 5
+    spawn_radius: 3
+    transform: { position: [0, -2.6, 0] }
+    velocity: [0.6, 2]
+    spread: 30
+    size: [0.12, 0.28]
+    lifetime: [0.8, 1.6]
+    spin: 0
+    tilt: 0
+    brightness: 3.5
+
+  - name: body_light
+    type: light
+    timing: { lifetime: 3.0 }
+    range: 13
+    brightness: 1.8
+    animation:
+      opacity: { preset: flicker, low: 0.7, high: 1, count: 6 }
+
+budget:
+  triangles: 600
+  active_particles: 130
+
+preview:
+  trigger: F
+  camera: third_person

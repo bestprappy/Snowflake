@@ -1,0 +1,6 @@
+description: A magic circle with energy running through its lines
+layers:
+  - { generator: rune }
+  - { generator: noise, blend: multiply, scale: 2, amount: 0.6 }
+  - { generator: glow, blend: over, amount: 0.35 }
+contrast: 1.2

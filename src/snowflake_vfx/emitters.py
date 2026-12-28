@@ -47,7 +47,9 @@ def reason_against(ir: dict[str, Any], build: Build) -> str | None:
     if ir["kind"] != "particles" or "mesh" in ir:
         return "not a sprite layer"
     if "exact" in ir:
-        return "it has to follow the solid pieces it glows around"
+        return ir["exact"]
+    if "move" in ir:
+        return "it moves along a path"
     scale = np.array(ir["scale"]).reshape(-1, 3)
     if not np.allclose(scale[:, 0], scale[:, 1], atol=1e-3):
         return "it stretches, and particles stay square"

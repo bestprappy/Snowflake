@@ -2,18 +2,14 @@
 
 from __future__ import annotations
 
-import json
 import re
-from pathlib import Path
 from typing import Annotated, Any, Literal
 
-import yaml
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from . import curves
 from .curves import EASINGS
 from .diagnostics import Diagnostic, SnowflakeError
-
-SUFFIXES = (".sfx.yaml", ".sfx.yml", ".sfx.json")
 
 
 def _check_name(v: str) -> str:
@@ -45,6 +41,21 @@ def _check_track(keys: list) -> list:
     return keys
 
 
+class TrackPreset(BaseModel):
+    """A ready-made curve; see `snowflake animate`."""
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    preset: Literal["fade_in", "fade_out", "fade", "pulse", "blink", "flicker", "spring", "bounce", "pop"]
+    low: float = 0.0
+    high: float = 1.0
+    count: Annotated[int, Field(ge=1, le=16)] = 3
+    seed: Annotated[int, Field(ge=0)] = 0
+
+
+def _expand(v: Any) -> Any:
+    return curves.preset(v.preset, v.low, v.high, v.count, v.seed) if isinstance(v, TrackPreset) else v
+
+
 def _check_trigger(v: str) -> str:
     if v in "RGWASD":
         raise ValueError("R and G control the preview and W, A, S, D move the character; pick another key")
@@ -60,20 +71,24 @@ NonNegative = Annotated[float, Field(ge=0)]
 PositiveRange = Annotated[Positive | tuple[Positive, Positive], AfterValidator(_check_range)]
 NonNegativeRange = Annotated[NonNegative | tuple[NonNegative, NonNegative], AfterValidator(_check_range)]
 
+Keys = Annotated[list[tuple[Unit, float] | tuple[Unit, float, str]], Field(min_length=1), AfterValidator(_check_track)]
+VecKeys = Annotated[list[tuple[Unit, Vec3] | tuple[Unit, Vec3, str]], Field(min_length=1), AfterValidator(_check_track)]
+MixedKeys = Annotated[list[tuple[Unit, float | Vec3] | tuple[Unit, float | Vec3, str]], Field(min_length=1),
+                      AfterValidator(_check_track)]
 ScalarTrack = Annotated[
-    list[tuple[Unit, float] | tuple[Unit, float, str]],
-    Field(min_length=1, description="Keyframes [time 0..1 of the lifetime, value, easing into this key]"),
-    AfterValidator(_check_track),
+    Keys | TrackPreset, AfterValidator(_expand),
+    Field(description="Keyframes [time 0..1 of the lifetime, value, easing into this key], or a preset such as "
+                      "{ preset: pulse, low: 0.5, high: 1, count: 2 }"),
 ]
 ScaleTrack = Annotated[
-    list[tuple[Unit, float | Vec3] | tuple[Unit, float | Vec3, str]],
-    Field(min_length=1, description="Like a scalar track, but a value may also be [x, y, z]"),
-    AfterValidator(_check_track),
+    MixedKeys | TrackPreset, AfterValidator(_expand),
+    Field(description="Like a scalar track, but a value may also be [x, y, z]"),
 ]
 
 TextureKind = Literal[
     "ice_crack", "voronoi", "noise", "slash", "shockwave", "glow", "flare", "spark", "smoke",
     "crystal", "frost", "snowflake", "gradient", "bolt", "wisp", "rune", "streak",
+    "ring", "void", "swirl", "clock", "hologram", "bubble", "crescent", "jellyfish",
 ]
 MaskKind = Literal["auto", "none", "slash", "radial", "band"]
 ShapeKind = Literal["arc", "ring", "cone", "cylinder", "plane", "crystal", "shard", "spikes", "contour"]
@@ -107,8 +122,40 @@ class Palette(Strict):
     shadow: Color | None = Field(None, description="Darkest color; derived from primary when omitted")
 
 
+class MaterialLayer(Strict):
+    """One image in a material. The first layer sets the shape; every other one changes what is below it."""
+
+    generator: TextureKind = "noise"
+    image: str | None = Field(None, description="A PNG next to the file instead of a generator. Its brightness is used, "
+                              "and its transparency when it is the first layer")
+    scale: Annotated[float, Field(gt=0, le=64)] = 1.0
+    seed: int | None = None
+    blend: Literal["over", "add", "subtract", "multiply", "screen", "max", "min", "mask", "distort"] = Field(
+        "multiply", description="mask cuts holes where this layer is dark. distort bends everything below it")
+    amount: Annotated[float, Field(ge=0, le=1)] = 1.0
+    invert: bool = False
+
+
+class Material(Strict):
+    """Several textures combined into one. The palette of the effect still colors it."""
+
+    description: str | None = None
+    layers: Annotated[list[MaterialLayer], Field(min_length=1, max_length=16)]
+    solid: bool = Field(False, description="Fill the gaps that the first layer leaves open")
+    contrast: Annotated[float, Field(gt=0, le=8)] = 1.0
+    steps: Annotated[int, Field(ge=2, le=16)] | None = Field(None, description="Flat bands of color, as in a cartoon")
+    dissolve: Unit = Field(0.0, description="Eats away the dark parts; at 1 nothing is left")
+    edge: Unit = Field(0.3, description="Width of the bright rim that dissolve leaves")
+    relief: Annotated[float, Field(ge=0, le=4)] = Field(0.0, description="Bright parts stand out: a normal map, for "
+                                                        "mesh layers and solid particles")
+    roughness: Unit | tuple[Unit, Unit] | None = Field(None, description="0 is a mirror. [dark parts, bright parts]")
+    metalness: Unit | None = None
+
+
 class Texture(Strict):
     generator: TextureKind = "glow"
+    material: Material | str | None = Field(None, description="Replaces the generator: a material, or the name of one "
+                                            "in materials/<name>.mat.yaml or in `snowflake material list`")
     resolution: Annotated[int, Field(ge=16, le=4096)] = 512
     scale: Annotated[float, Field(gt=0, le=64)] = Field(1.0, description="Detail density multiplier")
     intensity: Annotated[float, Field(gt=0, le=8)] = 1.0
@@ -131,6 +178,8 @@ class Animation(Strict):
     scale: ScaleTrack | None = None
     spin: ScalarTrack | None = Field(None, description="Degrees around the geometry's own Y axis")
     sweep: ScalarTrack | None = Field(None, description="0 = before the start of an arc, 1 = past its end")
+    move: VecKeys | None = Field(None, description="Keyframes [time, [x, y, z] in studs, easing]: how far the layer is "
+                                 "from its position. Flying particles use it while they spawn, so they leave a trace")
 
 
 class Geometry(Strict):
@@ -160,6 +209,8 @@ class LayerBase(Strict):
     follow: bool = Field(True, description="Move along with a character. When off, the layer stays where it began")
     transform: Transform = Transform()
     color: Color | None = Field(None, description="Tint multiplied over the texture")
+    palette: Palette | None = Field(None, description="Colors of this layer, instead of the effect's")
+    seed: Annotated[int, Field(ge=0, lt=2**32)] | None = Field(None, description="Instead of the effect's seed")
     brightness: Annotated[float, Field(ge=0, le=10)] = Field(1.5, description="Self-illumination strength")
 
 
@@ -306,9 +357,18 @@ class ShakeLayer(LayerBase):
     animation: Animation = Animation()
 
 
+class EffectLayer(LayerBase):
+    """Another effect file, played as part of this one."""
+
+    type: Literal["effect"]
+    effect: str = Field(description="Name of an effect in the same folder, or of a template")
+    start: NonNegative = 0.0
+    scale: Annotated[float, Field(gt=0, le=20)] = Field(1.0, description="Makes everything in it larger or smaller")
+
+
 Layer = Annotated[
     MeshLayer | ParticlesLayer | FlipbookLayer | SpriteLayer | LightLayer | BeamLayer | TrailLayer | SoundLayer
-    | ShakeLayer, Field(discriminator="type")
+    | ShakeLayer | EffectLayer, Field(discriminator="type")
 ]
 
 
@@ -347,18 +407,22 @@ class Effect(Strict):
         return self
 
 
+# Pydantic names the member of a union that it tried; those are not part of a field's real path.
+UNION_PARTS = {"Glow", "bool", "Material", "str", "TrackPreset"}
+
+
 def parse_effect(data: Any, source: str = "effect") -> Effect:
     try:
         return Effect.model_validate(data)
     except ValidationError as err:
-        kinds = {"mesh", "particles", "flipbook", "sprite", "light", "beam", "trail", "sound", "camera_shake"}
+        kinds = {"mesh", "particles", "flipbook", "sprite", "light", "beam", "trail", "sound", "camera_shake", "effect"}
         out = []
         for e in err.errors():
             loc = [str(p) for p in e["loc"]]
             # Pydantic adds the union member's name after a layer's index; that is not a real path.
             if len(loc) > 2 and loc[0] == "layers" and loc[2] in kinds:
                 del loc[2]
-            path = ".".join(p for p in loc if "[" not in p and p not in ("Glow", "bool")) or None
+            path = ".".join(p for p in loc if "[" not in p and p not in UNION_PARTS) or None
             hint = "Run `snowflake schema` to see every field" if e["type"] == "extra_forbidden" else None
             message = "Unknown field" if hint else e["msg"].removeprefix("Value error, ")
             code = "SF102" if "used more than once" in message else "SF003"
@@ -366,26 +430,10 @@ def parse_effect(data: Any, source: str = "effect") -> Effect:
         raise SnowflakeError(*out) from None
 
 
-def load_effect(path: Path) -> Effect:
+def parse_material(data: Any, source: str) -> Material:
     try:
-        text = path.read_text(encoding="utf-8")
-        data = json.loads(text) if path.suffix == ".json" else yaml.safe_load(text)
-    except (yaml.YAMLError, json.JSONDecodeError, UnicodeDecodeError) as err:
-        raise SnowflakeError.make("SF002", f"{path}: {err}") from None
-    except OSError as err:
-        raise SnowflakeError.make("SF001", f"Cannot read {path}: {err.strerror}") from None
-    return parse_effect(data, path.name)
-
-
-def find_effect(name: str, root: Path) -> Path:
-    """Accept a path or a bare effect name, searched in effects/ and then the project root."""
-    direct = Path(name)
-    if direct.is_file():
-        return direct
-    for folder in (root / "effects", root):
-        for suffix in SUFFIXES:
-            if (folder / (name + suffix)).is_file():
-                return folder / (name + suffix)
-    known = sorted({p.name.split(".sfx.")[0] for d in (root / "effects", root) for p in d.glob("*.sfx.*")})
-    hint = f"Known effects: {', '.join(known)}" if known else f"Create it with `snowflake new {name}`"
-    raise SnowflakeError.make("SF001", f"No effect named '{name}'", hint=hint)
+        return Material.model_validate(data)
+    except ValidationError as err:
+        raise SnowflakeError(*(Diagnostic("SF003", "error", f"{source}: {'.'.join(map(str, e['loc']))}: "
+                                          + e["msg"].removeprefix("Value error, "), ".".join(map(str, e["loc"])))
+                               for e in err.errors())) from None

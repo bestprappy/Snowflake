@@ -12,6 +12,7 @@ CODES: dict[str, str] = {
     "SF004": "Refusing to overwrite an existing file",
     "SF005": "Invalid command argument",
     "SF006": "Input image could not be read or has no visible pixels",
+    "SF007": "An effect that contains other effects cannot be put together",
     "SF101": "A layer continues after the effect's duration",
     "SF102": "Layer names must be unique",
     "SF103": "In a looping effect, nothing may last longer than one round",

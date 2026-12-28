@@ -1,0 +1,10 @@
+description: Bubbling slime with a wet shine
+layers:
+  - { generator: noise, scale: 1.2 }
+  - { generator: noise, blend: multiply, scale: 0.7 }
+  - { generator: voronoi, blend: max, scale: 0.8, amount: 0.5 }
+  - { generator: noise, blend: distort, scale: 1.2 }
+solid: true
+contrast: 1.2
+relief: 1
+roughness: 0.1

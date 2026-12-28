@@ -4,7 +4,8 @@ from conftest import TEMPLATES
 
 from snowflake_vfx import curves
 from snowflake_vfx.diagnostics import SnowflakeError
-from snowflake_vfx.spec import load_effect, parse_effect
+from snowflake_vfx.project import load_effect
+from snowflake_vfx.spec import parse_effect
 
 
 def minimal(**layer):

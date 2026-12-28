@@ -13,7 +13,7 @@ local model = roblox.deserializeModel(fs.readFile(request.model))[1]
 local guis = {} -- every BillboardGui, in creation order
 local emitted, scales = {}, {} -- what ParticleEmitters were told to do
 local clock = 0
-local surfaces = 0
+local surfaces, normals = 0, 0
 local ribbons, played = {}, {}
 
 local function instance(class: string)
@@ -234,7 +234,10 @@ function AssetService:CreateMeshPartAsync(content)
 	return part
 end
 function AssetService:CreateSurfaceAppearanceAsync(maps)
-	for _, map in { maps.ColorMap, maps.EmissiveMask } do
+	if maps.NormalMap then
+		normals += 1
+	end
+	for _, map in { maps.ColorMap, maps.EmissiveMask, maps.NormalMap, maps.RoughnessMap, maps.MetalnessMap } do
 		-- Studio 0.751 refuses uploaded images here.
 		assert(map.object and map.object.pixels, "value should be an EditableImage Content")
 	end
@@ -491,6 +494,7 @@ print(serde.encode("json", {
 	surfaces = surfaces,
 	paused = paused,
 	played = played,
+	maps = normals,
 	emitted = emitted,
 	frames = frames,
 	images = imagesAfterReuse,

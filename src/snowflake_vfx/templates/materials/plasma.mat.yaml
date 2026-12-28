@@ -1,0 +1,9 @@
+description: Bent strands of energy
+layers:
+  - { generator: noise, scale: 0.6 }
+  - { generator: noise, blend: multiply, scale: 1.1 }
+  - { generator: ice_crack, blend: multiply, scale: 0.6, amount: 0.8 }
+  - { generator: ice_crack, blend: screen, scale: 0.35, amount: 0.8 }
+  - { generator: voronoi, blend: distort, scale: 0.6 }
+  - { generator: noise, blend: distort, scale: 1.4 }
+solid: true

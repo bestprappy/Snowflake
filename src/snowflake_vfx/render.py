@@ -43,7 +43,9 @@ class Renderer:
         right /= np.linalg.norm(right)
         self.view = np.stack([right, np.cross(right, fwd), fwd])
         self.focal = height / 2 / math.tan(math.radians(FOV / 2))
-        self.textures = {k: _mipmaps(_premultiply(t.rgba)) for k, t in build.textures.items()}
+        lit = {ir["texture"]: build.textures[ir["maps"]["normal"]].rgba for ir in build.layers
+               if "normal" in ir.get("maps", ())}
+        self.textures = {k: _mipmaps(_shade(_premultiply(t.rgba), lit.get(k))) for k, t in build.textures.items()}
         # Beams and trails repeat their texture along u and add light instead of covering what is behind them.
         self.ribbons = {}
         for ir in build.layers:
@@ -112,6 +114,7 @@ class Renderer:
                     continue
                 m = self.build.meshes[ir["mesh"]]
                 scale = np.array([curves.lookup(ir["scale"], t, 3, c) for c in range(3)])
+                base_pos = base_pos + base_rot @ self.moved(ir, t)
                 rot = base_rot @ rotation(0, curves.lookup(ir["spin"], t), 0)
                 verts = ((m.mesh.vertices + m.center) * scale) @ rot.T + base_pos
                 uvs = m.mesh.uvs
@@ -128,7 +131,7 @@ class Renderer:
                 if not 0 <= t < 1:
                     continue
                 offset = particle_offset(ir, row, age)
-                center = base_rot @ offset + base_pos
+                center = base_rot @ (offset + self.moved(ir, t)) + base_pos
                 size = [curves.lookup(ir["scale"], t, 3, c) * row[8] for c in range(3)]
                 angle = row[12] + row[13] * age
                 opacity = curves.lookup(ir["opacity"], t)
@@ -147,6 +150,10 @@ class Renderer:
                     u1, v1 = u0 + 1 / tex.cols, v0 + 1 / tex.rows
                     yield (verts, np.array([[u0, v0], [u1, v0], [u1, v1], [u0, v1]]), np.array([[0, 1, 2], [0, 2, 3]]),
                            self.textures[ir["texture"]], tint, opacity, gain, None)
+
+    @staticmethod
+    def moved(ir: dict[str, Any], t: float) -> np.ndarray:
+        return np.array([curves.lookup(ir["move"], t, 3, c) for c in range(3)] if "move" in ir else (0.0, 0.0, 0.0))
 
     def age(self, elapsed: float) -> float:
         """Time since a start. In a loop it begins again every round."""
@@ -198,7 +205,8 @@ class Renderer:
 
     def frame(self, time: float) -> Image.Image:
         img = self.ground.copy()
-        batches: list[Any] = [(float((-self.eye @ self.view.T)[2]), None)]  # the character, at the origin
+        # The character stands at the origin. A sprite inside the body shows around it, not in front of it.
+        batches: list[Any] = [(float((-self.eye @ self.view.T)[2]) - 0.6, None)]
         for inst in self.instances(time):
             depth = float((((inst[0].min(0) + inst[0].max(0)) / 2 - self.eye) @ self.view.T)[2])
             batches.append((depth, inst))
@@ -278,6 +286,16 @@ def _premultiply(rgba: np.ndarray) -> np.ndarray:
     out = rgba.astype(np.float32) / 255
     out[..., :3] *= out[..., 3:]
     return out
+
+
+def _shade(tex: np.ndarray, normals: np.ndarray | None) -> np.ndarray:
+    """Draws the light and shadow of a normal map into the texture, as if the light came from the upper left."""
+    if normals is None:
+        return tex
+    n = normals[..., :3].astype(np.float32) / 127.5 - 1
+    light = np.clip(n @ np.array([-0.45, 0.6, 0.66], np.float32), 0, 1)
+    tex[..., :3] *= (0.45 + 0.8 * light + 0.9 * light**24)[..., None]
+    return tex
 
 
 def _mipmaps(tex: np.ndarray) -> list[np.ndarray]:

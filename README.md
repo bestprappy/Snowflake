@@ -111,6 +111,9 @@ from sweeping slashes. Sprites and flipbooks up to 40 studs become real `Particl
 | `publish` | Upload an effect's textures and meshes to Roblox |
 | `export` | Write a single `.rbxmx` for your game |
 | `aura styles`, `aura new`, `aura export` | Looping effects that a character wears |
+| `compose` | Join several effects into one, each at its own time, place and size |
+| `material list`, `material new`, `material render` | Combine textures into materials that effects share |
+| `animate` | Ready-made curves such as pulse, flicker, spring and bounce |
 | `texture generate` | One procedural texture |
 | `mesh generate`, `mesh from-texture` | One mesh; or cut a mesh to a texture's silhouette |
 | `simulate smoke`, `simulate fire` | Fluid simulation baked into a flipbook |
@@ -132,7 +135,8 @@ your computer, so test on a phone too.
 
 ### Auras
 
-![Five auras](docs/images/auras.png)
+![Flame, lightning, frost, shadow and divine](docs/images/auras.png)
+![Void, clockwork, hologram, ocean, rage, awakened, demon and spirit](docs/images/auras_more.png)
 
 ```
 snowflake aura styles
@@ -150,6 +154,26 @@ player:SetAttribute("Aura", "toxic") -- stays on after a respawn; nil takes it o
 ```
 
 An NPC needs the same attribute on its model and the tag `Aura`. Auras more than 200 studs from the camera pause.
+
+### Join effects
+
+```
+snowflake compose finisher slash fire_burst@0.4:0,0,-8*1.5
+```
+
+This writes `finisher.sfx.yaml`, which plays `fire_burst` after 0.4 seconds, 8 studs ahead and 1.5 times as large. It
+refers to the other files instead of copying them, so a change to `slash` also changes `finisher`.
+
+### Materials
+
+```
+snowflake material new lava --from molten
+snowflake material render lava --palette "#FF5A1A,#FFB040,#FFF3C0,#3A0A00"
+```
+
+A material combines several textures: blend, bend, cut out, dissolve, or flatten into cartoon bands. `relief`,
+`roughness` and `metalness` add the maps of a `SurfaceAppearance`. Use one with `texture: { material: lava }`. A layer
+of a material can also be your own PNG: `{ image: my_symbol.png }`.
 
 ### Texture to mesh
 
@@ -185,6 +209,8 @@ for a full example, and `snowflake schema` for every field.
 
 - `glow: true` on a layer, or `glow: { strength: 1.5, size: 0.3 }`, adds a soft halo of light. On the effect itself it
   applies to every layer that can glow. It is off by default.
+- `opacity: { preset: flicker, low: 0.5, high: 1 }` replaces keyframes with a ready-made curve; `snowflake animate`
+  shows them all. `animation.move` flies a layer along a path, and particles with it leave a trace.
 - `loop: true` repeats an effect without a seam until `stop`.
 - `attach: right_hand` puts a layer on a body part when the effect plays on a character. `follow: false` leaves it where
   it began.
@@ -207,9 +233,10 @@ within the ranges in the effect file.
 
 Phase 1 is done, plus the parts of Phase 2 that play an effect in Studio and publish its assets.
 
-- **Next:** `material`, `animate` and `compose`.
-- **Later:** cloth, liquids, destruction, Blender and Houdini backends,
+- **Next:** cloth, liquids, destruction, Blender and Houdini backends,
   a Snowflake MCP server and an extension SDK. These commands do not exist yet.
+
+[HANDOFF.md](HANDOFF.md) has the state of the work, the design and what Roblox does differently from its documentation.
 
 ## Development
 

@@ -1,0 +1,8 @@
+description: Clear ice with cracks and frost, shiny
+layers:
+  - { generator: crystal, scale: 1 }
+  - { generator: ice_crack, blend: screen, amount: 0.9 }
+  - { generator: noise, blend: multiply, scale: 1.5, amount: 0.4 }
+relief: 1.6
+roughness: 0.15
+metalness: 0.1

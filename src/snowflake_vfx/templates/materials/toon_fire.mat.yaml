@@ -1,0 +1,6 @@
+description: Flames in flat bands of color, as in a cartoon
+layers:
+  - { generator: wisp, scale: 1 }
+  - { generator: noise, blend: distort, scale: 1, amount: 0.6 }
+contrast: 1.4
+steps: 4

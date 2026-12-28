@@ -9,7 +9,7 @@ from typing import Any
 
 import numpy as np
 
-from . import curves, mesh, simulation, textures
+from . import curves, material, mesh, simulation, textures
 from .cache import Cache, digest, recipe
 from .diagnostics import Diagnostic, SnowflakeError
 from .spec import (
@@ -20,6 +20,7 @@ from .spec import (
     Glow,
     LightLayer,
     MeshLayer,
+    Palette,
     ParticlesLayer,
     ShakeLayer,
     SoundLayer,
@@ -99,6 +100,7 @@ class Compiler:
         self.build = Build(effect, quality)
         self.texture_keys: dict[str, str] = {}
         self.mesh_keys: dict[str, str] = {}
+        self.maps: dict[str, dict[str, str]] = {}  # surface maps by the texture they belong to
         self.halos: dict[str, dict[str, Any]] = {}
 
     def warn(self, code: str, message: str, path: str | None = None, hint: str | None = None, severity="warning"):
@@ -111,7 +113,7 @@ class Compiler:
         for i, layer in enumerate(self.effect.layers):
             if not layer.enabled:
                 continue
-            self.path = f"layers.{i}"
+            self.path, self.layer = f"layers.{i}", layer
             handler = {MeshLayer: self.mesh_layer, ParticlesLayer: self.particles_layer,
                        FlipbookLayer: self.flipbook_layer, SpriteLayer: self.sprite_layer,
                        LightLayer: self.light_layer, BeamLayer: self.beam_layer, TrailLayer: self.trail_layer,
@@ -132,6 +134,15 @@ class Compiler:
                 self.build.layers.append(halo)
             self.build.layers.append(ir)
         return self.build
+
+    @property
+    def palette(self) -> Palette:
+        return self.layer.palette or self.effect.palette
+
+    def seed(self, purpose: str) -> int:
+        """A layer that came from another effect is named <where>__<layer>, and looks as it does there."""
+        seed = self.effect.seed if self.layer.seed is None else self.layer.seed
+        return derive_seed(seed, purpose.rsplit("__", 1)[-1])
 
     def glow(self, layer) -> Glow | None:
         chosen = layer.glow if layer.glow is not None else self.effect.glow
@@ -158,9 +169,11 @@ class Compiler:
                       f"{self.path}.texture.resolution", "Set resolution to 1024 or less")
             size = MAX_TEXTURE
         size = max(16, round(size * self.q.texture))
+        if spec.material:
+            return self.combined(name, spec, size, shape, halo)
         mask = textures.resolve_mask(spec.mask, spec.generator, shape)
-        seed = spec.seed if spec.seed is not None else derive_seed(self.effect.seed, spec.generator)
-        params = {"kind": spec.generator, "size": size, "seed": seed, "palette": self.effect.palette.model_dump(),
+        seed = spec.seed if spec.seed is not None else self.seed(spec.generator)
+        params = {"kind": spec.generator, "size": size, "seed": seed, "palette": self.palette.model_dump(),
                   "scale": spec.scale, "intensity": spec.intensity, "mask_kind": mask}
         if halo:
             full = {**params, "halo": halo}
@@ -169,23 +182,85 @@ class Compiler:
         return self.add_texture(name, params, lambda: CompiledTexture(
             name, self.cache.get(params, lambda: textures.generate(**params))))
 
+    def combined(self, name: str, spec: Texture, size: int, shape: str, halo: dict[str, Any] | None) -> str:
+        if isinstance(spec.material, str):
+            raise SnowflakeError.make("SF001", f"The material '{spec.material}' was not looked up", self.path,
+                                      "Load the effect from a file, or write the material into the effect")
+        first = spec.material.layers[0]
+        mask = spec.mask if spec.mask != "auto" else "none" if first.image else textures.resolve_mask(
+            "auto", first.generator, shape)
+        layers = []
+        for layer in spec.material.layers:
+            one = layer.model_dump(exclude={"image"} if layer.image else {"image", "generator"})
+            if layer.image:
+                try:
+                    one["pixels"] = material.load_image(layer.image, size)
+                except OSError as err:
+                    raise SnowflakeError.make("SF006", f"{layer.image}: {err}", self.path) from None
+            else:
+                one["generator"] = layer.generator
+            one["seed"] = layer.seed if layer.seed is not None else (
+                spec.seed if spec.seed is not None else self.seed(layer.generator))
+            one["scale"] = layer.scale * spec.scale
+            layers.append(one)
+        looks = {k: getattr(spec.material, k) for k in ("solid", "contrast", "steps", "dissolve", "edge")}
+        params = {"size": size, "layers": layers, "mask_kind": mask, "intensity": spec.intensity, **looks}
+        named = {**params, "layers": [{k: material.digest_of(v) if k == "pixels" else v for k, v in one.items()}
+                                      for one in layers]}
+        palette = self.palette.model_dump()
+        full = {"kind": "material", "code": material.CODE, **named, "palette": palette, **({"halo": halo} if halo else {})}
+
+        def draw() -> np.ndarray:
+            i, a = material.combine(**params)
+            rgba = textures.to_rgba(textures.ramp(i, palette), a)
+            return textures.add_halo(rgba, **halo) if halo else rgba
+
+        tid = self.add_texture(name, full, lambda: CompiledTexture(name, self.cache.get(full, draw)))
+        if shape in ("sprite", "beam"):
+            return tid
+        # Surface maps never depend on the palette, so layers in other colors share them.
+        m, pad = spec.material, halo["pad"] if halo else None
+        maps = {}
+        if m.relief:
+            maps["normal"] = ({"relief": m.relief}, lambda i: material.normal_map(i, m.relief))
+        for kind in ("roughness", "metalness"):
+            value = getattr(m, kind)
+            if value is not None:
+                span = value if isinstance(value, tuple) else (value, value)
+                maps[kind] = ({"span": span}, lambda i, span=span: material.gray(span[0] + (span[1] - span[0]) * i))
+        for kind, (settings, make) in maps.items():
+            flat = kind != "normal" and settings["span"][0] == settings["span"][1]
+            key = {"kind": kind, "code": material.CODE, **settings, **({} if flat else {**named, "pad": pad})}
+
+            def build(make=make, flat=flat) -> np.ndarray:
+                if flat:
+                    return make(np.zeros((8, 8), np.float32))
+                height = material.combine(**params)[0]
+                if pad:
+                    height = textures.widen(height, pad)
+                return make(height)
+
+            self.maps.setdefault(tid, {})[kind] = self.add_texture(f"{name}_{kind}", key, lambda build=build, key=key: (
+                CompiledTexture(name, self.cache.get(key, build))))
+        return tid
+
     def halo(self, glow: Glow, pad: tuple[float, float, float, float], reach: tuple[float, float], wrap=False) -> dict:
-        return {"color": glow.color or self.effect.palette.primary, "strength": glow.strength,
+        return {"color": glow.color or self.palette.primary, "strength": glow.strength,
                 "pad": [round(p, 5) for p in pad], "reach": [round(r, 5) for r in reach], "wrap": wrap}
 
     def round_halo(self, name: str, glow: Glow, ir: dict[str, Any], items: list[float]) -> None:
         """A soft ball of light behind solid shapes, whose own texture has no room for a glow."""
-        palette = {**self.effect.palette.model_dump(), "primary": glow.color or self.effect.palette.primary}
+        palette = {**self.palette.model_dump(), "primary": glow.color or self.palette.primary}
         palette |= {"secondary": palette["primary"], "core": palette["primary"], "shadow": palette["primary"]}
         params = {"kind": "glow", "size": 128, "seed": 0, "palette": palette, "scale": 1.0, "intensity": 1.0,
                   "mask_kind": "none"}
         tid = self.add_texture(f"{name}_halo", params, lambda: CompiledTexture(
             name, self.cache.get(params, lambda: textures.generate(**params))))
-        keep = ("position", "rotation", "attach", "attach_offset", "follow", "locked", "floor")
+        keep = ("position", "rotation", "attach", "attach_offset", "follow", "locked", "floor", "move")
         wide = np.abs(np.array(ir["scale"]).reshape(-1, 3)).max(1)
         self.halos[name] = {
             "kind": "particles", "name": f"{name}_halo", **{k: ir[k] for k in keep if k in ir},
-            "color": [255, 255, 255], "brightness": ir["brightness"], "texture": tid, "exact": True,
+            "color": [255, 255, 255], "brightness": ir["brightness"], "texture": tid, "exact": "it has to follow the solid piece it glows around",
             "opacity": [round(min(1.0, o * 0.55 * glow.strength), 4) for o in ir["opacity"]],
             "scale": [round(float(s), 4) for s in np.repeat(wide, 3)], "spin": [0.0] * len(ir["spin"]),
             "gravity": ir.get("gravity", 0.0), "drag": ir.get("drag", 0.0), "start": 0.0, "items": items}
@@ -216,7 +291,11 @@ class Compiler:
             out |= {"attach": layer.attach, "attach_offset": list(BODY[layer.attach])}
         if not layer.follow:
             out["follow"] = False
+        if layer.palette:
+            out["palette"] = [int(c) for c in np.round(textures.hex_rgb(layer.palette.primary) * 255)]
         if animation:
+            if animation.move and kind != "beam" and not isinstance(layer, ParticlesLayer):
+                out["move"] = curves.sample_vec(animation.move)
             out["opacity"] = curves.sample(animation.opacity or opacity)
             out["scale"] = curves.sample_vec(animation.scale or [(0, 1.0)])
             out["spin"] = [round(math.radians(a), 5) for a in curves.sample(animation.spin or [(0, 0.0)])]
@@ -241,7 +320,7 @@ class Compiler:
         tex_id = self.texture(layer.name, layer.texture, g.shape, halo)
         alpha = self.build.textures[tex_id].rgba[..., 3]
         # Crystals vary per layer; every other shape is fully described by its parameters.
-        seed = derive_seed(self.effect.seed, layer.name) if g.shape in ("crystal", "shard", "spikes") else 0
+        seed = self.seed(layer.name) if g.shape in ("crystal", "shard", "spikes") else 0
         key: list[Any] = [g.model_dump(), seed, *([margin] if any(margin) else [])]
         try:
             if g.shape == "plane" and layer.representation != "mesh":
@@ -276,6 +355,8 @@ class Compiler:
                 out["opacity"] = curves.sample(SWEEP_FADE)
         out |= {"mesh": self.add_mesh(layer.name, key, m), "texture": tex_id,
                 "start": layer.timing.start, "life": layer.timing.lifetime}
+        if tex_id in self.maps:
+            out["maps"] = self.maps[tex_id]
         if glow and not halo:
             low, high = m.vertices.min(0), m.vertices.max(0)
             size = float(np.linalg.norm(high - low)) * (1 + 2 * glow.size)
@@ -295,13 +376,15 @@ class Compiler:
         halo = self.halo(glow, (glow.size,) * 4, (glow.size, glow.size)) if glow and not solid else None
         out["texture"] = self.texture(layer.name, spec, layer.geometry, halo)
         if solid:
-            seed = derive_seed(self.effect.seed, layer.geometry)
+            seed = self.seed(layer.geometry)
             rng = np.random.default_rng([seed, 3])
             m = mesh.shard(1.0, rng) if layer.geometry == "shard" else mesh.crystal(0.24, 1.0, 5, rng=rng)
             # Tumble around the middle instead of the base.
             out["mesh"] = self.add_mesh(layer.name, [layer.geometry, seed], m.centered()[0])
+            if out["texture"] in self.maps:
+                out["maps"] = self.maps[out["texture"]]
         count = max(1, round(layer.count * self.q.particles))
-        rng = np.random.default_rng([derive_seed(self.effect.seed, layer.name), 5])
+        rng = np.random.default_rng([self.seed(layer.name), 5])
         axis = np.array(layer.direction, float) / np.linalg.norm(layer.direction)
         helper = np.array([1.0, 0, 0]) if abs(axis[0]) < 0.9 else np.array([0, 1.0, 0])
         side = np.cross(axis, helper) / np.linalg.norm(np.cross(axis, helper))
@@ -321,6 +404,11 @@ class Compiler:
         if self.effect.loop:
             # A loop spawns evenly all the way round, so that no moment is emptier than another.
             spawn, wait = (rng.permutation(count) + spawn) / count, wait or self.effect.duration
+        if layer.animation.move:
+            window = wait or max(float(np.max(layer.lifetime)), 1e-6)
+            origins = origins + np.array([curves._vec(curves.evaluate(layer.animation.move, float(s))) for s in spawn])
+            wait = window
+            out["exact"] = "it spawns along a path"
         life, speeds, sizes = (_pick(rng, v, count) for v in (layer.lifetime, layer.velocity, layer.size))
         out |= {"gravity": layer.gravity, "drag": layer.drag, "start": 0.0}
         if layer.floor is not None:
@@ -348,9 +436,9 @@ class Compiler:
             self.warn("SF203", f"Flipbook '{layer.name}' plays at {fps:.0f} fps; Roblox particles stop at 30",
                       f"{self.path}.frames", "Use fewer frames or a longer lifetime")
         params = {"kind": layer.simulation, "frames": layer.frames, "resolution": size,
-                  "seed": derive_seed(self.effect.seed, layer.simulation), "turbulence": layer.turbulence,
+                  "seed": self.seed(layer.simulation), "turbulence": layer.turbulence,
                   "buoyancy": layer.buoyancy}
-        palette, glow = self.effect.palette.model_dump(), self.glow(layer)
+        palette, glow = self.palette.model_dump(), self.glow(layer)
         halo = self.halo(glow, (glow.size,) * 4, (glow.size, glow.size)) if glow else None
 
         def make() -> np.ndarray:
@@ -365,7 +453,7 @@ class Compiler:
         out["texture"] = self.add_texture(layer.name, full, lambda: CompiledTexture(
             layer.name, self.cache.get(full, make), cols, rows, layer.frames))
         self.decide(layer.name, "sprite sheet", f"{layer.frames} simulated frames packed {cols}x{rows}")
-        rng = np.random.default_rng([derive_seed(self.effect.seed, layer.name), 5])
+        rng = np.random.default_rng([self.seed(layer.name), 5])
         n = layer.count
         phi = (np.arange(n) + rng.uniform(0, 0.9, n)) / n * 2 * np.pi
         radius = layer.spawn_radius * rng.uniform(0.5, 1, n)
@@ -396,7 +484,7 @@ class Compiler:
     def light_layer(self, layer: LightLayer) -> dict[str, Any]:
         out = self.common(layer, "light", layer.animation, FLASH)
         if layer.color is None:
-            out["color"] = [int(c) for c in np.round(textures.hex_rgb(self.effect.palette.primary) * 255)]
+            out["color"] = [int(c) for c in np.round(textures.hex_rgb(self.palette.primary) * 255)]
         return out | {"range": layer.range, "start": layer.timing.start, "life": layer.timing.lifetime}
 
     def beam_layer(self, layer: BeamLayer) -> dict[str, Any]:

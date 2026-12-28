@@ -17,6 +17,8 @@ Effects live in `effects/<name>.sfx.yaml`. Edit those files, never anything unde
 
 10. `snowflake aura new <name> --style flame --color "#30FF60"` makes a looping aura for a character, and
     `snowflake aura export <name>` packages it with the script that players' `Aura` attribute controls.
+11. `snowflake compose <name> slash fire_burst@0.4:0,0,-8*1.5` joins effects. `snowflake material list` and
+    `snowflake animate` show ready-made surfaces and curves.
 
 Add `--json` to get machine-readable output on stdout. Exit codes: 0 success, 1 effect or build problem, 2 wrong usage.
 The same effect file and seed always produce the same effect.

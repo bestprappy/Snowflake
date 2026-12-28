@@ -128,7 +128,8 @@ def effect_data(build: Build, cache: Cache | None = None, assets: dict[tuple[str
     pixels: dict[str, list[str]] = {}
     # Beams and trails accept only uploaded images; until then they glow in plain color.
     ribbons = {ir["texture"] for ir in build.layers if ir["kind"] in ("beam", "trail")}
-    drawn = {ir["texture"] for ir in build.layers if ir["kind"] in ("mesh", "particles")}
+    drawn = {tid for ir in build.layers if ir["kind"] in ("mesh", "particles")
+             for tid in (ir["texture"], *ir.get("maps", {}).values())}
     for tid, tex in build.textures.items():
         if not assets and tid in ribbons - drawn:
             continue
@@ -163,9 +164,13 @@ def effect_module(name: str, data: dict[str, Any], pixels: dict[str, list[str]])
     chunks = [module(f"Texture_{tid}_{i}", f'return "{p}"\n') for tid, parts in pixels.items()
               for i, p in enumerate(parts, 1)]
     # Scripts may not put an uploaded image on a SurfaceAppearance, but they may copy one that already has it.
-    surfaces = [Node("SurfaceAppearance", f"Surface_{tid}", [
-        ("Content", "ColorMapContent", data["textures"][tid]["asset"]), ("Content", "EmissiveMaskContent", data["white"])])
-        for tid in sorted({ir["texture"] for ir in data["layers"] if "mesh" in ir})] if "white" in data else []
+    surfaces = []
+    solid = {ir["texture"]: ir.get("maps", {}) for ir in data["layers"] if "mesh" in ir} if "white" in data else {}
+    for tid, maps in sorted(solid.items()):
+        surfaces.append(Node("SurfaceAppearance", f"Surface_{tid}", [
+            ("Content", "ColorMapContent", data["textures"][tid]["asset"]),
+            ("Content", "EmissiveMaskContent", data["white"]),
+            *(("Content", f"{kind.capitalize()}MapContent", data["textures"][m]["asset"]) for kind, m in maps.items())]))
     node = module(name, sources["init.luau"], module("Runtime", sources["Runtime.luau"]),
                   module("Data", sources["Data.luau"]), *chunks, *surfaces)
     return node, sources

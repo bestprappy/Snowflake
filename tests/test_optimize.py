@@ -3,7 +3,8 @@ from test_cli import project, run, run_json  # noqa: F401
 
 from snowflake_vfx import optimize
 from snowflake_vfx.build import Result
-from snowflake_vfx.spec import load_effect, parse_effect
+from snowflake_vfx.project import load_effect
+from snowflake_vfx.spec import parse_effect
 
 EFFECT = {"version": 1, "name": "pair", "duration": 1, "palette": {"primary": "#112233"}, "layers": [
     {"name": "a", "type": "sprite", "texture": {"generator": "glow", "resolution": 256}},

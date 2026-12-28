@@ -1,0 +1,149 @@
+# Deep sea: jellyfish and bubbles drift around the body over a swirl of water.
+version: 1
+name: ocean
+description: Jellyfish, bubbles and a swirl of water
+target: roblox
+seed: 12
+duration: 4.0
+loop: true
+
+palette:
+  primary: "#1E9BFF"
+  secondary: "#7FE3FF"
+  core: "#FFFFFF"
+  shadow: "#04204A"
+
+layers:
+  - name: water_swirl
+    type: mesh
+    geometry: { shape: plane, width: 10.5, max_triangles: 60 }
+    texture: { generator: swirl, resolution: 512 }
+    transform: { position: [0, -2.88, 0] }
+    timing: { lifetime: 4.0 }
+    brightness: 2
+    glow: { strength: 0.36, size: 0.07 }
+    animation:
+      spin: [[0, 0], [1, 120]]
+      opacity: [[0, 0.8], [0.5, 1, smooth], [1, 0.8, smooth]]
+
+  - name: water_ring
+    type: mesh
+    geometry: { shape: plane, width: 11, max_triangles: 60 }
+    texture: { generator: ring, scale: 1.3, resolution: 512 }
+    transform: { position: [0, -2.85, 0] }
+    timing: { lifetime: 4.0 }
+    brightness: 2
+    glow: { strength: 0.42, size: 0.07 }
+    animation:
+      opacity: [[0, 0.8], [0.5, 1, smooth], [1, 0.8, smooth]]
+
+  - name: deep_light
+    type: particles
+    texture: { generator: glow, resolution: 128 }
+    count: 4
+    velocity: 0
+    spawn_radius: 0
+    size: [13.6, 15.3]
+    lifetime: 2.0
+    transform: { position: [0, -0.4, 0] }
+    spin: 20
+    locked: true
+    brightness: 1.4
+    animation:
+      scale: [[0, 0.8], [0.5, 1.05, smooth], [1, 0.8, smooth]]
+      opacity: [[0, 0], [0.5, 0.59, smooth], [1, 0, smooth]]
+
+  - name: jellyfish_one
+    type: sprite
+    texture: { generator: jellyfish, resolution: 256 }
+    size: 2.6
+    transform: { position: [0, 1.6, 0] }
+    timing: { lifetime: 4.0 }
+    brightness: 2.5
+    glow: { strength: 1.2, size: 0.25 }
+    animation:
+      opacity: [[0, 1], [1, 1]]
+      move: [[0, [1.16, 0, -3.19]], [0.0625, [2.3, 0.306, -2.51]], [0.125, [3.08, 0.566, -1.44]], [0.1875, [3.4, 0.739, -0.148]], [0.25, [3.19, 0.8, 1.16]], [0.3125, [2.51, 0.739, 2.3]], [0.375, [1.44, 0.566, 3.08]], [0.4375, [0.148, 0.306, 3.4]], [0.5, [-1.16, 9.8e-17, 3.19]], [0.5625, [-2.3, -0.306, 2.51]], [0.625, [-3.08, -0.566, 1.44]], [0.6875, [-3.4, -0.739, 0.148]], [0.75, [-3.19, -0.8, -1.16]], [0.8125, [-2.51, -0.739, -2.3]], [0.875, [-1.44, -0.566, -3.08]], [0.9375, [-0.148, -0.306, -3.4]], [1, [1.16, -1.96e-16, -3.19]]]
+
+  - name: jellyfish_two
+    type: sprite
+    texture: { generator: jellyfish, resolution: 256 }
+    size: 1.8
+    transform: { position: [0, 0.2, 0] }
+    timing: { lifetime: 4.0 }
+    brightness: 2.5
+    glow: { strength: 1.2, size: 0.25 }
+    animation:
+      opacity: [[0, 1], [1, 1]]
+      move: [[0, [1.95, -0, 3.38]], [0.0625, [0.509, -0.268, 3.87]], [0.125, [-1.01, -0.495, 3.77]], [0.1875, [-2.37, -0.647, 3.09]], [0.25, [-3.38, -0.7, 1.95]], [0.3125, [-3.87, -0.647, 0.509]], [0.375, [-3.77, -0.495, -1.01]], [0.4375, [-3.09, -0.268, -2.37]], [0.5, [-1.95, -8.57e-17, -3.38]], [0.5625, [-0.509, 0.268, -3.87]], [0.625, [1.01, 0.495, -3.77]], [0.6875, [2.37, 0.647, -3.09]], [0.75, [3.38, 0.7, -1.95]], [0.8125, [3.87, 0.647, -0.509]], [0.875, [3.77, 0.495, 1.01]], [0.9375, [3.09, 0.268, 2.37]], [1, [1.95, 1.71e-16, 3.38]]]
+
+  - name: jellyfish_three
+    type: sprite
+    texture: { generator: jellyfish, resolution: 256 }
+    size: 2.1
+    transform: { position: [0, 2.4, 0] }
+    timing: { lifetime: 4.0 }
+    brightness: 2.5
+    glow: { strength: 1.2, size: 0.25 }
+    animation:
+      opacity: [[0, 1], [1, 1]]
+      move: [[0, [-3.55, 0, 0.625]], [0.0625, [-3.51, 0.23, -0.779]], [0.125, [-2.95, 0.424, -2.06]], [0.1875, [-1.93, 0.554, -3.04]], [0.25, [-0.625, 0.6, -3.55]], [0.3125, [0.779, 0.554, -3.51]], [0.375, [2.06, 0.424, -2.95]], [0.4375, [3.04, 0.23, -1.93]], [0.5, [3.55, 7.35e-17, -0.625]], [0.5625, [3.51, -0.23, 0.779]], [0.625, [2.95, -0.424, 2.06]], [0.6875, [1.93, -0.554, 3.04]], [0.75, [0.625, -0.6, 3.55]], [0.8125, [-0.779, -0.554, 3.51]], [0.875, [-2.06, -0.424, 2.95]], [0.9375, [-3.04, -0.23, 1.93]], [1, [-3.55, -1.47e-16, 0.625]]]
+
+  - name: bubbles
+    type: particles
+    texture: { generator: bubble, resolution: 128 }
+    count: 30
+    area: column
+    area_height: 5
+    spawn_radius: 2.8
+    transform: { position: [0, -2.6, 0] }
+    velocity: [1.2, 2.6]
+    spread: 30
+    size: [0.3, 0.95]
+    lifetime: [1.6, 2.8]
+    spin: 15
+    tilt: 180
+    brightness: 2.5
+    animation:
+      opacity: [[0, 0], [0.15, 0.9], [0.85, 0.8], [1, 0]]
+
+  - name: current
+    type: trail
+    orbit: { radius: 3, turns: 2, wave: 0.8, waves: 1, phase: 0 }
+    transform: { position: [0, 0, 0] }
+    width: 0.5
+    length: 1.0
+    timing: { lifetime: 4.0 }
+    brightness: 2
+
+  - name: plankton
+    type: particles
+    texture: { generator: glow, resolution: 64 }
+    count: 28
+    area: column
+    area_height: 5
+    spawn_radius: 3.4
+    transform: { position: [0, -2.6, 0] }
+    velocity: [0.3, 1.2]
+    spread: 30
+    size: [0.12, 0.3]
+    lifetime: [1.2, 2.4]
+    spin: 60
+    tilt: 180
+    brightness: 3.5
+
+  - name: body_light
+    type: light
+    timing: { lifetime: 4.0 }
+    range: 14
+    brightness: 1.8
+    animation:
+      opacity: [[0, 0.75], [0.5, 1, smooth], [1, 0.75, smooth]]
+
+budget:
+  triangles: 600
+  active_particles: 130
+
+preview:
+  trigger: F
+  camera: third_person

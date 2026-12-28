@@ -287,7 +287,7 @@ def mask(kind: str, u: np.ndarray, v: np.ndarray, rng: np.random.Generator) -> n
 
 # Generators that already shape their own alpha; "auto" leaves them alone.
 SELF_MASKED = {"slash", "shockwave", "glow", "flare", "spark", "smoke", "frost", "snowflake", "bolt", "wisp", "rune",
-               "streak"}
+               "streak", "ring", "void", "swirl", "clock", "hologram", "bubble", "crescent", "jellyfish"}
 AUTO_MASK = {"arc": "slash", "plane": "radial", "contour": "radial", "sprite": "radial", "ring": "band",
              "cone": "band", "cylinder": "band"}
 
@@ -348,6 +348,26 @@ def _blur(a: np.ndarray, sigma_x: float, sigma_y: float, wrap: bool) -> np.ndarr
     return a
 
 
+def widened(shape: tuple[int, int], pad: tuple[float, float, float, float], limit: int = 1024):
+    """Canvas size, size of the original inside it and its corner, each as (x, y)."""
+    h, w = shape
+    left, right, top, bottom = pad
+    full_w, full_h = 1 + left + right, 1 + top + bottom
+    out_w = min(limit, int(np.ceil(w * full_w / 8)) * 8)
+    out_h = min(limit, int(np.ceil(h * full_h / 8)) * 8)
+    inner = (max(1, round(out_w / full_w)), max(1, round(out_h / full_h)))
+    corner = min(round(out_w * left / full_w), out_w - inner[0]), min(round(out_h * top / full_h), out_h - inner[1])
+    return (out_w, out_h), inner, corner
+
+
+def widen(values: np.ndarray, pad: tuple[float, float, float, float]) -> np.ndarray:
+    """A plain map that fits a texture with a halo of the same `pad`."""
+    (w, h), inner, (x, y) = widened(values.shape, pad)
+    out = np.zeros((h, w), np.float32)
+    out[y : y + inner[1], x : x + inner[0]] = np.asarray(Image.fromarray(values).resize(inner, Image.BILINEAR))
+    return out
+
+
 def add_halo(rgba: np.ndarray, color: str, strength: float, pad: tuple[float, float, float, float],
              reach: tuple[float, float], wrap: bool = False, limit: int = 1024) -> np.ndarray:
     """Surround a texture with a glow of its own shape.
@@ -355,13 +375,8 @@ def add_halo(rgba: np.ndarray, color: str, strength: float, pad: tuple[float, fl
     `pad` widens the canvas on the left, right, top and bottom, and `reach` is how far the light spreads along u and
     v; both are shares of the original size. The caller enlarges the geometry by the same shares.
     """
-    h, w = rgba.shape[:2]
-    left, right, top, bottom = pad
-    full_w, full_h = 1 + left + right, 1 + top + bottom
-    out_w = min(limit, int(np.ceil(w * full_w / 8)) * 8)
-    out_h = min(limit, int(np.ceil(h * full_h / 8)) * 8)
-    inner = (max(1, round(out_w / full_w)), max(1, round(out_h / full_h)))
-    x0, y0 = min(round(out_w * left / full_w), out_w - inner[0]), min(round(out_h * top / full_h), out_h - inner[1])
+    full_w, full_h = 1 + pad[0] + pad[1], 1 + pad[2] + pad[3]
+    (out_w, out_h), inner, (x0, y0) = widened(rgba.shape[:2], pad, limit)
     source = rgba.astype(np.float32) / 255
     source[..., :3] *= source[..., 3:]
     canvas = np.zeros((out_h, out_w, 4), np.float32)
@@ -387,3 +402,6 @@ def add_halo(rgba: np.ndarray, color: str, strength: float, pad: tuple[float, fl
     total = canvas[..., 3] + halo * (1 - canvas[..., 3])
     rgb = (canvas[..., :3] + (halo * (1 - canvas[..., 3]))[..., None] * hex_rgb(color)) / np.maximum(total, 1e-4)[..., None]
     return to_rgba(rgb, total)
+
+
+from . import symbols  # noqa: F401  registers more generators

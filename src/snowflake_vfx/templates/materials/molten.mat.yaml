@@ -1,0 +1,9 @@
+description: Cracked lava with glowing seams
+layers:
+  - { generator: voronoi, scale: 1.1 }
+  - { generator: noise, blend: distort, scale: 0.8 }
+  - { generator: noise, blend: multiply, scale: 2, amount: 0.7 }
+solid: true
+contrast: 1.5
+relief: 1.2
+roughness: [0.9, 0.4]

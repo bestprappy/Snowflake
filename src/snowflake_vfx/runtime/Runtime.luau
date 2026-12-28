@@ -224,6 +224,7 @@ function Runtime:_makePart(layer, meshContent)
 	part.CanQuery = false
 	part.CastShadow = false
 	part.DoubleSided = true
+	local maps = layer.maps or {}
 	local surface = step(`creating the surface of '{layer.name}'`, function()
 		if self.data.white then
 			return self.container:WaitForChild(`Surface_{layer.texture}`):Clone()
@@ -231,6 +232,9 @@ function Runtime:_makePart(layer, meshContent)
 		return AssetService:CreateSurfaceAppearanceAsync({
 			ColorMap = self.images[layer.texture],
 			EmissiveMask = self.white,
+			NormalMap = maps.normal and self.images[maps.normal],
+			RoughnessMap = maps.roughness and self.images[maps.roughness],
+			MetalnessMap = maps.metalness and self.images[maps.metalness],
 		})
 	end)
 	surface.AlphaMode = Enum.AlphaMode.Transparency
@@ -332,8 +336,9 @@ function Runtime:_makeRibbons(class: string, layer, root)
 		if asset then
 			ribbon.Texture = asset
 		else
+			local color = layer.palette or self.data.palette
 			ribbon.Color = ColorSequence.new(
-				Color3.fromRGB(self.data.palette[1], self.data.palette[2], self.data.palette[3])
+				Color3.fromRGB(color[1], color[2], color[3])
 					:Lerp(Color3.new(1, 1, 1), (i - 1) / 2)
 			)
 		end
@@ -445,6 +450,14 @@ local function setTransparency(part, opacity: number)
 	part.Transparency = math.max(MIN_TRANSPARENCY, 1 - opacity)
 end
 
+-- How far a layer with a `move` track is from its position.
+local function moved(layer, t: number): Vector3
+	local track = layer.move
+	return if track
+		then Vector3.new(sampleTrack(track, t, 3, 0), sampleTrack(track, t, 3, 1), sampleTrack(track, t, 3, 2))
+		else Vector3.zero
+end
+
 local function updateMesh(rig, slot, info, t: number, dim: number)
 	local layer = slot.layer
 	if t < 0 or t >= 1 then
@@ -465,7 +478,7 @@ local function updateMesh(rig, slot, info, t: number, dim: number)
 		spin -= (1 - 2 * sampleTrack(layer.sweep, t, 1, 0)) * layer.arc
 		opacity *= math.min(1, t / 0.2)
 	end
-	slot.part.CFrame = slot.origin * layerFrame(layer) * CFrame.Angles(0, spin, 0) * CFrame.new(center * scale)
+	slot.part.CFrame = slot.origin * layerFrame(layer) * CFrame.new(moved(layer, t)) * CFrame.Angles(0, spin, 0) * CFrame.new(center * scale)
 	setTransparency(slot.part, opacity)
 	if slot.editable then
 		local shift = 1 - 2 * sampleTrack(layer.sweep, t, 1, 0)
@@ -500,7 +513,7 @@ local function updateParticles(data, rig, slot, time: number, dim: number)
 			item.origin, item.round = slot.origin, round
 		end
 		local frame = item.origin * inner
-		local offset = particleOffset(layer, items, base, age)
+		local offset = particleOffset(layer, items, base, age) + moved(layer, t)
 		local size = items[base + 9]
 		local angle = items[base + 13] + items[base + 14] * age
 		local opacity = sampleTrack(layer.opacity, t, 1, 0) * dim
@@ -559,7 +572,7 @@ local function updateLight(slot, t: number, dim: number)
 	local visible = t >= 0 and t < 1
 	slot.light.Enabled = visible
 	if visible then
-		slot.anchor.WorldPosition = (slot.origin * layerFrame(layer)).Position
+		slot.anchor.WorldPosition = (slot.origin * layerFrame(layer) * CFrame.new(moved(layer, t))).Position
 		slot.light.Brightness = layer.brightness * sampleTrack(layer.opacity, t, 1, 0) * dim
 	end
 end

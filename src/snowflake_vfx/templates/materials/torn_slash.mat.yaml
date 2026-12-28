@@ -1,0 +1,7 @@
+description: A blade of energy that frays into holes with bright edges
+layers:
+  - { generator: slash }
+  - { generator: noise, blend: multiply, scale: 1.6, amount: 0.8 }
+  - { generator: noise, blend: distort, scale: 1.2, amount: 0.3 }
+dissolve: 0.35
+edge: 0.15

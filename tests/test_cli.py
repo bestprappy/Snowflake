@@ -122,7 +122,7 @@ def test_doctor_finds_studio_in_every_windows_install_folder(tmp_path, monkeypat
     assert checks["Roblox Studio"] == str(exe)
 
 
-@pytest.mark.parametrize("style", cli._templates(cli.AURAS))
+@pytest.mark.parametrize("style", cli.files.names(cli.AURAS))
 def test_aura_styles_loop_without_warnings(tmp_path, monkeypatch, style):
     monkeypatch.chdir(tmp_path)
     run("aura", "new", "mine", "--style", style, "--color", "#30ff60")
@@ -141,3 +141,33 @@ def test_aura_export(project):
     assert names == ["Wear", "blaze"]
     assert run_json("aura", "export", "puff", code=1)["errors"][0]["path"] == "loop"
     assert run_json("aura", "export", "blaze", "blaze", "--force", code=1)["errors"][0]["code"] == "SF005"
+
+
+# --- Materials, curves and composed effects ---
+
+
+def test_material_renders_its_maps(project):
+    assert "frozen" in run_json("material", "list")["materials"]
+    run("material", "new", "ice", "--from", "frozen")
+    paths = run_json("material", "render", "ice", "--size", 64)["paths"]
+    assert set(paths) == {"color", "normal", "roughness", "metalness", "preview"}
+    normal = Image.open(paths["normal"])
+    assert normal.size == (64, 64) and 200 < normal.convert("RGB").getpixel((3, 3))[2]
+    assert run_json("material", "render", "nope", code=1)["errors"][0]["code"] == "SF001"
+
+
+def test_animate_prints_a_curve():
+    info = run_json("animate", "pulse", "--low", 0.5, "--count", 2)
+    assert info["yaml"] == "{ preset: pulse, low: 0.5, high: 1, count: 2 }"
+    assert [info["keyframes"][i][1] for i in (0, 8, -1)] == [0.5, 1, 0.5]
+    assert run_json("animate", "nope", code=1)["errors"][0]["code"] == "SF005"
+
+
+def test_compose_joins_effects(project):
+    info = run_json("compose", "both", "puff@0.5:0,0,-6*2", "slash", "puff")
+    assert info["duration"] >= 1
+    layers = run_json("inspect", "both")
+    assert layers["status"] == "success"
+    assert run_json("compose", "bad", "puff@x", code=1)["errors"][0]["code"] == "SF005"
+    assert run_json("compose", "worse", "missing", code=1)["errors"][0]["code"] == "SF001"
+    assert not (project / "effects/worse.sfx.yaml").exists()

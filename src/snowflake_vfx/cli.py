@@ -25,6 +25,7 @@ from . import (
     assets,
     compiler,
     curves,
+    material,
     mesh,
     optimize,
     render,
@@ -34,12 +35,11 @@ from . import (
     studio,
     textures,
 )
+from . import project as files
 from .build import Result, png_bytes
 from .cache import Cache
 from .diagnostics import CODES, Diagnostic, SnowflakeError
-
-TEMPLATES = Path(__file__).parent / "templates"
-AURAS = TEMPLATES / "auras"
+from .project import AURAS, MATERIALS, TEMPLATES
 
 
 def choices(name: str, values) -> type[Enum]:
@@ -61,8 +61,10 @@ app = typer.Typer(no_args_is_help=True, add_completion=False, rich_markup_mode=N
                   help="Snowflake: the command-line VFX compiler for Roblox. Describe. Simulate. Bake. Play.")
 texture_app = typer.Typer(no_args_is_help=True, help="Generate textures.")
 aura_app = typer.Typer(no_args_is_help=True, help="Make auras: looping effects that a character wears.")
+material_app = typer.Typer(no_args_is_help=True, help="Combine textures into materials that effects share.")
 mesh_app = typer.Typer(no_args_is_help=True, help="Generate meshes, or turn a texture into one.")
 app.add_typer(texture_app, name="texture")
+app.add_typer(material_app, name="material")
 app.add_typer(mesh_app, name="mesh")
 app.add_typer(aura_app, name="aura")
 
@@ -123,7 +125,7 @@ def cache_for(root: Path, disabled: bool) -> Cache:
 
 def compile_named(name: str, root: Path, quality: Quality, no_cache: bool = False, key: str | None = None,
                   published: bool = False, owner: str | None = None) -> Result:
-    effect = spec.load_effect(spec.find_effect(name, root))
+    effect = files.load_effect(files.find_effect(name, root))
     if key:
         data = effect.model_dump()
         data["preview"]["trigger"] = key.upper()
@@ -214,13 +216,9 @@ def new(name: Annotated[str, typer.Argument(help="Name of the effect")],
     say(f"Created {path}\nNext: snowflake bake {name}")
 
 
-def _templates(folder: Path = TEMPLATES) -> list[str]:
-    return sorted(p.name.removesuffix(".sfx.yaml") for p in folder.glob("*.sfx.yaml"))
-
-
 def _template_text(folder: Path, name: str, kind: str) -> str:
-    if name not in _templates(folder):
-        raise SnowflakeError.make("SF005", f"No {kind} named '{name}'", hint=f"Use {', '.join(_templates(folder))}")
+    if name not in files.names(folder):
+        raise SnowflakeError.make("SF005", f"No {kind} named '{name}'", hint=f"Use {', '.join(files.names(folder))}")
     return (folder / f"{name}.sfx.yaml").read_text(encoding="utf-8")
 
 
@@ -238,8 +236,8 @@ def _write_effect(text: str, name: str, project: Path, force: bool) -> Path:
 def _templates_command(json_out: JsonFlag = False):
     """List effect templates."""
     items = {}
-    for name in _templates():
-        effect = spec.load_effect(TEMPLATES / f"{name}.sfx.yaml")
+    for name in files.names(TEMPLATES):
+        effect = files.load_effect(TEMPLATES / f"{name}.sfx.yaml")
         items[name] = f"{len(effect.layers)} layers, {effect.duration:g}s: " + ", ".join(
             sorted({layer.type for layer in effect.layers}))
     if json_out:
@@ -541,13 +539,147 @@ def export(name: EffectName, quality: QualityOpt = Quality.high, project: Root =
         say(describe(d))
 
 
+# --- Materials ---
+
+
+@command(material_app, "list")
+def material_list(project: Root = Path("."), json_out: JsonFlag = False):
+    """List the materials of the project and the built-in ones."""
+    items = {}
+    for folder in (MATERIALS, project / "materials"):
+        for name in files.names(folder, ".mat.yaml"):
+            items[name] = files.load_material(folder / f"{name}.mat.yaml").description or ""
+    if json_out:
+        return emit({"status": "success", "materials": items})
+    for name, text in items.items():
+        say(f"{name:<14}{text}")
+
+
+@command(material_app, "new")
+def material_new(name: Annotated[str, typer.Argument(help="Name of the material")],
+                 source: Annotated[str, typer.Option("--from", help="See `snowflake material list`")] = "plasma",
+                 project: Root = Path("."), force: Force = False, json_out: JsonFlag = False):
+    """Copy a material into the project, to change it."""
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", name):
+        raise SnowflakeError.make("SF005", f"'{name}' is not a usable name", hint="Use letters, digits and underscores")
+    path = project / "materials" / f"{name}.mat.yaml"
+    write_file(path, files.find_material(source, project / "effects").read_bytes(), force)
+    if json_out:
+        return emit({"status": "success", "material": name, "path": str(path)})
+    say(f"Created {path}\nUse it in an effect: texture: {{ material: {name} }}\nNext: snowflake material render {name}")
+
+
+@command(material_app, "render")
+def material_render(name: Annotated[str, typer.Argument(help="Name of the material")], palette: PaletteOpt = None,
+                    size: Annotated[int, typer.Option(min=16, max=1024)] = 512, seed: Seed = 0,
+                    project: Root = Path("."),
+                    out: Annotated[Path | None, typer.Option("--out", "-o", help="Default: build/materials/<name>")] = None,
+                    json_out: JsonFlag = False):
+    """Draw a material: its color, normal, roughness and metalness maps, and how it looks on a sphere."""
+    look = files.load_material(files.find_material(name, project / "effects"))
+    colors = parse_palette(palette)
+    effect = spec.parse_effect({
+        "version": 1, "name": "material", "seed": seed, "duration": 1, "palette": colors, "layers": [
+            {"name": name, "type": "mesh", "geometry": {"shape": "plane"}, "texture": {
+                "material": look.model_dump(), "resolution": size, "mask": "none"}, "representation": "mesh"}]})
+    build = compiler.compile_effect(effect, "high", cache_for(project, False))
+    ir, folder = build.layers[0], out or project / "build" / "materials" / name
+    maps = {"color": ir["texture"], **ir.get("maps", {})}
+    pictures = {kind: build.textures[tid].rgba for kind, tid in maps.items()}
+    paths = {}
+    for kind, rgba in {**pictures, "preview": material.sphere(pictures)}.items():
+        path = folder / f"{name}_{kind}.png"
+        write_file(path, png_bytes(rgba), True)
+        paths[kind] = str(path)
+    if json_out:
+        return emit({"status": "success", "material": name, "paths": paths})
+    for path in paths.values():
+        say(f"Wrote {path}")
+
+
+# --- Curves ---
+
+
+@command(app)
+def animate(preset: Annotated[str | None, typer.Argument(help="Name of a curve; leave it out to see all")] = None,
+            low: Annotated[float, typer.Option(help="Value at the bottom of the curve")] = 0.0,
+            high: Annotated[float, typer.Option(help="Value at the top of the curve")] = 1.0,
+            count: Annotated[int, typer.Option(min=1, max=16, help="How often it repeats, swings or bounces")] = 3,
+            seed: Seed = 0, keys: Annotated[bool, typer.Option("--keys", help="Print the keyframes themselves")] = False,
+            json_out: JsonFlag = False):
+    """Generate a ready-made curve for the opacity, scale, spin or sweep of a layer."""
+    if preset is None:
+        shapes = {name: curves.preset(name, count=count, seed=seed) for name in curves.PRESETS}
+        if json_out:
+            return emit({"status": "success", "presets": {k: v[0] for k, v in curves.PRESETS.items()}})
+        for name, track in shapes.items():
+            say(f"{name:<10}{curves.sparkline(track)}  {curves.PRESETS[name][0]}")
+        return say("\nUse one in an effect: opacity: { preset: pulse, low: 0.5, high: 1, count: 2 }")
+    if preset not in curves.PRESETS:
+        raise SnowflakeError.make("SF005", f"No curve named '{preset}'", hint=f"Use {', '.join(curves.PRESETS)}")
+    track = curves.preset(preset, low, high, count, seed)
+    short = f"{{ preset: {preset}, low: {low:g}, high: {high:g}, count: {count}" + (f", seed: {seed} }}" if seed else " }")
+    if json_out:
+        return emit({"status": "success", "preset": preset, "yaml": short, "keyframes": track})
+    say(curves.sparkline(track))
+    say(json.dumps(track) if keys else short)
+
+
+# --- Several effects in one ---
+
+
+def parse_part(text: str) -> dict[str, Any]:
+    """NAME[@SECONDS][:X,Y,Z][*SCALE], such as fire_burst@0.4:0,0,-6*1.5"""
+    found = re.fullmatch(r"([A-Za-z]\w*)(?:@([\d.]+))?(?::([-\d.]+),([-\d.]+),([-\d.]+))?(?:\*([\d.]+))?", text)
+    try:
+        name, start, x, y, z, scale = found.groups()
+        part: dict[str, Any] = {"name": name, "type": "effect", "effect": name, "start": float(start or 0)}
+        if x is not None:
+            part["transform"] = {"position": [float(x), float(y), float(z)]}
+        if scale:
+            part["scale"] = float(scale)
+    except (AttributeError, ValueError):
+        raise SnowflakeError.make("SF005", f"Cannot read '{text}'",
+                                  hint="Write NAME@SECONDS:X,Y,Z*SCALE, such as fire_burst@0.4:0,0,-6*1.5") from None
+    return part
+
+
+@command(app)
+def compose(name: Annotated[str, typer.Argument(help="Name of the new effect")],
+            parts: Annotated[list[str], typer.Argument(help="Effects to join, each NAME[@SECONDS][:X,Y,Z][*SCALE]")],
+            project: Root = Path("."), force: Force = False, json_out: JsonFlag = False):
+    """Join several effects into one, each at its own time, place and size."""
+    import yaml
+
+    layers, end, taken = [], 0.0, {}
+    for text in parts:
+        part = parse_part(text)
+        path = files.find_part(part["effect"], project / "effects")
+        end = max(end, part["start"] + files.load_effect(path).duration)
+        taken[part["name"]] = taken.get(part["name"], 0) + 1
+        if taken[part["name"]] > 1:
+            part["name"] += f"_{taken[part['name']]}"
+        layers.append(part)
+    data = {"version": 1, "name": name, "target": "roblox", "duration": round(end, 4), "layers": layers}
+    path = _write_effect(yaml.safe_dump(data, sort_keys=False, default_flow_style=None, allow_unicode=True), name,
+                         project, force)
+    try:
+        files.load_effect(path)
+    except SnowflakeError:
+        path.unlink()
+        raise
+    if json_out:
+        return emit({"status": "success", "effect": name, "path": str(path), "duration": data["duration"]})
+    say(f"Created {path}\nNext: snowflake render {name}")
+
+
 # --- Auras ---
 
 
 @command(aura_app, "styles")
 def aura_styles(json_out: JsonFlag = False):
     """List the aura styles."""
-    items = {name: spec.load_effect(AURAS / f"{name}.sfx.yaml").description for name in _templates(AURAS)}
+    items = {name: files.load_effect(AURAS / f"{name}.sfx.yaml").description for name in files.names(AURAS)}
     if json_out:
         return emit({"status": "success", "styles": items})
     for name, text in items.items():
@@ -581,6 +713,7 @@ def aura_new(name: Annotated[str, typer.Argument(help="Name of the aura")],
             colors = shades(colors["primary"])
         block = "".join(f'  {k}: "{v}"\n' for k, v in colors.items() if v)
         text = re.sub(r"^palette:\n(?:  .*\n)+", f"palette:\n{block}", text, count=1, flags=re.MULTILINE)
+        text = re.sub(r"^    palette: .*\n", "", text, flags=re.MULTILINE)
         # A tint in a style darkens one layer, so make it from the new color.
         text = re.sub(r"^    color: .*$", f'    color: "{mix(colors["primary"], 0, 0.5)}"', text, flags=re.MULTILINE)
     path = _write_effect(text, name, project, force)
@@ -671,19 +804,31 @@ def open_place(path: Path) -> bool:
 
 
 def watch_loop(name: str, root: Path, rebuild) -> None:
-    path = spec.find_effect(name, root)
-    seen = path.stat().st_mtime_ns
+    path = files.find_effect(name, root)
+
+    def changed() -> list[int]:
+        return [p.stat().st_mtime_ns for p in sources]
+
+    def read() -> list[Path]:
+        try:
+            return files.load_with_sources(path)[1]  # also the materials and effects that it uses
+        except SnowflakeError:
+            return [path]
+
+    sources = read()
+    seen = changed()
     say(f"Watching {path}. Press Ctrl+C to stop.")
     try:
         while True:
             time.sleep(0.3)
             try:
-                now = path.stat().st_mtime_ns
+                now = changed()
             except OSError:
                 continue  # editors may replace the file while saving
             if now == seen:
                 continue
-            seen = now
+            sources = [*{*sources, *read()}]
+            seen = changed()
             try:
                 rebuild()
             except SnowflakeError as err:
@@ -749,7 +894,7 @@ def _preview_live(name, project, quality, key, place, restart, remove, shots, pu
     result = None if remove or published else compile_named(name, project, quality, key=key)
     if result and result.errors:
         raise SnowflakeError(*result.errors)
-    effect = result.effect if result else spec.load_effect(spec.find_effect(name, project))
+    effect = result.effect if result else files.load_effect(files.find_effect(name, project))
     with studio.StudioClient() as client:
         target = client.choose(place)
         title = str(target.get("name"))

@@ -296,3 +296,19 @@ def test_emitter_size_is_half_the_studs():
         {"name": "p", "type": "particles", "count": 9, "size": [6, 6], "animation": {"scale": [[0, 1], [1, 1]]}}]})
     layer, = with_emitters(Result(effect).build)[0]
     assert all(point[1:] == [3, 0] for spec in layer["emit"] for point in spec["size"])
+
+
+def test_moving_layers_match_the_renderer(tmp_path):
+    move = [[0, [0, 0, 0]], [1, [4, 2, -20], "in_quad"]]
+    result = small(
+        {"name": "s", "type": "sprite", "texture": {"resolution": 16}, "timing": {"lifetime": 2},
+         "animation": {"move": move}},
+        {"name": "m", "type": "mesh", "texture": {"resolution": 16, "material": {"layers": [{}], "relief": 1}},
+         "representation": "mesh", "timing": {"lifetime": 2}, "animation": {"move": move, "opacity": [[0, 1]]}})
+    out = play(result, tmp_path, times=[0.5, 1.5])
+    for time, frame in zip([0.5, 1.5], out["frames"], strict=True):
+        place = to_world(curves.evaluate(move, time / 2))
+        np.testing.assert_allclose(frame["boards"][0]["position"], place, atol=0.02)
+        corners = np.array(frame["meshes"][0]["points"][::2])
+        np.testing.assert_allclose((corners[0] + corners[1]) / 2, place, atol=0.02)
+    assert out["maps"] == 1
