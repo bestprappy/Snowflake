@@ -7,6 +7,7 @@ moves the parts itself, so nothing has to be uploaded.
 from __future__ import annotations
 
 import fnmatch
+import itertools
 import json
 import math
 from dataclasses import dataclass, field
@@ -73,7 +74,7 @@ class PartClip(Strict):
     loop: bool = False
     fade: Annotated[float, Field(ge=0, le=5)] = Field(0.15, description="Seconds in which it takes over from the clip before it")
     tracks: dict[str, Track]
-    markers: list[PartMarker] = []
+    markers: list[PartMarker] = []  # noqa: RUF012
 
 
 class Step(Strict):
@@ -91,7 +92,7 @@ class PartMotion(Strict):
     boxes: list[Box] = Field([], description="A simple stand-in for pictures and checks")
     bones: Annotated[dict[Name, Bone], Field(min_length=1, max_length=MAX_BONES)]
     clips: Annotated[dict[Name, PartClip], Field(min_length=1, max_length=MAX_CLIPS)]
-    sequences: dict[Name, Annotated[list[Step], Field(min_length=1, max_length=50)]] = {}
+    sequences: dict[Name, Annotated[list[Step], Field(min_length=1, max_length=50)]] = {}  # noqa: RUF012
 
     @model_validator(mode="after")
     def _fits_together(self):
@@ -272,7 +273,7 @@ def _check_clip(rig: Rig, name: str, clip: PartClip, root: Path, rate: int) -> l
                 out.append(Finding("SF933", "error", f"{where} reaches {shown}, the limit is {low:g} to {high:g}" if channel != "move" else
                                    f"{where} reaches {shown} studs, the limit is {high:g}", name, round(float(times[i]), 3),
                                    f"Change the key, or `limits` of the bone '{bone}'"))
-            for a, b in zip(keys, keys[1:]):
+            for a, b in itertools.pairwise(keys):
                 if b[0] - a[0] < 1 / 60 - 1e-9 and a[1] != b[1] and (len(b) < 3 or b[2] != "step"):
                     out.append(Finding("SF934", "warning", f"{where}: two keys are only {1000 * (b[0] - a[0]):.0f} ms apart, less than one frame", name, a[0]))
             if clip.loop:

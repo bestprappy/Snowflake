@@ -103,7 +103,7 @@ def validate_command(name: PartsName, project: Root = Path("."), json_out: JsonF
 
 
 @command(app)
-def render(name: PartsName, project: Root = Path("."), view: Annotated[View, typer.Option(help="Where to look from")] = View("front"),
+def render(name: PartsName, project: Root = Path("."), view: Annotated[View | None, typer.Option(help="Where to look from. Default: front")] = None,
            count: Annotated[int, typer.Option(min=1, max=16, help="Moments for each clip")] = 8, json_out: JsonFlag = False):
     """Draw every clip as a row of moments, without Studio."""
     rig, _ = load(name, project)
@@ -111,7 +111,7 @@ def render(name: PartsName, project: Root = Path("."), view: Annotated[View, typ
         raise SnowflakeError.make("SF903", "There are no parts to draw", hint="Add `boxes`, or measure a model")
     path = files.inside(project / "build" / "animations" / rig.motion.name) / "sheet.png"
     path.parent.mkdir(parents=True, exist_ok=True)
-    parts.sheet(rig, count, view.value).save(path)
+    parts.sheet(rig, count, view.value if view else "front").save(path)
     if json_out:
         return emit({"status": "success", "animation": rig.motion.name, "paths": [str(path)]})
     say(f"Wrote {path}")
