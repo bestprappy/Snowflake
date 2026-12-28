@@ -1,0 +1,647 @@
+"""The `snowflake` command."""
+
+from __future__ import annotations
+
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import time
+from enum import Enum
+from functools import wraps
+from pathlib import Path
+from typing import Annotated, Any, get_args
+
+import numpy as np
+import typer
+from PIL import Image
+
+from . import __version__, compiler, curves, mesh, render, simulation, spec, textures
+from .build import Result, png_bytes
+from .cache import Cache
+from .diagnostics import CODES, Diagnostic, SnowflakeError
+
+TEMPLATES = Path(__file__).parent / "templates"
+
+
+def choices(name: str, values) -> type[Enum]:
+    return Enum(name, {v: v for v in values}, type=str)
+
+
+Quality = choices("Quality", compiler.QUALITIES)
+TextureKind = choices("TextureKind", get_args(spec.TextureKind))
+MaskKind = choices("MaskKind", get_args(spec.MaskKind))
+ShapeKind = choices("ShapeKind", [s for s in get_args(spec.ShapeKind) if s != "contour"])
+SimKind = choices("SimKind", ["smoke", "fire"])
+Target = choices("Target", ["roblox"])
+Method = choices("Method", ["alpha-contour", "quad"])
+Output = choices("Output", ["flipbook", "frames"])
+Format = choices("Format", ["text", "json"])
+Camera = choices("Camera", render.CAMERAS)
+
+app = typer.Typer(no_args_is_help=True, add_completion=False, rich_markup_mode=None, pretty_exceptions_enable=False,
+                  help="Snowflake: the command-line VFX compiler for Roblox. Describe. Simulate. Bake. Play.")
+texture_app = typer.Typer(no_args_is_help=True, help="Generate textures.")
+mesh_app = typer.Typer(no_args_is_help=True, help="Generate meshes, or turn a texture into one.")
+app.add_typer(texture_app, name="texture")
+app.add_typer(mesh_app, name="mesh")
+
+JsonFlag = Annotated[bool, typer.Option("--json", help="Print one JSON object to stdout")]
+Root = Annotated[Path, typer.Option("--project", "-C", help="Project folder", file_okay=False)]
+EffectName = Annotated[str, typer.Argument(help="Effect name, or a path to an .sfx.yaml or .sfx.json file")]
+QualityOpt = Annotated[Quality, typer.Option(help="high builds the effect exactly as written")]
+NoCache = Annotated[bool, typer.Option("--no-cache", help="Regenerate everything")]
+
+
+def say(text: str = "") -> None:
+    print(text, file=sys.stdout, flush=True)
+
+
+def emit(payload: dict[str, Any]) -> None:
+    say(json.dumps(payload, indent=2, default=str))
+
+
+def describe(d: Diagnostic) -> str:
+    text = f"{d.severity} {d.code}: {d.message}"
+    return text + (f"\n  hint: {d.hint}" if d.hint else "")
+
+
+def command(target: typer.Typer, name: str | None = None):
+    """Register a command that reports SnowflakeError the same way everywhere, as text or as JSON."""
+
+    def wrap(fn):
+        @wraps(fn)
+        def inner(*args, **kwargs):
+            fmt = kwargs.get("format")
+            as_json = kwargs.get("json_out") or (fmt is not None and fmt.value == "json")
+            try:
+                return fn(*args, **kwargs)
+            except SnowflakeError as err:
+                if as_json:
+                    emit({"status": "error", "command": fn.__name__.strip("_"), "warnings": [],
+                          "errors": [d.to_dict() for d in err.diagnostics]})
+                else:
+                    for d in err.diagnostics:
+                        print(describe(d), file=sys.stderr)
+                raise typer.Exit(1) from None
+
+        return target.command(name)(inner)
+
+    return wrap
+
+
+def size_text(n: float) -> str:
+    return f"{n / 2**20:.2f} MiB" if n >= 2**20 else f"{n / 1024:.1f} KiB"
+
+
+def cache_for(root: Path, disabled: bool) -> Cache:
+    return Cache(None if disabled else root / ".snowflake" / "cache")
+
+
+def compile_named(name: str, root: Path, quality: Quality, no_cache: bool = False, key: str | None = None) -> Result:
+    effect = spec.load_effect(spec.find_effect(name, root))
+    if key:
+        data = effect.model_dump()
+        data["preview"]["trigger"] = key.upper()
+        effect = spec.parse_effect(data)
+    return Result(effect, quality.value, cache_for(root, no_cache))
+
+
+def payload(result: Result, **extra) -> dict[str, Any]:
+    return {
+        "status": "error" if result.errors else "success", "effect": result.effect.name,
+        "target": result.effect.target, "quality": result.build.quality, "stats": result.stats, **extra,
+        "decisions": result.build.decisions, "warnings": [d.to_dict() for d in result.warnings],
+        "errors": [d.to_dict() for d in result.errors], "notes": [d.to_dict() for d in result.notes],
+    }
+
+
+def print_stats(result: Result) -> None:
+    s = result.stats
+    rows = [("Textures", s["images"]), ("Meshes", s["meshes"]), ("Triangles", f"{s['triangles']:,}"),
+            ("Peak particles", s["peak_active_particles"]), ("Asset files", size_text(s["bytes"])),
+            ("Roblox package", size_text(s["package_bytes"])),
+            ("Texture memory", f"{size_text(s['decoded_texture_bytes'])} (uncompressed)"),
+            ("Overdraw risk", f"{s['overdraw_risk']} (estimate)")]
+    for label, value in rows:
+        say(f"  {label:<16}{value}")
+    say(f"  {'Warnings':<16}{len(result.warnings)}")
+    for d in [*result.errors, *result.warnings]:
+        say(describe(d))
+
+
+def write_file(path: Path, content: bytes, force: bool) -> None:
+    if path.exists() and not force:
+        raise SnowflakeError.make("SF004", f"{path} already exists", hint="Pass --force to replace it")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content)
+
+
+def _version(value: bool):
+    if value:
+        say(f"snowflake {__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def _main(version: Annotated[bool, typer.Option("--version", callback=_version, is_eager=True,
+                                                help="Print the version")] = False):
+    pass
+
+
+# --- Projects and effects ---
+
+
+@command(app)
+def init(folder: Annotated[Path, typer.Argument(help="Folder to set up")] = Path("."), json_out: JsonFlag = False):
+    """Set up a VFX project with an example effect and a guide for AI agents."""
+    made, kept = [], []
+    for rel, text in {
+        "effects/ice_combo.sfx.yaml": (TEMPLATES / "ice_combo.sfx.yaml").read_text(encoding="utf-8"),
+        "AGENTS.md": (TEMPLATES / "AGENTS.md").read_text(encoding="utf-8"),
+        ".gitignore": "build/\n.snowflake/\n",
+    }.items():
+        path = folder / rel
+        if path.exists():
+            kept.append(rel)
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="\n")
+        made.append(rel)
+    if json_out:
+        return emit({"status": "success", "project": str(folder.resolve()), "created": made, "kept": kept})
+    for rel in made:
+        say(f"Created {rel}")
+    for rel in kept:
+        say(f"Kept existing {rel}")
+    say("\nNext: snowflake bake ice_combo")
+
+
+@command(app)
+def new(name: Annotated[str, typer.Argument(help="Name of the effect")],
+        template: Annotated[str, typer.Option("--template", "-t", help="Starting point; see `snowflake templates`")] = "slash",
+        project: Root = Path("."), force: Annotated[bool, typer.Option("--force")] = False,
+        json_out: JsonFlag = False):
+    """Create an effect specification from a template."""
+    source = TEMPLATES / f"{template}.sfx.yaml"
+    if template not in _templates():
+        raise SnowflakeError.make("SF005", f"No template named '{template}'", hint=f"Use {', '.join(_templates())}")
+    text = source.read_text(encoding="utf-8").replace(f"\nname: {template}\n", f"\nname: {name}\n", 1)
+    if text.startswith("version"):
+        text = text.replace(f"name: {template}\n", f"name: {name}\n", 1)
+    import yaml
+
+    spec.parse_effect(yaml.safe_load(text), name)  # rejects unusable names before writing
+    path = project / "effects" / f"{name}.sfx.yaml"
+    write_file(path, text.encode(), force)
+    if json_out:
+        return emit({"status": "success", "effect": name, "path": str(path)})
+    say(f"Created {path}\nNext: snowflake bake {name}")
+
+
+def _templates() -> list[str]:
+    return sorted(p.name.removesuffix(".sfx.yaml") for p in TEMPLATES.glob("*.sfx.yaml"))
+
+
+@command(app, "templates")
+def _templates_command(json_out: JsonFlag = False):
+    """List effect templates."""
+    items = {}
+    for name in _templates():
+        effect = spec.load_effect(TEMPLATES / f"{name}.sfx.yaml")
+        items[name] = f"{len(effect.layers)} layers, {effect.duration:g}s: " + ", ".join(
+            sorted({layer.type for layer in effect.layers}))
+    if json_out:
+        return emit({"status": "success", "templates": items})
+    for name, text in items.items():
+        say(f"{name:<14}{text}")
+
+
+@command(app)
+def schema():
+    """Print the JSON schema of the effect format, for editors and AI agents."""
+    data = spec.Effect.model_json_schema()
+    data["title"] = "Snowflake Effect Specification"
+    data["x-easings"] = sorted(curves.EASINGS)
+    emit(data)
+
+
+@command(app)
+def codes(json_out: JsonFlag = False):
+    """List every error and warning code."""
+    if json_out:
+        return emit({"status": "success", "codes": CODES})
+    for code, text in CODES.items():
+        say(f"{code}  {text}")
+
+
+# --- Single assets ---
+
+
+def parse_palette(value: str | None) -> dict[str, Any]:
+    if not value:
+        return spec.Palette().model_dump()
+    parts = [p.strip() for p in value.split(",")]
+    try:
+        return spec.Palette(**dict(zip(("primary", "secondary", "core", "shadow"), parts, strict=False))).model_dump()
+    except ValueError:
+        raise SnowflakeError.make("SF005", f"Invalid palette '{value}'",
+                                  hint="Use up to four colors: '#65CFFF,#D5F5FF,#FFFFFF,#2C6FC0'") from None
+
+
+Seed = Annotated[int, typer.Option(min=0, max=2**32 - 1, help="Same seed, same result")]
+Force = Annotated[bool, typer.Option("--force", help="Replace an existing file")]
+PaletteOpt = Annotated[str | None, typer.Option(help="Up to four hex colors: primary,secondary,core,shadow")]
+
+
+@command(texture_app, "generate")
+def texture_generate(
+    name: Annotated[str, typer.Argument(help="Output name")],
+    type: Annotated[TextureKind, typer.Option("--type", "-t")] = TextureKind.ice_crack,
+    size: Annotated[int, typer.Option(min=16, max=4096)] = 512, seed: Seed = 0,
+    scale: Annotated[float, typer.Option(min=0.05, max=64, help="Detail density")] = 1.0,
+    mask: Annotated[MaskKind, typer.Option(help="Alpha falloff")] = MaskKind.none,
+    palette: PaletteOpt = None, out: Annotated[Path, typer.Option("--out", "-o")] = Path("build/textures"),
+    force: Force = False, json_out: JsonFlag = False,
+):
+    """Generate one procedural texture as a PNG."""
+    kind = textures.resolve_mask(mask.value, type.value, "plane")
+    rgba = textures.generate(type.value, size, seed, parse_palette(palette), scale, 1.0, kind)
+    path = out / f"{name}.png"
+    write_file(path, png_bytes(rgba), force)
+    if json_out:
+        return emit({"status": "success", "path": str(path), "width": size, "height": size, "seed": seed,
+                     "decoded_bytes": rgba.nbytes, "bytes": path.stat().st_size})
+    say(f"Wrote {path} ({size}x{size}, {size_text(path.stat().st_size)})")
+
+
+def _write_mesh(m: mesh.Mesh, name: str, out: Path, force: bool, json_out: bool, **extra):
+    if m.triangles > compiler.MAX_TRIANGLES:
+        raise SnowflakeError.make("SF202", f"{m.triangles:,} triangles; Roblox allows {compiler.MAX_TRIANGLES:,}")
+    path = out / f"{name}.obj"
+    write_file(path, m.to_obj(name).encode(), force)
+    if json_out:
+        return emit({"status": "success", "path": str(path), "triangles": m.triangles, "vertices": len(m.vertices),
+                     "size": np.ptp(m.vertices, axis=0).round(4).tolist(), **extra})
+    say(f"Wrote {path} ({m.triangles} triangles, {len(m.vertices)} vertices)")
+    if "coverage" in extra:
+        say(f"  Covers {extra['coverage']:.1%} of the visible texture with {extra['area_ratio']:.0%} of the quad's area")
+
+
+MeshOut = Annotated[Path, typer.Option("--out", "-o")]
+
+
+@command(mesh_app, "generate")
+def mesh_generate(
+    name: Annotated[str, typer.Argument(help="Output name")],
+    shape: Annotated[ShapeKind, typer.Option()] = ShapeKind.arc,
+    segments: Annotated[int, typer.Option(min=3, max=512)] = 32,
+    angle: Annotated[float, typer.Option(min=1, max=360, help="Degrees, for arcs")] = 120,
+    radius: Annotated[float, typer.Option(min=0.01)] = 6.0,
+    width: Annotated[float | None, typer.Option(min=0.01)] = None,
+    height: Annotated[float | None, typer.Option()] = None,
+    count: Annotated[int, typer.Option(min=1, max=64, help="Crystals in spikes")] = 9,
+    seed: Seed = 0, out: MeshOut = Path("build/meshes"), force: Force = False, json_out: JsonFlag = False,
+):
+    """Generate a mesh with UVs as an OBJ file."""
+    g = spec.Geometry(shape=shape.value, segments=segments, angle=angle, radius=radius, width=width, height=height,
+                      count=count)
+    _write_mesh(mesh.build(g, seed)[0], name, out, force, json_out)
+
+
+@command(mesh_app, "from-texture")
+def mesh_from_texture(
+    image: Annotated[Path, typer.Argument(help="Image with transparency")],
+    method: Annotated[Method, typer.Option()] = Method["alpha-contour"],
+    threshold: Annotated[float, typer.Option(min=0.001, max=0.999, help="Alpha that counts as visible")] = 0.06,
+    max_triangles: Annotated[int, typer.Option(min=2, max=20000)] = 100,
+    width: Annotated[float, typer.Option(min=0.01, help="Mesh width in studs")] = 4.0,
+    name: Annotated[str | None, typer.Option(help="Output name; the image's name by default")] = None,
+    out: MeshOut = Path("build/meshes"), force: Force = False, json_out: JsonFlag = False,
+):
+    """Cut a mesh to a texture's visible silhouette, so transparent pixels cost no fill rate."""
+    try:
+        with Image.open(image) as im:
+            alpha = np.asarray(im.convert("RGBA"))[..., 3]
+    except FileNotFoundError:
+        raise SnowflakeError.make("SF001", f"No image at {image}") from None
+    except (OSError, Image.DecompressionBombError) as err:
+        raise SnowflakeError.make("SF006", f"Cannot read {image}: {err}") from None
+    height = width * alpha.shape[0] / alpha.shape[1]
+    if method.value == "quad":
+        m, report = mesh.plane(width, height), mesh.ContourReport(1.0, 1.0)
+    else:
+        try:
+            m, report = mesh.contour(alpha, width, height, threshold, max_triangles)
+        except ValueError as err:
+            raise SnowflakeError.make("SF006", f"{image}: {err}", hint="Lower --threshold") from None
+    _write_mesh(m, name or image.stem, out, force, json_out, coverage=round(report.coverage, 5),
+                area_ratio=round(report.area_ratio, 4))
+
+
+@command(app)
+def simulate(
+    kind: Annotated[SimKind, typer.Argument(help="What to simulate")],
+    name: Annotated[str, typer.Argument(help="Output name")],
+    duration: Annotated[float, typer.Option(min=0.05, max=10, help="Seconds")] = 1.0,
+    fps: Annotated[float, typer.Option(min=1, max=60)] = 16,
+    resolution: Annotated[int, typer.Option(min=16, max=1024, help="Pixels per frame")] = 256,
+    turbulence: Annotated[float, typer.Option(min=0, max=4)] = 1.0,
+    buoyancy: Annotated[float, typer.Option(min=-4, max=4)] = 1.0,
+    seed: Seed = 0, palette: PaletteOpt = None,
+    output: Annotated[Output, typer.Option(help="One sheet, or a PNG per frame")] = Output.flipbook,
+    out: Annotated[Path, typer.Option("--out", "-o")] = Path("build/simulations"),
+    force: Force = False, json_out: JsonFlag = False,
+):
+    """Run a fluid simulation and bake it into flipbook frames."""
+    frames = round(duration * fps)
+    if not 2 <= frames <= 64:
+        raise SnowflakeError.make("SF005", f"{duration:g}s at {fps:g} fps is {frames} frames; use 2 to 64")
+    cols, rows, size = simulation.sheet_layout(frames, resolution)
+    if output.value == "frames":
+        size = resolution
+    i, a = simulation.simulate(kind.value, frames, size, seed, turbulence, buoyancy)
+    colors = parse_palette(palette)
+    tones = np.stack([textures.to_rgba(textures.ramp(x, colors), y) for x, y in zip(i, a)])
+    warnings = []
+    if output.value == "flipbook":
+        paths = [out / f"{name}.png"]
+        write_file(paths[0], png_bytes(simulation.pack(tones, cols, rows)), force)
+        if size < resolution:
+            warnings.append(Diagnostic("SF204", "warning", f"Frames are {size}px instead of {resolution}px, so that the "
+                                       "sheet stays within 1024px"))
+    else:
+        paths = [out / name / f"{k:03d}.png" for k in range(frames)]
+        for p, frame in zip(paths, tones):
+            write_file(p, png_bytes(frame), force)
+    if json_out:
+        return emit({"status": "success", "paths": [str(p) for p in paths], "frames": frames, "frame_size": size,
+                     "grid": [cols, rows], "warnings": [d.to_dict() for d in warnings]})
+    say(f"Wrote {paths[0] if len(paths) == 1 else out / name} ({frames} frames of {size}px"
+        + (f" in a {cols}x{rows} grid)" if len(paths) == 1 else ")"))
+    for d in warnings:
+        say(describe(d))
+
+
+# --- Building ---
+
+
+@command(app)
+def bake(
+    name: EffectName, target: Annotated[Target, typer.Option()] = Target.roblox, quality: QualityOpt = Quality.high,
+    project: Root = Path("."), out: Annotated[Path | None, typer.Option("--out", "-o",
+                                                                           help="Default: build/<effect>")] = None,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Compile and report, but write nothing")] = False,
+    strict: Annotated[bool, typer.Option("--strict", help="Treat warnings as errors")] = False,
+    no_cache: NoCache = False, json_out: JsonFlag = False,
+):
+    """Compile an entire effect into textures, meshes, Luau and a Roblox package."""
+    if not json_out:
+        say("Compiling effect...")
+    result = compile_named(name, project, quality, no_cache)
+    failed = bool(result.errors or (strict and result.warnings))
+    folder = out or project / "build" / result.effect.name
+    if not failed and not dry_run:
+        result.write(folder)
+    if json_out:
+        info = payload(result, output=None if failed or dry_run else str(folder),
+                       build_seconds=round(result.seconds, 3), cache_hits=result.cache.hits)
+        if failed:
+            info["status"] = "error"
+        emit(info)
+    else:
+        say("Build failed" if failed else "Dry run successful, nothing written" if dry_run else "✓ Build successful")
+        print_stats(result)
+        if not failed and not dry_run:
+            say(f"\nBuilt in {result.seconds:.1f}s: {folder}")
+            say(f"  {result.effect.name}.preview.rbxlx  open in Roblox Studio, press Play, then "
+                f"{result.effect.preview.trigger}")
+            say(f"  {result.effect.name}.rbxmx  insert into your own game")
+    if failed:
+        raise typer.Exit(1)
+
+
+@command(app)
+def validate(name: EffectName, quality: QualityOpt = Quality.high, project: Root = Path("."),
+             strict: Annotated[bool, typer.Option("--strict", help="Treat warnings as errors")] = False,
+             json_out: JsonFlag = False):
+    """Check an effect against the schema, Roblox's limits and its own budget."""
+    result = compile_named(name, project, quality)
+    failed = bool(result.errors or (strict and result.warnings))
+    if json_out:
+        emit(payload(result) | {"status": "error" if failed else "success"})
+    else:
+        for d in result.diagnostics:
+            say(describe(d))
+        say(f"{result.effect.name}: {'invalid' if failed else 'valid'}, {len(result.warnings)} warnings")
+    if failed:
+        raise typer.Exit(1)
+
+
+@command(app)
+def inspect(name: EffectName, quality: QualityOpt = Quality.high, project: Root = Path("."),
+            format: Annotated[Format, typer.Option(help="Output format")] = Format.text, json_out: JsonFlag = False):
+    """Show what an effect compiles to: assets, costs and the choices the compiler made."""
+    result = compile_named(name, project, quality)
+    if json_out or format.value == "json":
+        details = result.manifest()
+        return emit(payload(result, textures=details["textures"], meshes=details["meshes"]))
+    say(f"{result.effect.name} ({result.build.quality} quality, {result.effect.duration:g}s)")
+    print_stats(result)
+    say("\nTextures")
+    for k, t in result.build.textures.items():
+        h, w = t.rgba.shape[:2]
+        say(f"  {k:<22}{w}x{h}" + (f", {t.frames} frames" if t.frames > 1 else ""))
+    say("\nMeshes")
+    for k, m in result.build.meshes.items():
+        say(f"  {k:<22}{m.mesh.triangles} triangles")
+    if result.build.decisions:
+        say("\nCompiler choices")
+        for d in result.build.decisions:
+            say(f"  {d['layer']:<22}{d['choice']}: {d['reason']}")
+
+
+@command(app, "render")
+def render_command(
+    name: EffectName, quality: QualityOpt = Quality.high, project: Root = Path("."),
+    camera: Annotated[Camera | None, typer.Option(help="Default: the effect's preview camera")] = None,
+    at: Annotated[float | None, typer.Option(min=0, help="Render one frame at this time in seconds")] = None,
+    fps: Annotated[int, typer.Option(min=1, max=50)] = 20,
+    gif: Annotated[bool, typer.Option("--gif/--no-gif", help="Also write an animation")] = True,
+    out: Annotated[Path | None, typer.Option("--out", "-o", help="Default: build/<effect>/render")] = None,
+    json_out: JsonFlag = False,
+):
+    """Draw an effect without Studio. The look approximates Roblox; timing and motion are the same."""
+    result = compile_named(name, project, quality)
+    folder = out or project / "build" / result.effect.name / "render"
+    folder.mkdir(parents=True, exist_ok=True)
+    view = camera.value if camera else None
+    paths = []
+    if at is not None:
+        paths.append(folder / f"frame_{at:.2f}.png")
+        render.Renderer(result.build, 960, 540, view).frame(at).save(paths[-1])
+    else:
+        paths.append(folder / "contact_sheet.png")
+        render.contact_sheet(result.build, camera=view).save(paths[-1])
+        if gif:
+            paths.append(folder / "animation.gif")
+            frames = render.animation(result.build, fps, camera=view)
+            frames[0].save(paths[-1], save_all=True, append_images=frames[1:], duration=round(1000 / fps), loop=0)
+    if json_out:
+        return emit({"status": "success", "effect": result.effect.name, "paths": [str(p) for p in paths]})
+    for p in paths:
+        say(f"Wrote {p}")
+
+
+@command(app)
+def export(name: EffectName, quality: QualityOpt = Quality.high, project: Root = Path("."),
+           out: Annotated[Path | None, typer.Option("--out", "-o", help="Default: <effect>.rbxmx")] = None,
+           force: Force = False, json_out: JsonFlag = False):
+    """Export an effect as a single .rbxmx model for your own game."""
+    result = compile_named(name, project, quality)
+    if result.errors:
+        raise SnowflakeError(*result.errors)
+    path = out or Path(f"{result.effect.name}.rbxmx")
+    write_file(path, result.files[f"{result.effect.name}.rbxmx"], force)
+    if json_out:
+        return emit(payload(result, path=str(path)))
+    say(f"Wrote {path} ({size_text(path.stat().st_size)})")
+    for d in [*result.warnings, *result.notes]:
+        say(describe(d))
+
+
+# --- Studio ---
+
+
+def studio_path() -> Path | None:
+    if platform.system() == "Windows":
+        for base in (os.environ.get("LOCALAPPDATA"), os.environ.get("PROGRAMFILES(X86)")):
+            if base:
+                found = sorted(Path(base, "Roblox", "Versions").glob("*/RobloxStudioBeta.exe"),
+                               key=lambda p: p.stat().st_mtime)
+                if found:
+                    return found[-1]
+    mac = Path("/Applications/RobloxStudio.app")
+    return mac if mac.exists() else None
+
+
+def open_place(path: Path) -> bool:
+    try:
+        if platform.system() == "Windows":
+            os.startfile(path.resolve())  # type: ignore[attr-defined]
+        elif platform.system() == "Darwin":
+            subprocess.run(["open", str(path.resolve())], check=True)
+        else:
+            return False
+        return True
+    except (OSError, subprocess.CalledProcessError):
+        return False
+
+
+def watch_loop(name: str, root: Path, rebuild) -> None:
+    path = spec.find_effect(name, root)
+    seen = path.stat().st_mtime_ns
+    say(f"Watching {path}. Press Ctrl+C to stop.")
+    try:
+        while True:
+            time.sleep(0.3)
+            try:
+                now = path.stat().st_mtime_ns
+            except OSError:
+                continue  # editors may replace the file while saving
+            if now == seen:
+                continue
+            seen = now
+            try:
+                rebuild()
+            except SnowflakeError as err:
+                for d in err.diagnostics:
+                    say(describe(d))
+    except KeyboardInterrupt:
+        say("Stopped.")
+
+
+@command(app)
+def preview(
+    name: EffectName, key: Annotated[str | None, typer.Option(help="Key that plays the effect")] = None,
+    quality: QualityOpt = Quality.high, project: Root = Path("."),
+    open_studio: Annotated[bool, typer.Option("--open/--no-open", help="Open the place in Roblox Studio")] = True,
+    watch: Annotated[bool, typer.Option("--watch", help="Rebuild the place when the effect file changes")] = False,
+    json_out: JsonFlag = False,
+):
+    """Build a separate preview place and open it in Roblox Studio."""
+    if watch and json_out:
+        raise SnowflakeError.make("SF005", "--watch and --json cannot be combined")
+
+    def build() -> tuple[Result, Path]:
+        result = compile_named(name, project, quality, key=key)
+        folder = project / "build" / result.effect.name
+        result.write(folder)
+        return result, folder / f"{result.effect.name}.preview.rbxlx"
+
+    result, path = build()
+    opened = open_studio and open_place(path)
+    trigger = result.effect.preview.trigger
+    if json_out:
+        return emit(payload(result, place=str(path), opened=opened, trigger=trigger))
+    say(f"Preview place: {path}")
+    say("Opening Roblox Studio..." if opened else "Open this file in Roblox Studio.")
+    say(f"Press Play, then: {trigger} play, R reset, G slow motion")
+    if watch:
+        def rebuild():
+            build()
+            say("Rebuilt. Studio does not reload an open place, so reopen the file to see the change.")
+
+        watch_loop(name, project, rebuild)
+
+
+@command(app)
+def watch(name: EffectName, quality: QualityOpt = Quality.high, project: Root = Path(".")):
+    """Rebuild an effect whenever its file changes."""
+
+    def rebuild():
+        result = compile_named(name, project, quality)
+        result.write(project / "build" / result.effect.name)
+        say(f"✓ Rebuilt in {result.seconds:.1f}s, {len(result.warnings)} warnings")
+        for d in result.warnings:
+            say(describe(d))
+
+    rebuild()
+    watch_loop(name, project, rebuild)
+
+
+@command(app)
+def doctor(json_out: JsonFlag = False):
+    """Check the tools that Snowflake uses."""
+    studio = studio_path()
+    local = os.environ.get("LOCALAPPDATA")
+    bridges = [Path("/Applications/RobloxStudio.app/Contents/MacOS/StudioMCP")]
+    if local:
+        bridges.append(Path(local, "Roblox", "mcp.bat"))
+    bridge = next((b for b in bridges if b.exists()), None)
+    checks = [
+        ("Python", platform.python_version(), True, "Runs Snowflake"),
+        ("Roblox Studio", str(studio) if studio else None, False, "Needed for `snowflake preview`"),
+        ("Studio MCP server", str(bridge) if bridge else None, False, "Not used yet; planned for live preview"),
+        ("Blender", shutil.which("blender"), False, "Not used yet; planned for cloth and destruction"),
+        ("FFmpeg", shutil.which("ffmpeg"), False, "Not used yet; planned for video export"),
+    ]
+    if json_out:
+        return emit({"status": "success", "version": __version__, "checks": [
+            {"name": n, "found": v, "required": r, "purpose": p} for n, v, r, p in checks]})
+    for name, value, _, purpose in checks:
+        say(f"{'found  ' if value else 'missing'}  {name:<18}{value or purpose}")
+
+
+def main() -> None:
+    # Windows consoles may use a legacy code page that cannot print the check mark.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    app()
+
+
+if __name__ == "__main__":
+    main()

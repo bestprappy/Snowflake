@@ -1,0 +1,49 @@
+# A compact slash: one blade, flying crystals and a puff of frost.
+version: 1
+name: slash
+target: roblox
+seed: 42
+duration: 1.5
+
+palette:
+  primary: "#65CFFF"
+  secondary: "#D5F5FF"
+
+layers:
+  - name: ice_slash
+    type: mesh
+    geometry:
+      shape: arc
+      segments: 32
+      angle: 140
+    texture:
+      generator: ice_crack
+      resolution: 512
+    timing:
+      start: 0.15
+      lifetime: 0.4
+
+  - name: ice_fragments
+    type: particles
+    count: 24
+    geometry: crystal
+    velocity: [8, 16]
+    gravity: 20
+    lifetime: [0.4, 0.8]
+
+  - name: frost_smoke
+    type: flipbook
+    frames: 16
+    resolution: 256
+    timing:
+      start: 0.25
+      lifetime: 1.1
+
+budget:
+  triangles: 1500
+  package_size_mb: 12
+  active_particles: 100
+
+preview:
+  trigger: F
+  camera: third_person

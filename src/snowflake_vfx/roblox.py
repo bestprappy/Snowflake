@@ -1,0 +1,161 @@
+"""Roblox backend: writes a build as Luau modules, a model file (.rbxmx) and a preview place (.rbxlx)."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+from xml.sax.saxutils import escape
+
+import numpy as np
+import zstandard
+
+from .cache import Cache
+from .compiler import Build
+
+RUNTIME = Path(__file__).parent / "runtime"
+CHUNK = 180_000  # stay below the 200,000 character limit that Studio puts on script sources
+
+
+def luau(value: Any, indent: int = 0) -> str:
+    """Serialize plain data as a Luau table literal."""
+    if value is None:
+        return "nil"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, np.integer)):
+        return str(int(value))
+    if isinstance(value, (float, np.floating)):
+        text = f"{float(value):.6g}"
+        return "0" if text == "-0" else text
+    if isinstance(value, str):
+        return json.dumps(value)
+    if isinstance(value, (list, tuple, np.ndarray)):
+        if all(isinstance(v, (int, float, np.number)) for v in value):
+            return "{" + ",".join(luau(v) for v in value) + "}"
+        pad = "\t" * (indent + 1)
+        return "{\n" + "".join(f"{pad}{luau(v, indent + 1)},\n" for v in value) + "\t" * indent + "}"
+    pad = "\t" * (indent + 1)
+    rows = []
+    for k, v in value.items():
+        key = k if re.fullmatch(r"[A-Za-z_]\w*", k) else f"[{json.dumps(k)}]"
+        rows.append(f"{pad}{key} = {luau(v, indent + 1)},\n")
+    return "{\n" + "".join(rows) + "\t" * indent + "}"
+
+
+@dataclass
+class Node:
+    """An instance in a Roblox XML file."""
+
+    cls: str
+    name: str
+    props: list[tuple[str, str, Any]] = field(default_factory=list)  # (type, name, value)
+    children: list[Node] = field(default_factory=list)
+
+
+def module(name: str, source: str, *children: Node) -> Node:
+    return Node("ModuleScript", name, [("ProtectedString", "Source", source)], list(children))
+
+
+def _value(kind: str, v: Any) -> str:
+    if kind == "Vector3":
+        return "".join(f"<{a}>{c:g}</{a}>" for a, c in zip("XYZ", v))
+    if kind == "CoordinateFrame":  # position only, no rotation
+        rows = "".join(f"<R{r}{c}>{int(r == c)}</R{r}{c}>" for r in range(3) for c in range(3))
+        return "".join(f"<{a}>{c:g}</{a}>" for a, c in zip("XYZ", v)) + rows
+    if kind == "Color3":
+        return "".join(f"<{a}>{c / 255:.6g}</{a}>" for a, c in zip("RGB", v))
+    if kind == "bool":
+        return "true" if v else "false"
+    return escape(str(v))
+
+
+def to_xml(nodes: list[Node]) -> str:
+    counter = 0
+    out = ['<roblox version="4">\n']
+
+    def write(n: Node, depth: int):
+        nonlocal counter
+        pad = "\t" * depth
+        out.append(f'{pad}<Item class="{n.cls}" referent="RBX{counter}">\n{pad}\t<Properties>\n')
+        counter += 1
+        for kind, name, v in [("string", "Name", n.name), *n.props]:
+            out.append(f'{pad}\t\t<{kind} name="{name}">{_value(kind, v)}</{kind}>\n')
+        out.append(f"{pad}\t</Properties>\n")
+        for c in n.children:
+            write(c, depth + 1)
+        out.append(f"{pad}</Item>\n")
+
+    for n in nodes:
+        write(n, 1)
+    return "".join(out) + "</roblox>\n"
+
+
+def _flat(a: np.ndarray, digits: int) -> list[float]:
+    return [round(float(x), digits) for x in np.asarray(a).ravel()]
+
+
+def effect_module(build: Build, cache: Cache | None = None) -> tuple[Node, dict[str, str]]:
+    """The effect as one self-contained ModuleScript, plus its readable sources by file name."""
+    textures: dict[str, Any] = {}
+    chunks: list[Node] = []
+    cache = cache or Cache(None)
+    for tid, tex in build.textures.items():
+        raw = tex.rgba.tobytes()
+        packed = cache.get({"zstd": hashlib.sha256(raw).hexdigest()}, lambda raw=raw: np.frombuffer(
+            zstandard.ZstdCompressor(level=19).compress(raw), np.uint8))
+        text = base64.b64encode(packed.tobytes()).decode()
+        parts = [text[i : i + CHUNK] for i in range(0, len(text), CHUNK)]
+        h, w = tex.rgba.shape[:2]
+        textures[tid] = {"width": w, "height": h, "cols": tex.cols, "rows": tex.rows, "frames": tex.frames,
+                         "chunks": len(parts)}
+        chunks += [module(f"Texture_{tid}_{i}", f'return "{p}"\n') for i, p in enumerate(parts, 1)]
+    meshes = {mid: {"center": _flat(m.center, 4), "vertices": _flat(m.mesh.vertices, 4),
+                    "normals": _flat(m.mesh.normals, 3), "uvs": _flat(m.mesh.uvs, 5),
+                    "faces": [int(i) + 1 for i in m.mesh.faces.ravel()]} for mid, m in build.meshes.items()}
+    data = {"name": build.effect.name, "duration": build.effect.duration, "textures": textures, "meshes": meshes,
+            "layers": build.layers}
+    sources = {
+        "init.luau": (RUNTIME / "Main.luau").read_text(encoding="utf-8"),
+        "Runtime.luau": (RUNTIME / "Runtime.luau").read_text(encoding="utf-8"),
+        "Data.luau": "-- Generated by Snowflake. Edit the effect file instead.\nreturn " + luau(data) + "\n",
+    }
+    node = module(build.effect.name, sources["init.luau"], module("Runtime", sources["Runtime.luau"]),
+                  module("Data", sources["Data.luau"]), *chunks)
+    return node, sources
+
+
+def model_file(effect: Node) -> str:
+    return to_xml([effect])
+
+
+def preview_place(build: Build, effect: Node) -> str:
+    """A complete place: dark stage, bloom, a spawn point and a script that plays the effect on a key."""
+    script = (RUNTIME / "Preview.client.luau").read_text(encoding="utf-8")
+    for key, value in (("TRIGGER", build.effect.preview.trigger), ("CAMERA", build.effect.preview.camera),
+                       ("EFFECT", build.effect.name)):
+        script = script.replace(f"__{key}__", value)
+    solid = [("bool", "Anchored", True), ("bool", "Locked", True), ("token", "TopSurface", 0),
+             ("token", "BottomSurface", 0)]
+    floor = Node("Part", "Stage", [*solid, ("CoordinateFrame", "CFrame", (0, -8, 0)),
+                                   ("Vector3", "size", (512, 16, 512)), ("Color3uint8", "Color3uint8", 0xFF2A303C),
+                                   ("token", "Material", 816)])  # Concrete
+    spawn = Node("SpawnLocation", "SpawnLocation", [
+        *solid, ("CoordinateFrame", "CFrame", (0, 0.05, 0)), ("Vector3", "size", (8, 0.1, 8)),
+        ("float", "Transparency", 1), ("bool", "CanCollide", False), ("bool", "Neutral", True),
+        ("int", "Duration", 0)])
+    lighting = Node("Lighting", "Lighting", [
+        ("Color3", "Ambient", (70, 80, 105)), ("Color3", "OutdoorAmbient", (70, 80, 105)),
+        ("float", "Brightness", 1.5), ("string", "TimeOfDay", "00:00:00"), ("bool", "GlobalShadows", True),
+    ], [Node("BloomEffect", "Bloom", [("float", "Intensity", 0.6), ("float", "Size", 24), ("float", "Threshold", 1.1)])])
+    return to_xml([
+        Node("Workspace", "Workspace", [], [floor, spawn]),
+        lighting,
+        Node("ReplicatedStorage", "ReplicatedStorage", [], [Node("Folder", "Snowflake", [], [effect])]),
+        Node("StarterPlayer", "StarterPlayer", [], [Node("StarterPlayerScripts", "StarterPlayerScripts", [], [
+            Node("LocalScript", "SnowflakePreview", [("ProtectedString", "Source", script)])])]),
+    ])

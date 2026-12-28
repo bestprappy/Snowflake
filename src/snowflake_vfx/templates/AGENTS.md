@@ -1,0 +1,16 @@
+# Working with Snowflake effects
+
+Effects live in `effects/<name>.sfx.yaml`. Edit those files, never anything under `build/`.
+
+1. `snowflake schema` prints the JSON schema of the effect format; `snowflake templates` lists starting points.
+2. `snowflake new <name> --template ice_combo` creates an effect.
+3. `snowflake validate <name> --json` reports problems with stable codes and the path of the field to fix.
+4. `snowflake render <name> --json` draws a contact sheet and a GIF. Look at them and adjust the effect.
+5. `snowflake bake <name> --json` writes the Roblox package and its statistics to `build/<name>/`.
+6. `snowflake preview <name>` opens a ready-made place in Roblox Studio. Press Play, then F.
+
+Add `--json` to get machine-readable output on stdout. Exit codes: 0 success, 1 effect or build problem, 2 wrong usage.
+The same effect file and seed always produce the same bytes.
+
+Coordinates are in studs from the character's root: +X right, +Y up, -Z forward. The floor is at Y = -3.
+Animation keyframes are `[time, value, easing]`, where time runs from 0 to 1 over the layer's lifetime.

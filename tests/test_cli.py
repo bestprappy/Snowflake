@@ -1,0 +1,105 @@
+import json
+
+import pytest
+from PIL import Image
+from typer.testing import CliRunner
+
+from snowflake_vfx import cli
+
+runner = CliRunner()
+
+
+def run(*args, code=0):
+    result = runner.invoke(cli.app, [str(a) for a in args])
+    assert result.exit_code == code, result.output
+    return result
+
+
+def run_json(*args, code=0):
+    return json.loads(run(*args, "--json", code=code).stdout)
+
+
+@pytest.fixture
+def project(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    run("new", "puff", "--template", "blank")
+    return tmp_path
+
+
+def test_init_never_overwrites(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "AGENTS.md").write_text("mine")
+    info = run_json("init")
+    assert info["kept"] == ["AGENTS.md"] and (tmp_path / "AGENTS.md").read_text() == "mine"
+    assert (tmp_path / "effects/ice_combo.sfx.yaml").exists()
+
+
+def test_bake_writes_everything_it_lists(project):
+    info = run_json("bake", "puff")
+    assert info["status"] == "success" and info["errors"] == []
+    folder = project / info["output"]
+    listed = json.loads((folder / "manifest.json").read_text())["files"]
+    assert sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()) == listed
+    assert run_json("bake", "puff")["cache_hits"] > 0
+
+
+def test_dry_run_writes_nothing(project):
+    assert run_json("bake", "puff", "--dry-run")["output"] is None
+    assert not (project / "build").exists()
+
+
+def test_strict_turns_warnings_into_failure(project):
+    path = project / "effects/puff.sfx.yaml"
+    path.write_text(path.read_text() + "\nbudget: { package_size_mb: 0.001 }\n")
+    assert run_json("bake", "puff")["warnings"][0]["code"] == "SF302"
+    assert run_json("bake", "puff", "--strict", code=1)["status"] == "error"
+    assert run_json("validate", "puff", "--strict", code=1)["status"] == "error"
+
+
+def test_errors_are_json_too(project):
+    info = run_json("bake", "missing", code=1)
+    assert info["errors"][0]["code"] == "SF001" and "puff" in info["errors"][0]["hint"]
+    assert json.loads(run("inspect", "missing", "--format", "json", code=1).stdout)["status"] == "error"
+    assert run_json("new", "puff", code=1)["errors"][0]["code"] == "SF004"
+    assert run_json("new", "bad-name", code=1)["errors"][0]["code"] == "SF003"
+    assert run_json("new", "x", "--template", "../x", code=1)["errors"][0]["code"] == "SF005"
+
+
+def test_texture_to_mesh(project):
+    tex = run_json("texture", "generate", "flake", "--type", "snowflake", "--size", "128", "--seed", "42")
+    assert Image.open(tex["path"]).size == (128, 128)
+    m = run_json("mesh", "from-texture", tex["path"], "--method", "alpha-contour", "--max-triangles", "60")
+    assert m["triangles"] <= 60 and m["coverage"] > 0.98 and m["area_ratio"] < 0.8
+    text = (project / m["path"]).read_text()
+    assert text.count("\nf ") == m["triangles"]
+    (project / "bad.png").write_text("no")
+    assert run_json("mesh", "from-texture", "bad.png", code=1)["errors"][0]["code"] == "SF006"
+
+
+def test_mesh_generate_and_simulate(project):
+    assert run_json("mesh", "generate", "a", "--shape", "arc", "--segments", "32", "--angle", "120")["triangles"] == 64
+    sheet = run_json("simulate", "smoke", "s", "--duration", "0.5", "--fps", "16", "--resolution", "32")
+    assert sheet["frames"] == 8 and Image.open(sheet["paths"][0]).size == (96, 96)
+    assert run_json("simulate", "fire", "s", "--duration", "9", "--fps", "60", code=1)["errors"][0]["code"] == "SF005"
+
+
+def test_preview_and_export(project):
+    info = run_json("preview", "puff", "--key", "e", "--no-open")
+    assert info["trigger"] == "E" and not info["opened"]
+    assert 'Enum.KeyCode["E"]' in (project / info["place"]).read_text(encoding="utf-8")
+    run_json("preview", "puff", "--key", "R", "--no-open", code=1)
+    run("export", "puff")
+    assert (project / "puff.rbxmx").exists()
+    run("export", "puff", code=1)
+
+
+def test_render(project):
+    paths = run_json("render", "puff", "--fps", "3")["paths"]
+    assert Image.open(paths[1]).n_frames == 3
+
+
+def test_reference_commands(project):
+    assert json.loads(run("schema").stdout)["title"] == "Snowflake Effect Specification"
+    assert "ice_combo" in run_json("templates")["templates"]
+    assert "SF301" in run_json("codes")["codes"]
+    assert run_json("doctor")["status"] == "success"

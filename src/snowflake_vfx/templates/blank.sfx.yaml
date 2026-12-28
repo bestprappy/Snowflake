@@ -1,0 +1,17 @@
+version: 1
+name: blank
+target: roblox
+seed: 1
+duration: 1.0
+
+palette:
+  primary: "#65CFFF"
+  secondary: "#D5F5FF"
+
+layers:
+  - name: glow
+    type: sprite
+    texture: { generator: glow, resolution: 128 }
+    transform: { position: [0, 0, -6] }
+    timing: { start: 0.0, lifetime: 1.0 }
+    size: 6

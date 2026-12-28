@@ -1,0 +1,262 @@
+-- Runs the real generated modules under Lune with small stand-ins for the Roblox services, then prints
+-- what is visible at several times as JSON. test_runtime.py compares that with the Python renderer.
+local fs = require("@lune/fs")
+local luau = require("@lune/luau")
+local process = require("@lune/process")
+local roblox = require("@lune/roblox")
+local serde = require("@lune/serde")
+
+local Vector3, Vector2, CFrame = roblox.Vector3, roblox.Vector2, roblox.CFrame
+local request = serde.decode("json", fs.readFile(process.args[1]))
+local model = roblox.deserializeModel(fs.readFile(request.model))[1]
+
+local guis = {} -- every BillboardGui, in creation order
+
+local function instance(class: string)
+	local children, props = {}, { ClassName = class }
+	local object = setmetatable({}, {
+		__index = function(_, key)
+			return props[key]
+		end,
+		__newindex = function(self, key, value)
+			if key == "Parent" then
+				if props.Parent then
+					props.Parent._children[self] = nil
+				end
+				if value then
+					if class == "ImageLabel" then
+						value.label = self
+					end
+					value._children[self] = true
+				end
+			end
+			props[key] = value
+		end,
+	})
+	props._children = children
+	if class == "BillboardGui" then
+		table.insert(guis, object)
+	end
+	props.Clone = function()
+		local copy = instance(class)
+		for key, value in props do
+			if type(value) ~= "function" and key ~= "Parent" and key ~= "_children" then
+				copy[key] = value
+			end
+		end
+		return copy
+	end
+	return object
+end
+
+local stepped = {}
+local images = 0
+local AssetService = {}
+function AssetService:CreateEditableImage(options)
+	images += 1
+	return {
+		size = options.Size,
+		WritePixelsBuffer = function(image, position, size, pixels)
+			assert(position == Vector2.zero and size == options.Size, "wrong region")
+			assert(buffer.len(pixels) == size.X * size.Y * 4, "wrong pixel count")
+			image.pixels = pixels
+		end,
+	}
+end
+function AssetService:CreateEditableMesh()
+	local mesh = { vertices = {}, normals = {}, uvs = {}, faces = {} }
+	local function adder(list)
+		return function(_, value)
+			assert(value ~= nil)
+			table.insert(list, value)
+			return #list
+		end
+	end
+	mesh.AddVertex, mesh.AddNormal, mesh.AddUV = adder(mesh.vertices), adder(mesh.normals), adder(mesh.uvs)
+	function mesh:AddTriangle(a, b, c)
+		assert(self.vertices[a] and self.vertices[b] and self.vertices[c], "bad vertex id")
+		table.insert(self.faces, { a, b, c })
+		return #self.faces
+	end
+	function mesh:SetFaceUVs(face, ids)
+		assert(self.faces[face] and #ids == 3 and self.uvs[ids[1]] and self.uvs[ids[2]] and self.uvs[ids[3]])
+	end
+	function mesh:SetFaceNormals(face, ids)
+		assert(self.faces[face] and #ids == 3 and self.normals[ids[1]])
+	end
+	function mesh:SetUV(id, value)
+		assert(self.uvs[id], "bad uv id")
+		self.uvs[id] = value
+	end
+	return mesh
+end
+function AssetService:CreateMeshPartAsync(content)
+	local part = instance("MeshPart")
+	local low, high = Vector3.one * math.huge, Vector3.one * -math.huge
+	for _, v in content.object.vertices do
+		low, high = low:Min(v), high:Max(v)
+	end
+	assert(((low + high) / 2).Magnitude < 1e-3, "mesh is not centered")
+	part.mesh = content.object
+	part.Size = (high - low):Max(Vector3.one * 0.001)
+	part.fullSize = part.Size
+	return part
+end
+function AssetService:CreateSurfaceAppearanceAsync(maps)
+	assert(maps.ColorMap.object.pixels and maps.EmissiveMask.object.pixels, "image was not filled")
+	return instance("SurfaceAppearance")
+end
+
+local decoded = {}
+local services = {
+	AssetService = AssetService,
+	EncodingService = {},
+	RunService = {
+		IsClient = function()
+			return true
+		end,
+		RenderStepped = {
+			Connect = function(_, fn)
+				stepped[fn] = true
+				return {
+					Disconnect = function()
+						stepped[fn] = nil
+					end,
+				}
+			end,
+		},
+	},
+	Workspace = instance("Workspace"),
+}
+
+-- Base64 decoding, since Lune has none built in.
+local alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local lookup = {}
+for i = 1, 64 do
+	lookup[string.byte(alphabet, i)] = i - 1
+end
+function services.EncodingService:Base64Decode(data)
+	local n = buffer.len(data)
+	local pad = 0
+	while pad < 2 and buffer.readu8(data, n - 1 - pad) == 61 do
+		pad += 1
+	end
+	local out = buffer.create(n // 4 * 3 - pad)
+	local at = 0
+	for i = 0, n - 1, 4 do
+		local word = 0
+		for k = 0, 3 do
+			word = word * 64 + (lookup[buffer.readu8(data, i + k)] or 0)
+		end
+		for k = 2, 0, -1 do
+			if at < buffer.len(out) then
+				buffer.writeu8(out, at, bit32.extract(word, k * 8, 8))
+				at += 1
+			end
+		end
+	end
+	return out
+end
+function services.EncodingService:DecompressBuffer(data)
+	local pixels = serde.decompress("zstd", data)
+	table.insert(decoded, serde.hash("sha256", pixels))
+	return buffer.fromstring(pixels) -- Lune returns a string here; Roblox returns a buffer
+end
+
+local environment = {
+	game = {
+		GetService = function(_, name)
+			return assert(services[name], name)
+		end,
+	},
+	Instance = { new = instance },
+	Content = {
+		fromObject = function(object)
+			assert(object, "empty content")
+			return { object = object }
+		end,
+	},
+	Vector3 = Vector3,
+	Vector2 = Vector2,
+	CFrame = CFrame,
+	UDim2 = roblox.UDim2,
+	Color3 = roblox.Color3,
+	Enum = setmetatable({}, {
+		__index = function()
+			return setmetatable({}, {
+				__index = function(_, key)
+					return key
+				end,
+			})
+		end,
+	}),
+}
+
+local function load(module)
+	local env = table.clone(environment)
+	env.script = {
+		WaitForChild = function(_, name)
+			return assert(module:FindFirstChild(name), name)
+		end,
+	}
+	env.require = load
+	return luau.load(module.Source, { debugName = module.Name, environment = env })()
+end
+
+local function xyz(v)
+	return { v.X, v.Y, v.Z }
+end
+
+local effect = load(model)
+effect:preload()
+local origin = CFrame.new(unpack(request.origin)) * CFrame.Angles(0, request.yaw, 0)
+local handle = effect:play(origin)
+local frames, now = {}, 0
+for _, time in request.times do
+	for step in stepped do
+		step(time - now)
+	end
+	now = time
+	local frame = { meshes = {}, boards = {} }
+	local folder = next(services.Workspace._children)
+	for child in folder._children do
+		if child.ClassName == "MeshPart" then
+			local mesh, points = child.mesh, {}
+			for _, i in { 1, #mesh.vertices // 2 + 1, #mesh.vertices } do
+				local local_ = mesh.vertices[i] * (child.Size / child.fullSize)
+				table.insert(points, xyz(child.CFrame * local_))
+				table.insert(points, { mesh.uvs[i].X, mesh.uvs[i].Y, 0 })
+			end
+			table.insert(frame.meshes, { name = child.Name, points = points, transparency = child.Transparency })
+		end
+	end
+	for _, gui in guis do
+		if gui.Enabled then
+			local anchor, label = gui.Parent, gui.label
+			local offset = label.ImageRectOffset or Vector2.zero
+			table.insert(frame.boards, {
+				name = anchor.Name,
+				position = xyz(anchor.WorldPosition),
+				size = { gui.Size.X.Scale, gui.Size.Y.Scale },
+				rect = { offset.X, offset.Y },
+				rotation = label.Rotation,
+				transparency = label.ImageTransparency,
+			})
+		end
+	end
+	frames[#frames + 1] = frame
+end
+for step in stepped do
+	step(1000)
+end
+local again = effect:play(origin) -- must reuse the finished rig
+local imagesAfterReuse = images
+again.stop()
+handle.stop()
+print(serde.encode("json", {
+	frames = frames,
+	images = imagesAfterReuse,
+	hashes = decoded,
+	leftovers = if next(services.Workspace._children) or next(stepped) then 1 else 0,
+	idle = #effect.idle,
+}))

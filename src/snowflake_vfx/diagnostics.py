@@ -1,0 +1,52 @@
+"""Structured errors and warnings. Codes are stable so scripts and AI agents can branch on them."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from typing import Any
+
+CODES: dict[str, str] = {
+    "SF001": "Effect or project file not found",
+    "SF002": "Effect file is not valid YAML or JSON",
+    "SF003": "Effect specification does not match the schema",
+    "SF004": "Refusing to overwrite an existing file",
+    "SF005": "Invalid command argument",
+    "SF006": "Input image could not be read or has no visible pixels",
+    "SF101": "A layer continues after the effect's duration",
+    "SF102": "Layer names must be unique",
+    "SF201": "Texture is larger than Roblox's 1024x1024 EditableImage limit",
+    "SF202": "Mesh exceeds Roblox's 20,000 triangle limit",
+    "SF203": "Flipbook plays faster than the 30 fps ParticleEmitter limit",
+    "SF204": "Flipbook was reduced to fit one texture sheet",
+    "SF205": "Requested blending is not available for this Roblox representation",
+    "SF206": "Contour mesh misses part of the visible texture",
+    "SF301": "Triangle budget exceeded",
+    "SF302": "Package size budget exceeded",
+    "SF303": "Active particle budget exceeded",
+    "SF304": "High overdraw risk",
+    "SF401": "Published games must enable Mesh / Image APIs",
+}
+
+
+@dataclass(frozen=True)
+class Diagnostic:
+    code: str
+    severity: str  # "error" | "warning" | "info"
+    message: str
+    path: str | None = None  # location inside the effect file, e.g. "layers.0.geometry"
+    hint: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {k: v for k, v in asdict(self).items() if v is not None}
+
+
+class SnowflakeError(Exception):
+    """An error with one or more diagnostics; the CLI prints it and exits with status 1."""
+
+    def __init__(self, *diagnostics: Diagnostic):
+        self.diagnostics = list(diagnostics)
+        super().__init__("; ".join(d.message for d in diagnostics))
+
+    @classmethod
+    def make(cls, code: str, message: str, path: str | None = None, hint: str | None = None):
+        return cls(Diagnostic(code, "error", message, path, hint))

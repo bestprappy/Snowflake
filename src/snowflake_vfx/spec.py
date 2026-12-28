@@ -1,0 +1,285 @@
+"""SFX, the Snowflake Effect Specification: schema, loading and error reporting."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Annotated, Any, Literal
+
+import yaml
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+from .curves import EASINGS
+from .diagnostics import Diagnostic, SnowflakeError
+
+SUFFIXES = (".sfx.yaml", ".sfx.yml", ".sfx.json")
+
+
+def _check_name(v: str) -> str:
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", v):
+        raise ValueError("use letters, digits and underscores, starting with a letter (max 64)")
+    return v
+
+
+def _check_color(v: str) -> str:
+    if not re.fullmatch(r"#[0-9A-Fa-f]{6}", v):
+        raise ValueError("use a hex color such as '#65CFFF'")
+    return v.upper()
+
+
+def _check_range(v: Any) -> Any:
+    if isinstance(v, tuple) and v[0] > v[1]:
+        raise ValueError("a [min, max] range must have min <= max")
+    return v
+
+
+def _check_track(keys: list) -> list:
+    last = -1.0
+    for key in keys:
+        if key[0] < last:
+            raise ValueError("keyframe times must not go backwards")
+        last = key[0]
+        if len(key) == 3 and key[2] not in EASINGS:
+            raise ValueError(f"unknown easing '{key[2]}'; use one of: {', '.join(sorted(EASINGS))}")
+    return keys
+
+
+def _check_trigger(v: str) -> str:
+    if v in "RGWASD":
+        raise ValueError("R and G control the preview and W, A, S, D move the character; pick another key")
+    return v
+
+
+Name = Annotated[str, AfterValidator(_check_name)]
+Color = Annotated[str, AfterValidator(_check_color)]
+Vec3 = tuple[float, float, float]
+Unit = Annotated[float, Field(ge=0, le=1)]
+Positive = Annotated[float, Field(gt=0)]
+NonNegative = Annotated[float, Field(ge=0)]
+PositiveRange = Annotated[Positive | tuple[Positive, Positive], AfterValidator(_check_range)]
+NonNegativeRange = Annotated[NonNegative | tuple[NonNegative, NonNegative], AfterValidator(_check_range)]
+
+ScalarTrack = Annotated[
+    list[tuple[Unit, float] | tuple[Unit, float, str]],
+    Field(min_length=1, description="Keyframes [time 0..1 of the lifetime, value, easing into this key]"),
+    AfterValidator(_check_track),
+]
+ScaleTrack = Annotated[
+    list[tuple[Unit, float | Vec3] | tuple[Unit, float | Vec3, str]],
+    Field(min_length=1, description="Like a scalar track, but a value may also be [x, y, z]"),
+    AfterValidator(_check_track),
+]
+
+TextureKind = Literal[
+    "ice_crack", "voronoi", "noise", "slash", "shockwave", "glow", "flare", "spark", "smoke",
+    "crystal", "frost", "snowflake", "gradient",
+]
+MaskKind = Literal["auto", "none", "slash", "radial", "band"]
+ShapeKind = Literal["arc", "ring", "cone", "cylinder", "plane", "crystal", "shard", "spikes", "contour"]
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+
+class Palette(Strict):
+    primary: Color = "#65CFFF"
+    secondary: Color = "#D5F5FF"
+    core: Color = Field("#FFFFFF", description="Hottest color, used where a texture is most intense")
+    shadow: Color | None = Field(None, description="Darkest color; derived from primary when omitted")
+
+
+class Texture(Strict):
+    generator: TextureKind = "glow"
+    resolution: Annotated[int, Field(ge=16, le=4096)] = 512
+    scale: Annotated[float, Field(gt=0, le=64)] = Field(1.0, description="Detail density multiplier")
+    intensity: Annotated[float, Field(gt=0, le=8)] = 1.0
+    mask: MaskKind = Field("auto", description="Alpha falloff; auto picks one that suits the geometry")
+    seed: int | None = Field(None, description="Overrides the seed derived from the effect")
+
+
+class Timing(Strict):
+    start: NonNegative = 0.0
+    lifetime: Positive = 0.5
+
+
+class Transform(Strict):
+    position: Vec3 = Field((0, 0, 0), description="Studs from the effect origin: +X right, +Y up, -Z forward")
+    rotation: Vec3 = Field((0, 0, 0), description="Degrees, applied as CFrame.Angles(x, y, z)")
+
+
+class Animation(Strict):
+    opacity: ScalarTrack | None = None
+    scale: ScaleTrack | None = None
+    spin: ScalarTrack | None = Field(None, description="Degrees around the geometry's own Y axis")
+    sweep: ScalarTrack | None = Field(None, description="0 = before the start of an arc, 1 = past its end")
+
+
+class Geometry(Strict):
+    shape: ShapeKind = "plane"
+    segments: Annotated[int, Field(ge=3, le=512)] = 32
+    angle: Annotated[float, Field(gt=0, le=360)] = 120.0
+    radius: Positive = 6.0
+    width: Positive | None = Field(None, description="Radial width of an arc or ring; plane/contour width")
+    height: float | None = Field(None, description="Height of a cone, crystal or spikes; bow of an arc")
+    count: Annotated[int, Field(ge=1, le=64)] = Field(9, description="Number of crystals in spikes")
+    max_triangles: Annotated[int, Field(ge=2, le=20000)] = Field(100, description="Limit for contour meshes")
+    threshold: Annotated[float, Field(gt=0, lt=1)] = Field(0.06, description="Alpha cut-off for contour")
+
+
+class LayerBase(Strict):
+    name: Name
+    enabled: bool = True
+    transform: Transform = Transform()
+    color: Color | None = Field(None, description="Tint multiplied over the texture")
+    brightness: Annotated[float, Field(ge=0, le=10)] = Field(1.5, description="Self-illumination strength")
+
+
+class MeshLayer(LayerBase):
+    type: Literal["mesh"]
+    geometry: Geometry = Geometry()
+    texture: Texture = Texture()
+    timing: Timing = Timing()
+    animation: Animation = Animation()
+    sweep: bool | None = Field(None, description="Wipe the texture along an arc; on by default for arcs")
+    representation: Literal["auto", "mesh", "silhouette"] = Field(
+        "auto", description="auto trims a plane to its texture silhouette when that saves enough area"
+    )
+
+
+class ParticlesLayer(LayerBase):
+    type: Literal["particles"]
+    count: Annotated[int, Field(ge=1, le=500)] = 24
+    geometry: Literal["crystal", "shard", "sprite"] = "sprite"
+    texture: Texture | None = None
+    velocity: NonNegativeRange = (8.0, 16.0)
+    direction: Vec3 = (0, 1, 0)
+    spread: Annotated[float, Field(ge=0, le=180)] = Field(70.0, description="Cone half-angle in degrees")
+    gravity: float = Field(0.0, description="Downward acceleration in studs per second squared")
+    drag: NonNegative = 0.0
+    size: PositiveRange = (0.3, 0.8)
+    spawn_radius: NonNegative = 0.5
+    spin: float = Field(360.0, description="Maximum spin in degrees per second")
+    floor: float | None = Field(None, description="Height, relative to the origin, where particles stop")
+    start: NonNegative = 0.0
+    lifetime: PositiveRange = (0.4, 0.8)
+    emit_duration: NonNegative = Field(0.0, description="Spread the spawns over this many seconds")
+    animation: Animation = Animation()
+
+    @model_validator(mode="after")
+    def _direction(self):
+        if not any(self.direction):
+            raise ValueError("direction must not be [0, 0, 0]")
+        return self
+
+
+class FlipbookLayer(LayerBase):
+    type: Literal["flipbook"]
+    simulation: Literal["smoke", "fire"] = "smoke"
+    frames: Annotated[int, Field(ge=2, le=64)] = 16
+    resolution: Annotated[int, Field(ge=16, le=1024)] = Field(256, description="Pixels per frame")
+    timing: Timing = Timing(lifetime=1.0)
+    size: Positive = Field(8.0, description="Billboard size in studs")
+    count: Annotated[int, Field(ge=1, le=32)] = 1
+    spawn_radius: NonNegative = 0.0
+    turbulence: Annotated[float, Field(ge=0, le=4)] = 1.0
+    buoyancy: Annotated[float, Field(ge=-4, le=4)] = 1.0
+    animation: Animation = Animation()
+
+
+class SpriteLayer(LayerBase):
+    type: Literal["sprite"]
+    texture: Texture = Texture()
+    timing: Timing = Timing(lifetime=0.3)
+    size: Positive = 8.0
+    animation: Animation = Animation()
+
+
+class LightLayer(LayerBase):
+    type: Literal["light"]
+    range: Annotated[float, Field(gt=0, le=60)] = 18.0
+    timing: Timing = Timing(lifetime=0.4)
+    animation: Animation = Animation()
+
+
+Layer = Annotated[
+    MeshLayer | ParticlesLayer | FlipbookLayer | SpriteLayer | LightLayer, Field(discriminator="type")
+]
+
+
+class Budget(Strict):
+    triangles: Annotated[int, Field(gt=0)] | None = None
+    package_size_mb: Positive | None = None
+    active_particles: Annotated[int, Field(gt=0)] | None = None
+
+
+class Preview(Strict):
+    trigger: Annotated[str, Field(pattern=r"^[A-Z]$"), AfterValidator(_check_trigger)] = "F"
+    camera: Literal["third_person", "side", "front", "top"] = "third_person"
+
+
+class Effect(Strict):
+    version: Literal[1]
+    name: Name
+    description: str | None = None
+    target: Literal["roblox"] = "roblox"
+    seed: Annotated[int, Field(ge=0, lt=2**32)] = 0
+    duration: Positive
+    palette: Palette = Palette()
+    layers: Annotated[list[Layer], Field(min_length=1, max_length=128)]
+    budget: Budget = Budget()
+    preview: Preview = Preview()
+
+    @model_validator(mode="after")
+    def _unique_names(self):
+        seen = set()
+        for layer in self.layers:
+            if layer.name in seen:
+                raise ValueError(f"layer name '{layer.name}' is used more than once")
+            seen.add(layer.name)
+        return self
+
+
+def parse_effect(data: Any, source: str = "effect") -> Effect:
+    try:
+        return Effect.model_validate(data)
+    except ValidationError as err:
+        kinds = {"mesh", "particles", "flipbook", "sprite", "light"}
+        out = []
+        for e in err.errors():
+            loc = [str(p) for p in e["loc"]]
+            # Pydantic adds the union member's name after a layer's index; that is not a real path.
+            if len(loc) > 2 and loc[0] == "layers" and loc[2] in kinds:
+                del loc[2]
+            path = ".".join(p for p in loc if "[" not in p) or None
+            hint = "Run `snowflake schema` to see every field" if e["type"] == "extra_forbidden" else None
+            message = "Unknown field" if hint else e["msg"].removeprefix("Value error, ")
+            code = "SF102" if "used more than once" in message else "SF003"
+            out.append(Diagnostic(code, "error", f"{path or source}: {message}", path, hint))
+        raise SnowflakeError(*out) from None
+
+
+def load_effect(path: Path) -> Effect:
+    try:
+        text = path.read_text(encoding="utf-8")
+        data = json.loads(text) if path.suffix == ".json" else yaml.safe_load(text)
+    except (yaml.YAMLError, json.JSONDecodeError, UnicodeDecodeError) as err:
+        raise SnowflakeError.make("SF002", f"{path}: {err}") from None
+    except OSError as err:
+        raise SnowflakeError.make("SF001", f"Cannot read {path}: {err.strerror}") from None
+    return parse_effect(data, path.name)
+
+
+def find_effect(name: str, root: Path) -> Path:
+    """Accept a path or a bare effect name, searched in effects/ and then the project root."""
+    direct = Path(name)
+    if direct.is_file():
+        return direct
+    for folder in (root / "effects", root):
+        for suffix in SUFFIXES:
+            if (folder / (name + suffix)).is_file():
+                return folder / (name + suffix)
+    known = sorted({p.name.split(".sfx.")[0] for d in (root / "effects", root) for p in d.glob("*.sfx.*")})
+    hint = f"Known effects: {', '.join(known)}" if known else f"Create it with `snowflake new {name}`"
+    raise SnowflakeError.make("SF001", f"No effect named '{name}'", hint=hint)
