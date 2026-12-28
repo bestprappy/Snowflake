@@ -54,6 +54,13 @@ class Box(Strict):
     color: Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")] = "#C98A5A"
 
 
+class Chain(Strict):
+    upper: str
+    lower: str
+    end: Vec3 = Field(description="Where the foot or hand is at rest, from the model's pivot")
+    bend: Literal[1, -1] = Field(1, description="1 bends the middle forward like a knee, -1 backward like an elbow")
+
+
 class Track(Strict):
     move: Annotated[list[Key], Field(min_length=1, max_length=200)] | None = Field(None, description="[seconds, [x, y, z], easing] in studs")
     turn: Annotated[list[Key], Field(min_length=1, max_length=200)] | None = Field(None, description="[seconds, [x, y, z], easing] in degrees")
@@ -74,6 +81,8 @@ class PartClip(Strict):
     loop: bool = False
     fade: Annotated[float, Field(ge=0, le=5)] = Field(0.15, description="Seconds in which it takes over from the clip before it")
     tracks: dict[str, Track]
+    reach: dict[str, Annotated[list[Key], Field(min_length=1, max_length=200)]] = Field({}, description="For each chain: how far its end is from its "
+                                                                                       "resting place, from the pivot. Turns the two bones")
     markers: list[PartMarker] = []  # noqa: RUF012
 
 
@@ -90,7 +99,13 @@ class PartMotion(Strict):
     model: str | None = Field(None, description="Name of a model measured with `parts measure`; replaces `boxes`")
     ground: float | None = Field(0, description="Height of the ground from the pivot, or null for things that fly")
     boxes: list[Box] = Field([], description="A simple stand-in for pictures and checks")
+    scale: Annotated[float, Field(gt=0)] | None = Field(None, description="Scale of the model when it was measured. With it, the player adapts to "
+                                                       "models of any scale; without it, all lengths are studs")
+    height: Annotated[float, Field(gt=0)] | None = None
+    count: int | None = Field(None, description="How many parts the model had. A model with another number is moved in one piece, because part names may have changed")
+    type: str | None = Field(None, description="Type of rig, as `snowflake animation rig presets` lists them")
     bones: Annotated[dict[Name, Bone], Field(min_length=1, max_length=MAX_BONES)]
+    chains: dict[Name, Chain] = {}  # noqa: RUF012
     clips: Annotated[dict[Name, PartClip], Field(min_length=1, max_length=MAX_CLIPS)]
     sequences: dict[Name, Annotated[list[Step], Field(min_length=1, max_length=50)]] = {}  # noqa: RUF012
 
@@ -105,6 +120,8 @@ class PartMotion(Strict):
             need(bone.parent is None or bone.parent in seen, f"the bone '{name}' must come after its parent '{bone.parent}'")
             need(bone.limits.scale[0] < bone.limits.scale[1], f"the bone '{name}': the smallest scale comes first")
             seen.add(name)
+        for name, chain in self.chains.items():
+            need(chain.lower in self.bones and self.bones[chain.lower].parent == chain.upper, f"the chain '{name}': '{chain.lower}' must hang on '{chain.upper}'")
         for name, clip in self.clips.items():
             for bone, track in clip.tracks.items():
                 need(bone in self.bones, f"clip '{name}': there is no bone '{bone}'; there are {', '.join(self.bones)}")
@@ -116,6 +133,9 @@ class PartMotion(Strict):
                         need(key[0] <= clip.duration + 1e-6, f"{where}: the key at {key[0]:g} s comes after the end ({clip.duration:g} s)")
                         need(len(key) < 3 or key[2] in curves.EASINGS, f"{where}: unknown easing; there are {', '.join(curves.EASINGS)}")
                         last = key[0]
+            for chain, keys in clip.reach.items():
+                need(chain in self.chains, f"clip '{name}': there is no chain '{chain}'")
+                need(all(a[0] < b[0] for a, b in itertools.pairwise(keys)) and keys[-1][0] <= clip.duration + 1e-6, f"clip '{name}': the keys of '{chain}' are not in order")
             for m in clip.markers:
                 need(m.time <= clip.duration, f"clip '{name}': the marker '{m.name}' comes after the end")
                 need(m.bone is None or m.bone in self.bones, f"clip '{name}': the marker '{m.name}' names an unknown bone")
@@ -147,19 +167,25 @@ class Piece:
     ball: bool = False
 
 
+def pieces_of(raw: dict[str, Any]) -> list[Piece]:
+    return [Piece(r["name"], np.array(r["size"], float), np.array(r["cframe"][:3], float), np.array(r["cframe"][3:], float).reshape(3, 3),
+                  tuple(r["color"]), r.get("ball", False)) for r in raw["parts"]]
+
+
 def load_model(name: str, root: Path) -> list[Piece]:
     path = root / "rigs" / f"{name}.parts.json"
     if not path.is_file():
         raise SnowflakeError.make("SF903", f"No measured model named '{name}'", hint=f"Select it in Studio and run: snowflake animation parts measure {name}")
     try:
-        rows = json.loads(files.inside(path).read_text(encoding="utf-8"))["parts"]
-        return [Piece(r["name"], np.array(r["size"], float), np.array(r["cframe"][:3], float), np.array(r["cframe"][3:], float).reshape(3, 3),
-                      tuple(r["color"]), r.get("ball", False)) for r in rows]
+        return pieces_of(json.loads(files.inside(path).read_text(encoding="utf-8")))
     except (ValueError, KeyError, TypeError) as err:
         raise SnowflakeError.make("SF903", f"{path.name} cannot be read: {err}") from None
 
 
 def matches(pattern: str, name: str) -> bool:
+    """`Name` is every part with that name; `Name#2` only the second one."""
+    if "#" not in pattern:
+        name = name.split("#")[0]
     if ".." in pattern:
         first, last = pattern.split("..", 1)
         stem = first.rstrip("0123456789")
@@ -209,7 +235,47 @@ class Rig:
         return out
 
 
+def expand(data: Any, root: Path) -> Any:
+    """Fills in `rig: <name>` (bones and model from rigs/) and `movements:` (ready-made clips; the file's own clips win)."""
+    from . import bones, moves
+
+    if not isinstance(data, dict):
+        return data
+    data = dict(data)
+    if rig := data.pop("rig", None):
+        data = {k: v for k, v in bones.load(rig, root).items() if k != "name" and k in PartMotion.model_fields} | data
+    if wanted := data.pop("movements", None):
+        wanted = {"type": data.get("type", "blob")} | (wanted if isinstance(wanted, dict) else {})
+        try:
+            made = moves.make(wanted.pop("type"), size=data.get("height") or 1, bones=list(data.get("bones", {})), **wanted)
+        except TypeError as err:
+            raise SnowflakeError.make("SF930", f"movements: {err}", hint="It takes type, weight, speed, energy and only") from None
+        data["clips"] = made | data.get("clips", {})
+        data["sequences"] = {k: v for k, v in moves.SEQUENCES.get(data.get("type"), {}).items() if all(s["clip"] in made for s in v)} | data.get("sequences", {})
+    return data
+
+
+def solve_reach(rig: Rig) -> None:
+    """Turns `reach` into turns of the two bones, 30 for each second."""
+    from . import bones
+
+    for clip in rig.motion.clips.values():
+        for name, keys in clip.reach.items():
+            chain = rig.motion.chains[name]
+            times = np.linspace(0, clip.duration, min(200, max(2, round(clip.duration * 30) + 1)))
+            found = [bones.reach(rig, lambda t, c=clip: rig.bones_at(c, t), chain, np.array(chain.end) + curves.evaluate(keys, t), t) for t in times]
+            for i, bone in enumerate((chain.upper, chain.lower)):
+                track = clip.tracks.setdefault(bone, Track())
+                track.turn = [(round(float(t), 4), (round(f[i], 3), 0.0, 0.0)) for t, f in zip(times, found)]
+
+
 def load_rig(motion: PartMotion, root: Path) -> Rig:
+    rig = _load_rig(motion, root)
+    solve_reach(rig)
+    return rig
+
+
+def _load_rig(motion: PartMotion, root: Path) -> Rig:
     if motion.model:
         return Rig(motion, load_model(motion.model, root))
     return Rig(motion, [Piece(b.name, np.array(b.size, float), np.array(b.at, float), tf.euler(np.array(b.turn, float)),
@@ -324,7 +390,8 @@ def data(motion: PartMotion) -> dict[str, Any]:
         clips[name] = {"duration": clip.duration, "loop": clip.loop, "fade": clip.fade, "tracks": tracks,
                        "markers": [{k: v for k, v in m.model_dump().items() if v is not None} | ({"effect": f"{motion.name}_{m.effect}"} if m.effect else {})
                                    for m in sorted(clip.markers, key=lambda m: m.time)]}
-    return {"name": motion.name,
+    more = {k: v for k, v in (("scale", motion.scale), ("height", motion.height), ("count", motion.count), ("type", motion.type)) if v}
+    return {"name": motion.name, **more,
             "bones": [{"name": n, "at": list(motion.bones[n].at), "parts": motion.bones[n].parts,
                        **({"parent": names.index(p) + 1} if (p := motion.bones[n].parent) else {})} for n in names],
             "clips": clips, "sequences": {n: [s.model_dump(exclude_none=True) for s in steps] for n, steps in motion.sequences.items()}}
@@ -341,6 +408,61 @@ def module(motion: PartMotion) -> Node:
             'local PartMotion = require(script:WaitForChild("PartMotion"))\nreturn PartMotion.new(script, require(script:WaitForChild("Data")))\n')
     return roblox.module(motion.name, main, roblox.module("PartMotion", (RUNTIME / "PartMotion.luau").read_text(encoding="utf-8")),
                          roblox.module("Data", "-- Generated by Snowflake. Edit the .parts.yaml file instead.\nreturn " + roblox.luau(data(motion)) + "\n"))
+
+
+def library(name: str, rigs: dict[str, dict[str, Any]], styles: dict[str, dict[str, Any]] | None = None) -> Node:
+    """Many rigs in one module. Rigs of one type share their movements, which are in heights, so nothing is stored twice.
+
+    `styles`: {set: {"type", "weight", "speed", "energy", "only"}}; a rig picks one with `style`, or gets the plain set of its type.
+    """
+    from . import bones, moves
+
+    made, out = {}, {}
+    for key, rig in rigs.items():
+        style = rig.get("style", rig["type"])
+        if style not in made:
+            wanted = {"type": rig["type"]} | (styles or {}).get(style, {})
+            kind = wanted.pop("type")
+            every = {b: {**bones.ANY, **({"parent": p} if p else {})} for b, p in bones.PRESETS[kind][1].items()}
+            clips = moves.make(kind, bones=list(every), **wanted)
+            motion = parse({"version": 1, "name": style if style[0].isalpha() else f"s{style}", "bones": every, "clips": clips,
+                            "sequences": {k: v for k, v in moves.SEQUENCES.get(kind, {}).items() if all(x["clip"] in clips for x in v)}})
+            whole = data(motion)
+            made[style] = {"clips": whole["clips"], "sequences": whole["sequences"]}
+        own = parse({"version": 1, "name": "rig", "bones": rig["bones"], "clips": {"none": {"duration": 1, "tracks": {}}}})
+        out[key] = {"set": style, "type": rig["type"], "scale": rig.get("scale", 1), "height": rig.get("height", 1), **({"count": rig["count"]} if rig.get("count") else {}), "bones": data(own)["bones"]}
+    main = (f'--!nonstrict\n-- Generated by Snowflake: {len(out)} rigs. Needs no upload. From a LocalScript:\n'
+            '--   local Library = require(path.to.this.module)\n'
+            f'--   local moving = Library:rig("{next(iter(out))}"):bind(model)\n'
+            'local PartMotion = require(script:WaitForChild("PartMotion"))\nreturn PartMotion.new(script, {\n\tname = script.Name, sets = require(script:WaitForChild("Sets")), rigs = require(script:WaitForChild("Rigs")),\n})\n')
+    return roblox.module(name, main, roblox.module("PartMotion", (RUNTIME / "PartMotion.luau").read_text(encoding="utf-8")),
+                         roblox.module("Sets", "-- Generated by Snowflake: movements.\nreturn " + roblox.luau(made) + "\n"),
+                         roblox.module("Rigs", "-- Generated by Snowflake: bones and their parts.\nreturn " + roblox.luau(out) + "\n"))
+
+
+def blend(motion: PartMotion, first: str, second: str, amount: float, name: str) -> PartMotion:
+    """A new clip between two others. Both are stretched to a duration in between."""
+    for n in (first, second):
+        if n not in motion.clips:
+            raise SnowflakeError.make("SF005", f"There is no clip '{n}'", hint=f"There are {', '.join(motion.clips)}")
+    a, b = motion.clips[first], motion.clips[second]
+    seconds = a.duration + (b.duration - a.duration) * amount
+    rig, tracks = Rig(motion, []), {}
+    steps = max(8, min(120, math.ceil(seconds * 30)))
+    for bone in {**a.tracks, **b.tracks}:
+        rows = {}
+        for channel, rest in CHANNELS.items():
+            x, y = (np.array([rig.value(c, bone, channel, c.duration * i / steps) for i in range(steps + 1)]) for c in (a, b))
+            mixed = x + (y - x) * amount
+            if np.abs(mixed - rest).max() > 1e-6:
+                rows[channel] = [(round(seconds * i / steps, 4), tuple(round(float(v), 4) for v in mixed[i])) for i in range(steps + 1)]
+                rows[channel][-1] = (round(seconds, 4), rows[channel][-1][1])
+        if rows:
+            tracks[bone] = rows
+    nearer = a if amount < 0.5 else b
+    markers = [m.model_copy(update={"time": round(m.time / nearer.duration * seconds, 4)}) for m in nearer.markers]
+    clip = PartClip.model_validate({"duration": round(seconds, 4), "loop": a.loop and b.loop, "fade": nearer.fade, "tracks": tracks, "markers": [m.model_dump() for m in markers]})
+    return motion.model_copy(update={"clips": motion.clips | {name: clip}})
 
 
 def model_node(rig: Rig) -> Node:

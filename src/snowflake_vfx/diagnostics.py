@@ -68,6 +68,10 @@ CODES: dict[str, str] = {
     "SF935": "The loop of a clip does not close",
     "SF936": "Parts go into the ground",
     "SF937": "Nothing moves in a clip",
+    "SF960": "The rig proposal found less than its type has",
+    "SF961": "A bone turns around the wrong point",
+    "SF962": "The size of a model or rig cannot be right",
+    "SF963": "Automatic skin weights are not good enough here",
 }
 
 

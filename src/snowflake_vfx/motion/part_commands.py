@@ -8,7 +8,7 @@ from typing import Annotated
 
 import typer
 
-from .. import cli, studio
+from .. import cli, roblox, studio
 from .. import project as files
 from ..cli import Force, JsonFlag, Root, choices, command, emit, say, write_file
 from ..diagnostics import SnowflakeError
@@ -59,7 +59,7 @@ def load(name: str, root: Path) -> tuple[parts.Rig, Path]:
         known = sorted({p.name.split(".parts.")[0] for p in (root / "animations").glob("*.parts.*")})
         raise SnowflakeError.make("SF001", f"No parts animation named '{name}'", hint=f"Known: {', '.join(known)}" if known else
                                   f"Create it with `snowflake animation parts create {name}`")
-    return parts.load_rig(parts.parse(files.read(path), path.name), root), path
+    return parts.load_rig(parts.parse(parts.expand(files.read(path), root), path.name), root), path
 
 
 def _show(found: list[parts.Finding]) -> None:
@@ -141,16 +141,25 @@ for _, item in game:GetService("Selection"):Get() do
 	model = if item:IsA("Model") then item else item:FindFirstAncestorOfClass("Model")
 end
 if not model then return "none" end
-local pivot, parts = model:GetPivot(), {}
+local pivot, parts, count, nth, all = model:GetPivot(), {}, {}, {}, 0
 for _, p in model:GetDescendants() do
+	if p:IsA("BasePart") then
+		count[p.Name] = (count[p.Name] or 0) + 1
+		all += 1
+	end
+end
+for _, p in model:GetDescendants() do
+	if p:IsA("BasePart") then
+		nth[p.Name] = (nth[p.Name] or 0) + 1
+	end
 	if p:IsA("BasePart") and p.Transparency < 1 then
 		local mesh = p:FindFirstChildOfClass("SpecialMesh")
 		local ball = (mesh and mesh.MeshType == Enum.MeshType.Sphere) or (p:IsA("Part") and p.Shape == Enum.PartType.Ball)
-		table.insert(parts, { name = p.Name, size = { p.Size.X, p.Size.Y, p.Size.Z }, cframe = { pivot:ToObjectSpace(p.CFrame):GetComponents() },
+		table.insert(parts, { name = if count[p.Name] > 1 then p.Name .. "#" .. nth[p.Name] else p.Name, size = { p.Size.X, p.Size.Y, p.Size.Z }, cframe = { pivot:ToObjectSpace(p.CFrame):GetComponents() },
 			color = { p.Color.R, p.Color.G, p.Color.B }, ball = ball })
 	end
 end
-return game:GetService("HttpService"):JSONEncode({ parts = parts })"""
+return game:GetService("HttpService"):JSONEncode({ parts = parts, scale = model:GetScale(), all = all })"""
 
 
 @command(app)
@@ -163,10 +172,55 @@ def measure(name: Annotated[str, typer.Argument(help="Name for the measured mode
         raw = client.luau(MEASURE)
     if raw.strip() == "none":
         raise SnowflakeError.make("SF903", "No model is selected in Studio")
-    found = json.loads(raw)["parts"]
+    raw = json.loads(raw)
+    found = raw["parts"]
     path = project / "rigs" / f"{name}.parts.json"
     rows = [{k: [round(x, 4) for x in v] if isinstance(v, list) else v for k, v in p.items()} for p in found]
-    write_file(path, (json.dumps({"parts": rows}) + "\n").encode(), force)
+    write_file(path, (json.dumps({"scale": raw.get("scale", 1), "all": raw["all"], "parts": rows}) + "\n").encode(), force)
     if json_out:
         return emit({"status": "success", "model": name, "parts": len(rows), "path": str(path)})
     say(f"Measured {len(rows)} parts. Wrote {path}")
+
+
+@command(app)
+def pack(name: Annotated[str, typer.Argument(help="Name of a file animations/<name>.library.yaml: rigs {key: rig file}, and styles")],
+         project: Root = Path("."), json_out: JsonFlag = False):
+    """Put many rigs and the movements they share into one module, for a whole game."""
+    from . import rig_commands
+
+    path = project / "animations" / f"{name}.library.yaml"
+    if not path.is_file():
+        raise SnowflakeError.make("SF001", f"There is no {path}")
+    raw = files.read(files.inside(path))
+    rigs = {}
+    for key, entry in raw.get("rigs", {}).items():
+        entry = {"rig": entry} if isinstance(entry, str) else entry
+        rigs[key] = rig_commands.rig_of(entry["rig"], project)[1] | {k: v for k, v in entry.items() if k != "rig"}
+    if not rigs:
+        raise SnowflakeError.make("SF930", f"{path.name} has no rigs")
+    node = parts.library(name, rigs, raw.get("styles"))
+    out = files.inside(project / "build" / "animations" / name) / f"{name}.package.rbxmx"
+    write_file(out, roblox.to_xml([node]).encode(), True)
+    if json_out:
+        return emit({"status": "success", "library": name, "rigs": sorted(rigs), "paths": [str(out)]})
+    say(f"Packed {len(rigs)} rigs into {out}")
+
+
+@command(app, "blend")
+def blend_command(name: PartsName, first: Annotated[str, typer.Argument(help="A clip")], second: Annotated[str, typer.Argument(help="Another clip")],
+                  amount: Annotated[float, typer.Option(min=0, max=1, help="0 is the first, 1 the second")] = 0.5,
+                  save_as: Annotated[str, typer.Option("--as", help="Name of the new clip")] = "blend", project: Root = Path("."), json_out: JsonFlag = False):
+    """Mix two clips into a new one, written to the file as keys. In the game, `moving:blend(a, b, amount)` does it live."""
+    import yaml
+
+    rig, path = load(name, project)
+    if save_as in rig.motion.clips:
+        raise SnowflakeError.make("SF003", f"There is already a clip '{save_as}'")
+    clip = parts.blend(rig.motion, first, second, amount, save_as).clips[save_as].model_dump(mode="json", exclude_defaults=True)
+    raw = files.read(path)
+    raw["clips"] = raw.get("clips", {}) | {save_as: clip}
+    write_file(path.with_name(f"{rig.motion.name}_{save_as}.parts.yaml"), yaml.safe_dump(raw | {"name": f"{rig.motion.name}_{save_as}"}, sort_keys=False).encode(), False)
+    out = path.with_name(f"{rig.motion.name}_{save_as}.parts.yaml")
+    if json_out:
+        return emit({"status": "success", "clip": save_as, "path": str(out)})
+    say(f"Wrote {out}, with the clip {save_as}")

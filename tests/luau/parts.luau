@@ -15,6 +15,7 @@ local environment = setmetatable({
 			part.CFrame = frames[i]
 		end
 	end },
+	typeof = function(v) return if type(v) == "userdata" then "CFrame" else type(v) end,
 	CFrame = roblox.CFrame, Vector3 = roblox.Vector3, Enum = { BulkMoveMode = { FireCFrameChanged = 1 } },
 }, { __index = getfenv and getfenv() or _G })
 local function run(script)
@@ -23,9 +24,12 @@ end
 local motion = run(module.PartMotion).new({}, run(module.Data))
 local parts = {}
 for i, p in job.parts do
-	parts[i] = { Name = p.name, Size = roblox.Vector3.new(table.unpack(p.size)), CFrame = roblox.CFrame.new(table.unpack(p.cframe)), IsA = function() return true end }
+	parts[i] = { Name = p.name, Size = roblox.Vector3.new(table.unpack(p.size)), CFrame = roblox.CFrame.new(table.unpack(p.cframe)), IsA = function(_, class) return class == "BasePart" end }
 end
-local moving = motion:bind({ GetPivot = function() return roblox.CFrame.new() end, GetDescendants = function() return parts end })
+if job.rig then
+	motion = motion:rig(job.rig)
+end
+local moving = motion:bind({ GetScale = function() return job.scale or 1 end, GetPivot = function() return roblox.CFrame.new() end, GetDescendants = function() return parts end, IsDescendantOf = function() return true end })
 local marks, out = {}, {}
 moving.onMarker = function(marker, clip)
 	table.insert(marks, clip .. ":" .. marker.name)
@@ -33,6 +37,8 @@ end
 for _, action in job.actions do
 	if action.play then
 		moving:play(action.play, action.options)
+	elseif action.blend then
+		moving:blend(table.unpack(action.blend))
 	elseif action.stop then
 		moving:stop()
 	else

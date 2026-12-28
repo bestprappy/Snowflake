@@ -18,12 +18,12 @@ from ..diagnostics import SnowflakeError
 from . import draw, export, generate, repair, rig, spec, validate
 from .evaluate import Animator
 from .part_commands import app as parts_app
+from .rig_commands import app as rig_app
 
 SUFFIXES = (".motion.yaml", ".motion.yml", ".motion.json")
 View = choices("View", draw.VIEWS)
 
 app = typer.Typer(no_args_is_help=True, help="Animate characters: key poses, inverse kinematics, frame-by-frame checks, Roblox clips.")
-rig_app = typer.Typer(no_args_is_help=True, help="Skeletons of characters.")
 app.add_typer(rig_app, name="rig")
 app.add_typer(parts_app, name="parts")
 MotionName = Annotated[str, typer.Argument(help="Name of a motion in animations/, or a path to a .motion.yaml or .motion.json file")]
