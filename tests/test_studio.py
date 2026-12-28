@@ -1,6 +1,7 @@
 import base64
 import json
 import shlex
+import shutil
 import sys
 from pathlib import Path
 
@@ -9,7 +10,7 @@ import zstandard
 from PIL import Image
 from test_cli import project, run, run_json  # noqa: F401
 
-from snowflake_vfx import cli, studio
+from snowflake_vfx import cli, studio, textures
 
 
 @pytest.fixture
@@ -145,6 +146,20 @@ def test_publish_uploads_each_asset_once(fake, project):  # noqa: F811
     assert run_json("publish", "puff", "--yes")["uploaded"] == []
     assert len(uploads(project)) == len(plan["to_upload"])
     assert not [c for c in calls(log) if "commit" in str(c[1].get("code"))]  # the place itself stays as it was
+
+
+def test_another_computer_recognizes_the_uploads(fake, project, monkeypatch):  # noqa: F811
+    """Its pixels may differ in the last bit, but they come from the same inputs."""
+    fake()
+    run_json("publish", "puff", "--yes")
+    count = len(uploads(project))
+    generate = textures.generate
+    monkeypatch.setattr(textures, "generate", lambda **k: generate(**k) ^ 1)
+    shutil.rmtree(project / ".snowflake")
+    assert run_json("publish", "puff", "--yes")["uploaded"] == [] and len(uploads(project)) == count
+    path = project / "effects/puff.sfx.yaml"
+    path.write_text(path.read_text().replace("#65CFFF", "#65CF00"))
+    assert run_json("publish", "puff", "--dry-run")["to_upload"]
 
 
 def test_uploaded_pixels_are_the_built_ones(fake, project):  # noqa: F811

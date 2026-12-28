@@ -1,7 +1,8 @@
 """Remembers which textures and meshes were uploaded to Roblox, so nothing is uploaded twice.
 
 Uploads are permanent, so `snowflake.assets.json` belongs in version control. Entries are keyed by the
-content itself: changing one texture uploads only that texture again.
+content itself: changing one texture uploads only that texture again. Two computers can round a pixel differently, so
+images are also recognized by the inputs they were generated from.
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ class Asset:
     name: str
     key: str
     local: str  # texture or mesh id inside the effect; "" for the shared white image
+    recipe: str = ""
 
 
 class AssetStore:
@@ -62,13 +64,26 @@ class AssetStore:
         return sorted(self.data["owners"])
 
     def find(self, owner: str, asset: Asset) -> int | None:
-        entry = self.data["owners"].get(owner, {}).get(asset.kind, {}).get(asset.key)
+        entries = self.data["owners"].get(owner, {}).get(asset.kind, {})
+        entry = entries.get(asset.key)
+        if entry is None and asset.recipe:
+            entry = next((e for e in entries.values() if e.get("recipe") == asset.recipe), None)
         return entry["id"] if entry else None
+
+    def add_recipes(self, owner: str, wanted: list[Asset]) -> None:
+        """Complete entries written before recipes existed."""
+        for a in wanted:
+            entry = self.data["owners"].get(owner, {}).get(a.kind, {}).get(a.key)
+            if entry and a.recipe and "recipe" not in entry:
+                self.add(owner, a, entry["id"])
 
     def add(self, owner: str, asset: Asset, asset_id: int) -> None:
         """Record one upload at once, so that a later failure cannot lose it."""
         kinds = self.data["owners"].setdefault(owner, {})
-        kinds.setdefault(asset.kind, {})[asset.key] = {"id": asset_id, "name": asset.name}
+        entry = {"id": asset_id, "name": asset.name}
+        if asset.recipe:
+            entry["recipe"] = asset.recipe
+        kinds.setdefault(asset.kind, {})[asset.key] = entry
         temporary = self.path.with_suffix(".tmp")
         temporary.write_text(json.dumps(self.data, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
         os.replace(temporary, self.path)
@@ -77,7 +92,7 @@ class AssetStore:
 def needed(build: Build) -> list[Asset]:
     """Every asset of a build, each distinct content once."""
     name = build.effect.name
-    out = [Asset("image", f"{name}_{k}", image_key(t.rgba), k) for k, t in build.textures.items()]
+    out = [Asset("image", f"{name}_{k}", image_key(t.rgba), k, t.recipe) for k, t in build.textures.items()]
     if any(ir["kind"] != "light" and "mesh" in ir for ir in build.layers):
         out.append(Asset("image", "snowflake_white", image_key(WHITE), ""))
     out += [Asset("mesh", f"{name}_{k}", mesh_key(m.mesh), k) for k, m in build.meshes.items()]

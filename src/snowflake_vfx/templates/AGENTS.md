@@ -16,7 +16,7 @@ Effects live in `effects/<name>.sfx.yaml`. Edit those files, never anything unde
    <name> --json` measures an effect in a Studio playtest.
 
 Add `--json` to get machine-readable output on stdout. Exit codes: 0 success, 1 effect or build problem, 2 wrong usage.
-The same effect file and seed always produce the same bytes.
+The same effect file and seed always produce the same effect.
 
 Coordinates are in studs from the character's root: +X right, +Y up, -Z forward. The floor is at Y = -3.
 Animation keyframes are `[time, value, easing]`, where time runs from 0 to 1 over the layer's lifetime.

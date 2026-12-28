@@ -10,7 +10,7 @@ from typing import Any
 import numpy as np
 
 from . import curves, mesh, simulation, textures
-from .cache import Cache, digest
+from .cache import Cache, digest, recipe
 from .diagnostics import Diagnostic, SnowflakeError
 from .spec import Effect, FlipbookLayer, LightLayer, MeshLayer, ParticlesLayer, SpriteLayer, Texture
 
@@ -41,6 +41,7 @@ class CompiledTexture:
     cols: int = 1
     rows: int = 1
     frames: int = 1
+    recipe: str = ""
 
 
 @dataclass
@@ -110,7 +111,7 @@ class Compiler:
         key = digest(params)
         if key not in self.texture_keys:
             tex = make()
-            tex.id = name
+            tex.id, tex.recipe = name, recipe(params)
             self.build.textures[name] = tex
             self.texture_keys[key] = name
         elif self.texture_keys[key] != name:

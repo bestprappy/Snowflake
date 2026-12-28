@@ -763,6 +763,7 @@ def publish(
                 raise SnowflakeError.make("SF605", question, hint="Look at them with --dry-run, then pass --yes")
             if not typer.confirm(question):
                 raise typer.Exit(1)
+        store.add_recipes(owner, wanted)
         for i, a in enumerate(fresh, 1):
             if a.kind == "mesh":
                 sources, w, h = [f"return {roblox.luau(roblox.mesh_data(result.build.meshes[a.local].mesh))}\n"], 0, 0

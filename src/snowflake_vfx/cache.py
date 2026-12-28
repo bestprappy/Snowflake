@@ -21,8 +21,13 @@ import numpy as np
 def _code_version() -> str:
     h = hashlib.sha256()
     for name in ("noise.py", "textures.py", "simulation.py"):
-        h.update((Path(__file__).parent / name).read_bytes())
+        h.update((Path(__file__).parent / name).read_bytes().replace(b"\r\n", b"\n"))
     return h.hexdigest()
+
+
+def recipe(params: Any) -> str:
+    """Names a generated texture by its inputs. Pixels can differ in the last bit between computers; this does not."""
+    return digest([_code_version(), params])[:32]
 
 
 def digest(params: Any) -> str:
@@ -39,7 +44,7 @@ class Cache:
         if self.folder is None:
             self.misses += 1
             return make()
-        path = self.folder / f"{digest([_code_version(), params])[:32]}.npy"
+        path = self.folder / f"{recipe(params)}.npy"
         if path.is_file():
             try:
                 value = np.load(path, allow_pickle=False)

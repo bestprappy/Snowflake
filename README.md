@@ -165,7 +165,7 @@ within the ranges in the effect file.
 - `--json` prints one JSON object with stats, compiler choices, warnings and errors.
 - Errors have stable codes (`snowflake codes`) and the path of the field to fix, such as `layers.0.geometry.segments`.
 - Exit codes: 0 success, 1 effect or build problem, 2 wrong usage.
-- The same file and seed always give the same bytes, and unchanged assets come from a cache.
+- The same file and seed always give the same bytes on one computer, and unchanged assets come from a cache.
 - `render` lets an agent look at its own work. `snowflake init` adds an `AGENTS.md` that explains the loop.
 
 ## Status
