@@ -13,7 +13,8 @@ import numpy as np
 
 from .compiler import Build, item_rows
 
-MAX_SIZE = 20.0  # studs; the largest size seen drawn correctly in Studio 0.751
+MAX_SIZE = 40.0  # studs; the largest particle seen drawn correctly in Studio 0.751
+SIZE = 0.5  # a ParticleEmitter draws a particle two studs wide per unit of Size, measured in Studio 0.751
 MAX_FPS = 30.0
 MAX_KEYS = 20  # keypoints that a NumberSequence holds
 GROUPS = 6  # emitters that stand in for a wide spawn area
@@ -92,7 +93,7 @@ def emitters(ir: dict[str, Any], spread: float = 0.0, direction=(0, 1, 0), area:
             "spread": min(spread, 180.0) if moving else 0,
             "rotation": _span(np.degrees(r[:, 12])),
             "spin": _span(np.degrees(r[:, 13])),
-            "size": [[round(t, 4), round(max(s, 0) * middle, 4), round(max(s, 0) * half, 4)]
+            "size": [[round(t, 4), round(max(s, 0) * middle * SIZE, 4), round(max(s, 0) * half * SIZE, 4)]
                      for t, s in _curve(scale).tolist()],
             "fade": fade,
         })

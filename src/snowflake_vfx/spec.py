@@ -86,6 +86,7 @@ SOUNDS = {
     "unsheath": "rbxasset://sounds/unsheath.wav", "snap": "rbxasset://sounds/snap.mp3",
     "bass": "rbxasset://sounds/bass.wav", "ping": "rbxasset://sounds/electronicpingshort.wav",
     "splash": "rbxasset://sounds/impact_water.mp3", "splat": "rbxasset://sounds/splat.wav",
+    "boom": "rbxasset://sounds/impact_explosion_03.mp3",
 }
 
 

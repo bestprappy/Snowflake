@@ -91,7 +91,7 @@ saved to Roblox, and its owner owns the uploads. **Uploads are permanent**: `pub
 `--yes`), and you can only archive them on the [Creator Dashboard](https://create.roblox.com/dashboard/creations).
 
 The result is `build/ice_combo/ice_combo.published.rbxmx`: about 50 KB instead of 2 MB, and no editable memory apart
-from sweeping slashes. Sprites and flipbooks up to 20 studs become real `ParticleEmitter`s. `bake`, `export` and
+from sweeping slashes. Sprites and flipbooks up to 40 studs become real `ParticleEmitter`s. `bake`, `export` and
 `preview` build the same version with `--published`.
 
 `snowflake.assets.json` records what was uploaded. Keep it in version control, so nothing is uploaded twice.

@@ -17,6 +17,7 @@ import pytest
 from snowflake_vfx import assets, curves, mesh, render
 from snowflake_vfx.build import Result
 from snowflake_vfx.compiler import item_rows
+from snowflake_vfx.emitters import with_emitters
 from snowflake_vfx.spec import parse_effect
 
 LUNE = os.environ.get("LUNE") or shutil.which("lune")
@@ -288,3 +289,10 @@ def test_wear_script_follows_the_attribute():
     assert ordered[4] == ["ana2_wears_frost", "ana_stops_frost"]
     assert [s for s in ordered[5] if "stops" in s] == ["ana2_stops_frost", "npc_stops_frost"]
     assert sum("warn" in s for s in ordered[5]) == 2 and ordered[6] == []  # each problem is reported once
+
+
+def test_emitter_size_is_half_the_studs():
+    effect = parse_effect({"version": 1, "name": "s", "duration": 1, "layers": [
+        {"name": "p", "type": "particles", "count": 9, "size": [6, 6], "animation": {"scale": [[0, 1], [1, 1]]}}]})
+    layer, = with_emitters(Result(effect).build)[0]
+    assert all(point[1:] == [3, 0] for spec in layer["emit"] for point in spec["size"])
