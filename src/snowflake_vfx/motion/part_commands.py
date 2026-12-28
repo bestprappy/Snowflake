@@ -141,11 +141,10 @@ for _, item in game:GetService("Selection"):Get() do
 	model = if item:IsA("Model") then item else item:FindFirstAncestorOfClass("Model")
 end
 if not model then return "none" end
-local pivot, parts, count, nth, all = model:GetPivot(), {}, {}, {}, 0
+local pivot, parts, count, nth = model:GetPivot(), {}, {}, {}
 for _, p in model:GetDescendants() do
 	if p:IsA("BasePart") then
 		count[p.Name] = (count[p.Name] or 0) + 1
-		all += 1
 	end
 end
 for _, p in model:GetDescendants() do
@@ -159,7 +158,7 @@ for _, p in model:GetDescendants() do
 			color = { p.Color.R, p.Color.G, p.Color.B }, ball = ball })
 	end
 end
-return game:GetService("HttpService"):JSONEncode({ parts = parts, scale = model:GetScale(), all = all })"""
+return game:GetService("HttpService"):JSONEncode({ parts = parts, scale = model:GetScale() })"""
 
 
 @command(app)
@@ -176,7 +175,7 @@ def measure(name: Annotated[str, typer.Argument(help="Name for the measured mode
     found = raw["parts"]
     path = project / "rigs" / f"{name}.parts.json"
     rows = [{k: [round(x, 4) for x in v] if isinstance(v, list) else v for k, v in p.items()} for p in found]
-    write_file(path, (json.dumps({"scale": raw.get("scale", 1), "all": raw["all"], "parts": rows}) + "\n").encode(), force)
+    write_file(path, (json.dumps({"scale": raw.get("scale", 1), "parts": rows}) + "\n").encode(), force)
     if json_out:
         return emit({"status": "success", "model": name, "parts": len(rows), "path": str(path)})
     say(f"Measured {len(rows)} parts. Wrote {path}")

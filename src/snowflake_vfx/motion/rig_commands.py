@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Annotated
 
+import numpy as np
 import typer
 
 from .. import project as files
@@ -23,7 +24,11 @@ def rig_of(name: str, root: Path) -> tuple[parts.Rig, dict]:
     raw = bones.load(name, root)
     kept = {k: v for k, v in raw.items() if k in parts.PartMotion.model_fields}
     motion = parts.parse(kept | {"name": raw.get("name", name), "clips": {"none": {"duration": 1, "tracks": {}}}}, f"{name}.bones.yaml")
-    return parts.load_rig(motion, root), raw
+    rig = parts.load_rig(motion, root)
+    for key, bone in raw["bones"].items():
+        if held := [p.at for p, h in zip(rig.pieces, rig.holder) if h == key and bone.get("parts")]:
+            bone["reach"] = round(max(float(np.linalg.norm(at - bone.get("at", (0, 0, 0)))) for at in held), 3)
+    return rig, raw
 
 
 @command(app)
@@ -45,8 +50,6 @@ def propose(name: Annotated[str, typer.Argument(help="Name of a model in rigs/, 
     raw = json.loads(path.read_text(encoding="utf-8"))
     pieces = parts.pieces_of(raw)
     rig = bones.propose(name, pieces, kind.value, raw.get("scale", 1))
-    if raw.get("all"):
-        rig["count"] = raw["all"]
     out = bones.path_of(name, project)
     write_file(out, bones.to_yaml(rig).encode(), force)
     found = bones.check(rig_of(name, project)[0], kind.value, rig["scale"])
@@ -82,7 +85,6 @@ def picture(rig: parts.Rig, view: str = "front", size: int = 320):
     """The model with one colour for each bone, and its joints as small dark balls."""
     from dataclasses import replace
 
-    import numpy as np
     from PIL import ImageDraw
 
     names = list(rig.motion.bones)

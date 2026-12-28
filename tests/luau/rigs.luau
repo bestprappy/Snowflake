@@ -39,9 +39,6 @@ if job.joints then -- every part hangs on a core that does not move
 	end
 end
 local rig = library:rig(job.rig)
-if job.joints then
-	rig.data.count = nil
-end
 local moving = rig:bind({ GetScale = function() return 1 end, GetPivot = function() return roblox.CFrame.new() end, GetDescendants = function() return all end, IsDescendantOf = function() return true end })
 local moments = {}
 for _, action in job.actions do

@@ -91,7 +91,7 @@ def project(tmp_path):
     (tmp_path / "rigs").mkdir()
     for name, pieces in (("pet", PET), ("gun", GUN), ("box", BOX)):
         rows = [{"name": p.name, "size": list(p.size), "cframe": [*p.at, *p.turn.ravel()], "color": [1, 1, 1]} for p in pieces]
-        (tmp_path / "rigs" / f"{name}.parts.json").write_text(json.dumps({"scale": 1, "all": len(rows), "parts": rows}))
+        (tmp_path / "rigs" / f"{name}.parts.json").write_text(json.dumps({"scale": 1, "parts": rows}))
     return tmp_path
 
 
@@ -137,8 +137,10 @@ def lune(tmp_path, job):
 
 @pytest.mark.skipif(not LUNE, reason="Lune is not installed")
 def test_library_moves_parts_joints_and_bones_alike(tmp_path):
-    _, rig = holders(PET, "quadruped")
-    (tmp_path / "lib.rbxmx").write_text(roblox.to_xml([parts.library("lib", {"pet": rig | {"count": len(PET)}, "calm": rig | {"style": "calm"}}, {"calm": {"type": "quadruped", "energy": 0.5}})]))
+    project(tmp_path)
+    run_json("animation", "rig", "propose", "pet", "--type", "quadruped", "--project", tmp_path)
+    rig = rig_of("pet", tmp_path)[1]
+    (tmp_path / "lib.rbxmx").write_text(roblox.to_xml([parts.library("lib", {"pet": rig, "calm": rig | {"style": "calm"}}, {"calm": {"type": "quadruped", "energy": 0.5}})]))
     rows = [{"name": p.name, "size": list(p.size), "cframe": [*p.at, *p.turn.ravel()]} for p in PET]
     base = {"rig": "pet", "parts": rows}
     walk = [{"play": "walk"}, {"step": 0.15}]
@@ -157,7 +159,8 @@ def test_library_moves_parts_joints_and_bones_alike(tmp_path):
     # Blending: 0 and 1 are the clips themselves, a half is in between.
     lift = [lune(tmp_path, base | {"actions": [{"blend": ["idle", "walk", w]}, {"step": 0.15}]})["moments"][-1][0][1] for w in (0, 0.5, 1)]
     assert min(lift[0], lift[2]) < lift[1] < max(lift[0], lift[2])
-    # A model with another number of parts is moved in one piece.
-    whole = lune(tmp_path, {"rig": "pet", "parts": rows[:-1], "actions": walk})["moments"][-1]
+    # A model whose named parts are somewhere else is moved in one piece.
+    changed = [r | {"cframe": [r["cframe"][0], 9, *r["cframe"][2:]]} if r["name"] == "P9" else r for r in rows]
+    whole = lune(tmp_path, {"rig": "pet", "parts": changed, "actions": walk})["moments"][-1]
     turns = np.array([r[3:] for r in whole])
     np.testing.assert_allclose(turns, turns[:1].repeat(len(turns), 0), atol=1e-4)

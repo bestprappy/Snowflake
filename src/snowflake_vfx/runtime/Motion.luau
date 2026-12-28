@@ -67,13 +67,14 @@ end
 
 -- Plays without an upload by writing the joints on this computer, after Roblox's own animations. Other players do not see it,
 -- unless their computers play it too. Has the parts of an AnimationTrack that `play` needs.
-function Motion:localTrack(character: Model)
+-- `only` is a list of part names, for example the upper body over a run.
+function Motion:localTrack(character: Model, only: { string }?)
 	local data = self.data
 	local joints = {}
 	for _, item in character:GetDescendants() do
 		if (item:IsA("Motor6D") or item:IsA("AnimationConstraint")) and item.Part1 then
 			for i, joint in data.joints do
-				if joint.part == item.Part1.Name then
+				if joint.part == item.Part1.Name and (not only or table.find(only, joint.part)) then
 					joints[i] = item
 				end
 			end
@@ -176,9 +177,9 @@ function Motion:localTrack(character: Model)
 	return track
 end
 
-function Motion:load(character: Model, here: boolean?): AnimationTrack
-	if here or not (self.data.asset or RunService:IsStudio()) then
-		return self:localTrack(character)
+function Motion:load(character: Model, here: boolean?, only: { string }?): AnimationTrack
+	if here or only or not (self.data.asset or RunService:IsStudio()) then
+		return self:localTrack(character, only)
 	end
 	local humanoid = character:FindFirstChildOfClass("Humanoid") or character:FindFirstChildOfClass("AnimationController")
 	assert(humanoid, `{character.Name} has no Humanoid`)
@@ -274,10 +275,10 @@ function Motion:hold(character: Model): Model?
 	return model
 end
 
-function Motion:play(character: Model, options: { speed: number?, fade: number?, effects: boolean?, here: boolean? }?)
+function Motion:play(character: Model, options: { speed: number?, fade: number?, effects: boolean?, here: boolean?, only: { string }? }?)
 	options = options or {}
 	local speed = options.speed or 1
-	local track = self:load(character, options.here) -- here: move the joints on this computer only, as outside Studio
+	local track = self:load(character, options.here, options.only) -- here: move the joints on this computer only, as outside Studio
 	local running, connections = {}, {}
 	local playing = { track = track }
 	local weapon = character:FindFirstChild("SnowflakeWeapon")

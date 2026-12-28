@@ -174,6 +174,11 @@ def gun_spin(w, e):
     return d, False, {"barrel": {"turn": _keys(d, (0, [0, 0, 0]), (1, [0, 0, 1080], "in_quad"))}, "body": {"move": _swing(d, 1, 0.006 * e)}}, [("Ready", 1)]
 
 
+def gun_spin_loop(w, e):
+    d = 0.4 * w**0.3
+    return d, True, {"barrel": {"turn": _keys(d, (0, [0, 0, 0]), (1, [0, 0, 360]))}}, []
+
+
 def gun_equip(w, e):
     d = 0.36 * w**0.3
     return d, False, {"body": {"move": _keys(d, (0, [0, -0.35, 0.1]), (1, [0, 0, 0], "out_back")), "turn": _keys(d, (0, [-50, 0, 25]), (1, [0, 0, 0], "out_back"))}}, [("Ready", 0.8)]
@@ -209,7 +214,7 @@ MOVES: dict[str, dict[str, Move]] = {
     "blob": {k: CREATURE[k] for k in ("idle", "walk", "hit", "pop", "spawn", "celebrate")},
     "biped": CREATURE, "quadruped": CREATURE, "flying": CREATURE, "r6": {k: v for k, v in CREATURE.items() if k not in ("pop", "spawn")},
     "boss": {**{k: v for k, v in CREATURE.items() if k not in ("spawn", "pop")}, "intro": boss_intro, "defeat": boss_defeat},
-    "gun": {"idle": gun_idle, "fire": gun_fire, "heavy_fire": gun_heavy, "reload": gun_reload, "spin_up": gun_spin, "equip": gun_equip},
+    "gun": {"idle": gun_idle, "fire": gun_fire, "heavy_fire": gun_heavy, "reload": gun_reload, "spin_up": gun_spin, "spin": gun_spin_loop, "equip": gun_equip},
     "box": {"idle": creature_idle, "hit": creature_hit, "shake": box_shake, "open": box_open, "opened": box_opened, "spawn": creature_spawn},
     "wheel": {"spin": wheel_spin, "hit": creature_hit},
 }

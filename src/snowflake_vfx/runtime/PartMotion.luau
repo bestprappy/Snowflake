@@ -43,7 +43,7 @@ function PartMotion:rig(name: string)
 		end
 		local set = self.data.sets[rig.set]
 		found = PartMotion.new(self.module, {
-			name = name, type = rig.type, scale = rig.scale, height = rig.height, count = rig.count, bones = rig.bones, clips = set.clips, sequences = set.sequences,
+			name = name, type = rig.type, scale = rig.scale, height = rig.height, bones = rig.bones, clips = set.clips, sequences = set.sequences,
 			unit = true,
 		})
 		self.rigs[name] = found
@@ -100,8 +100,7 @@ local function ends(joint)
 end
 
 -- Gives a model whose parts are only welded to its PrimaryPart one joint for each bone, so that it can move while it is held.
-local function join(model: Model, parts, holders)
-	local core = model.PrimaryPart
+local function join(model: Model, core: BasePart, parts, holders)
 	local lead = {}
 	for _, item in model:GetDescendants() do
 		if item:IsA("WeldConstraint") or (item:IsA("Weld") and item.Part0 and item.Part1 and item.Part0:IsDescendantOf(model) and item.Part1:IsDescendantOf(model)) then
@@ -122,7 +121,8 @@ local function join(model: Model, parts, holders)
 	end
 end
 
--- options.pivot: where the model stands, if that is not its own pivot. options.join: see above. options.drive: "parts", "joints" or
+-- options.pivot: where the model stands, if that is not its own pivot. scale: of the model, if it does not know it (a Tool). join: see above;
+-- core is the part that everything hangs on. options.drive: "parts", "joints" or
 -- "bones"; found by itself. whole: move it in one piece, for a model that is not the one the rig was made for. height: of the model, in studs. Anchored parts must be in their resting shape now; joints and bones know theirs.
 function PartMotion:bind(model: Model, options: any)
 	local pivot = nil
@@ -132,15 +132,8 @@ function PartMotion:bind(model: Model, options: any)
 	options = options or {}
 	local data = self.data
 	local at = pivot or options.pivot or model:GetPivot()
-	local k = if data.scale then model:GetScale() / data.scale else 1
+	local k = if data.scale then (options.scale or model:GetScale()) / data.scale else 1
 	local whole = options.whole
-	if data.count and not whole then
-		local count = 0
-		for _, item in model:GetDescendants() do
-			count += if item:IsA("BasePart") then 1 else 0
-		end
-		whole = count ~= data.count -- another version of the model: its part names may mean something else
-	end
 	local bones, index = {}, {}
 	for i, bone in data.bones do
 		bones[i] = { at = Vector3.new(bone.at[1], bone.at[2], bone.at[3]) * k, parent = bone.parent, cf = CFrame.identity, size = ONE }
@@ -164,7 +157,7 @@ function PartMotion:bind(model: Model, options: any)
 		parts = {}, holders = {}, held = {}, offsets = {}, turns = {}, sizes = {}, frames = {}, joints = {}, layers = {}, scaled = false, speed = 1,
 		base = nil, before = nil, pair = nil, onMarker = nil, connection = nil, drive = options.drive,
 	}, Moving)
-	local jointed, skinned, seen = {}, {}, {}
+	local jointed, skinned, seen, changed = {}, {}, {}, false
 	for _, item in model:GetDescendants() do
 		if item:IsA("BasePart") then
 			table.insert(moving.parts, item)
@@ -172,14 +165,24 @@ function PartMotion:bind(model: Model, options: any)
 			local holder = holderOf(item.Name, seen[item.Name])
 			table.insert(moving.holders, holder)
 			moving.held[item] = holder
+			local reach = data.bones[holder].reach
+			if reach and (at:ToObjectSpace(item.CFrame).Position - bones[holder].at).Magnitude > (reach * 1.1 + 0.05) * k then
+				changed = true -- another part has this name now: the model is newer than the rig
+			end
 		elseif item:IsA("Motor6D") or item:IsA("AnimationConstraint") then
 			table.insert(jointed, item)
 		elseif item:IsA("Bone") then
 			table.insert(skinned, item)
 		end
 	end
+	if changed then
+		for i, item in moving.parts do
+			moving.holders[i], moving.held[item] = 1, 1
+		end
+	end
+	moving.whole = changed or whole == true
 	if options.join then
-		join(model, moving.parts, moving.holders)
+		join(model, options.core or model.PrimaryPart, moving.parts, moving.holders)
 		jointed = {}
 		for _, item in model:GetDescendants() do
 			if item:IsA("Motor6D") then
@@ -260,7 +263,7 @@ function Moving:play(name: string, options: any)
 		layer.key, layer.add, layer.strength = options.layer or name, options.add == true, options.weight or 1
 		layer.fade = options.fade or (if options.add then 0 else layer.clip.fade)
 		layer.level, layer.target = if layer.fade > 0 then 0 else 1, 1
-		layer.endless = layer.clip.loop
+		layer.endless = layer.clip.loop and not options.times
 		if options.mask then
 			layer.mask = {}
 			for _, bone in options.mask do
@@ -537,7 +540,7 @@ function Moving:stop()
 	self:step(0)
 end
 
--- Moves many things in one go. limit: how many at most, the nearest first. far: studs from the camera after which they rest;
+-- Moves many things in one go. limit: how many at most, the nearest first. far: studs from the camera, for a lens of 70 degrees, after which they rest;
 -- from half of that they get every third frame. Use a smaller limit on phones.
 function PartMotion.stage(options: { limit: number?, far: number? }?)
 	options = options or {}
@@ -565,6 +568,7 @@ end
 
 function Stage:_sort()
 	local camera = workspace.CurrentCamera
+	local lens = math.tan(math.rad(camera.FieldOfView / 2)) / 0.7 -- a narrow lens shows far things large
 	local order = {}
 	for moving, entry in self.list do
 		if not moving.model.Parent then
@@ -572,7 +576,7 @@ function Stage:_sort()
 			continue
 		end
 		local at = if moving.drive == "parts" then moving.pivot.Position else moving.model:GetPivot().Position
-		entry.distance = (at - camera.CFrame.Position).Magnitude
+		entry.distance = (at - camera.CFrame.Position).Magnitude * lens
 		table.insert(order, moving)
 	end
 	table.sort(order, function(a, b)
