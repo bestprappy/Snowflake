@@ -133,12 +133,18 @@ def model_file(effect: Node) -> str:
     return to_xml([effect])
 
 
-def preview_place(build: Build, effect: Node) -> str:
-    """A complete place: dark stage, bloom, a spawn point and a script that plays the effect on a key."""
+def preview_script(build: Build) -> str:
+    """The LocalScript that binds the effect to a key and reports whether it loaded."""
     script = (RUNTIME / "Preview.client.luau").read_text(encoding="utf-8")
     for key, value in (("TRIGGER", build.effect.preview.trigger), ("CAMERA", build.effect.preview.camera),
                        ("EFFECT", build.effect.name)):
         script = script.replace(f"__{key}__", value)
+    return script
+
+
+def preview_place(build: Build, effect: Node) -> str:
+    """A complete place: dark stage, bloom, a spawn point and a script that plays the effect on a key."""
+    script = preview_script(build)
     solid = [("bool", "Anchored", True), ("bool", "Locked", True), ("token", "TopSurface", 0),
              ("token", "BottomSurface", 0)]
     floor = Node("Part", "Stage", [*solid, ("CoordinateFrame", "CFrame", (0, -8, 0)),

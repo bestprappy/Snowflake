@@ -8,6 +8,8 @@ Effects live in `effects/<name>.sfx.yaml`. Edit those files, never anything unde
 4. `snowflake render <name> --json` draws a contact sheet and a GIF. Look at them and adjust the effect.
 5. `snowflake bake <name> --json` writes the Roblox package and its statistics to `build/<name>/`.
 6. `snowflake preview <name>` opens a ready-made place in Roblox Studio. Press Play, then F.
+7. `snowflake preview <name> --live --json` plays it in the place that is open in Studio and returns screenshots.
+   Only use it on a place the person chose. `--live --remove` takes it out again.
 
 Add `--json` to get machine-readable output on stdout. Exit codes: 0 success, 1 effect or build problem, 2 wrong usage.
 The same effect file and seed always produce the same bytes.

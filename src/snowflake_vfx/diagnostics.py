@@ -25,6 +25,11 @@ CODES: dict[str, str] = {
     "SF303": "Active particle budget exceeded",
     "SF304": "High overdraw risk",
     "SF401": "Published games must enable Mesh / Image APIs",
+    "SF501": "Roblox Studio's MCP server is not available",
+    "SF502": "Roblox Studio reported a problem",
+    "SF503": "No single open place in Studio to work in",
+    "SF504": "The effect did not load in the playtest",
+    "SF505": "A playtest is already running",
 }
 
 

@@ -32,6 +32,7 @@ class Result:
         self.effect = effect
         self.build: Build = compile_effect(effect, quality, cache)
         module, sources = roblox.effect_module(self.build, cache)
+        self.module = module
         name = effect.name
         files: dict[str, bytes] = {}
         for tid, tex in self.build.textures.items():

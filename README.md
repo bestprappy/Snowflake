@@ -43,6 +43,19 @@ Press **Play**, then **F** to play the effect, **R** to reset and **G** for slow
   Warnings        0
 ```
 
+### Preview in the game that is open in Studio
+
+```
+snowflake preview ice_combo --live
+```
+
+This sends the effect to the open place, starts a playtest, plays the effect and saves screenshots to
+`build/ice_combo/studio/`. Run it again after a change to see the new version (add `--restart` if a playtest is still
+running). It needs **Assistant > ... > Manage MCP Servers > Enable Studio as MCP server** in Studio.
+
+It only adds `ReplicatedStorage.Snowflake.<effect>` and a `SnowflakePreview` script in StarterPlayerScripts.
+`--live --remove` takes both out again. With several places open, choose one with `--studio <part of its name>`.
+
 ## Use it in your game
 
 `snowflake export ice_combo` writes `ice_combo.rbxmx`. Drag it into Studio, for example into ReplicatedStorage, and
@@ -59,7 +72,8 @@ client only; to show one to every player, fire a RemoteEvent and play it on each
 
 **Before you publish**, turn on *Allow Mesh / Image APIs* in Experience Settings > Security. The effect builds its
 textures and meshes with `EditableImage` and `EditableMesh`, which Roblox blocks in published games by default and
-limits by memory on each device.
+limits by memory on each device. Snowflake keeps only textures and sweeping slashes editable; every other mesh is
+turned into static content as soon as it is built.
 
 ## Commands
 
@@ -67,7 +81,7 @@ limits by memory on each device.
 | --- | --- |
 | `init`, `new`, `templates` | Set up a project; create an effect from a template |
 | `bake` | Compile an effect into `build/<name>/` |
-| `preview` | Build a preview place and open it in Studio |
+| `preview` | Play the effect in Studio: in a separate place, or with `--live` in the open one |
 | `render` | Draw a contact sheet and GIF without Studio |
 | `watch` | Rebuild when the effect file changes |
 | `validate`, `inspect` | Check limits and budgets; show assets, costs and compiler choices |
@@ -122,8 +136,7 @@ Roblox has no additive blending for meshes and billboards, so glow comes from em
 
 Phase 1 is done, plus the part of Phase 2 that gets an effect playing in Studio.
 
-- **Next (Phase 2):** drive Studio through its built-in MCP server: open the preview, press the key, take screenshots
-  and reload after each change. Today you reopen the preview file to see a new build.
+- **Next:** rebuild and replay in Studio on every save (`--watch` together with `--live`).
 - **Later:** `publish`, `profile`, `material`, `animate`, cloth, liquids, destruction, Blender and Houdini backends,
   a Snowflake MCP server and an extension SDK. These commands do not exist yet.
 

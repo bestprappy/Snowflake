@@ -1,5 +1,5 @@
 --!nonstrict
--- Snowflake preview controls. This script exists only in the generated preview place.
+-- Snowflake preview controls. Delete this script to remove them; the effect itself does not need it.
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -43,6 +43,7 @@ if not ok then
 	label.TextSize = 14
 	label.Size = UDim2.new(0.8, 0, 0, 180)
 	label.Text = `The effect could not load.\n{message}`
+	gui:SetAttribute("Status", tostring(message))
 	error(message, 0)
 end
 showHelp()
@@ -91,6 +92,22 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	end
 end)
 
+-- `snowflake preview --live` sets Freeze to look at one moment of the effect, and clears it afterwards.
+gui:GetAttributeChangedSignal("Freeze"):Connect(function()
+	effect:stopAll()
+	table.clear(handles)
+	local at = gui:GetAttribute("Freeze")
+	label.Visible = at == nil
+	if at then
+		local where = origin()
+		local _, yaw = where:ToOrientation()
+		gui:SetAttribute("Origin", `{where.X},{where.Y},{where.Z},{yaw}`)
+		table.insert(handles, effect:play(where, { speed = 0, time = at }))
+	end
+end)
+
 Lighting.ClockTime = 0
+origin() -- wait for the character
 task.wait(1)
 play()
+gui:SetAttribute("Status", "ready")

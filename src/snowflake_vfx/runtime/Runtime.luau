@@ -393,11 +393,11 @@ function Runtime:preload()
 end
 
 -- Play at a CFrame: -Z is forward, and the origin is the character's root. Returns { stop, setSpeed }.
-function Runtime:play(origin: CFrame, options: { speed: number? }?)
+function Runtime:play(origin: CFrame, options: { speed: number?, time: number? }?)
 	assert(RunService:IsClient(), "Snowflake effects play on the client; call this from a LocalScript")
 	local rig = table.remove(self.idle) or self:_makeRig()
 	local speed = if options and options.speed then options.speed else 1
-	local time = 0
+	local time = if options and options.time then options.time else 0
 	local handle = {}
 	local connection
 
@@ -419,7 +419,7 @@ function Runtime:play(origin: CFrame, options: { speed: number? }?)
 
 	rig.root.CFrame = origin
 	rig.folder.Parent = Workspace
-	self:_update(rig, origin, 0)
+	self:_update(rig, origin, time)
 	connection = RunService.RenderStepped:Connect(function(dt)
 		time += dt * speed
 		if time >= self.duration then

@@ -18,7 +18,7 @@ import numpy as np
 import typer
 from PIL import Image
 
-from . import __version__, compiler, curves, mesh, render, simulation, spec, textures
+from . import __version__, compiler, curves, mesh, render, roblox, simulation, spec, studio, textures
 from .build import Result, png_bytes
 from .cache import Cache
 from .diagnostics import CODES, Diagnostic, SnowflakeError
@@ -584,9 +584,22 @@ def preview(
     quality: QualityOpt = Quality.high, project: Root = Path("."),
     open_studio: Annotated[bool, typer.Option("--open/--no-open", help="Open the place in Roblox Studio")] = True,
     watch: Annotated[bool, typer.Option("--watch", help="Rebuild the place when the effect file changes")] = False,
+    live: Annotated[bool, typer.Option("--live", help="Play it in the place that is already open in Studio")] = False,
+    place: Annotated[str | None, typer.Option("--studio", help="With --live: part of the open place's name, or its "
+                                              "place id")] = None,
+    restart: Annotated[bool, typer.Option("--restart", help="With --live: stop a running playtest first")] = False,
+    remove: Annotated[bool, typer.Option("--remove", help="With --live: take the effect and its preview script out "
+                                         "of the place again")] = False,
+    shots: Annotated[int, typer.Option(min=0, max=12, help="With --live: how many screenshots to take")] = 4,
     json_out: JsonFlag = False,
 ):
-    """Build a separate preview place and open it in Roblox Studio."""
+    """Preview an effect in Roblox Studio: in a separate place, or with --live in the one that is open."""
+    if live:
+        if watch:
+            raise SnowflakeError.make("SF005", "--watch and --live cannot be combined yet")
+        return _preview_live(name, project, quality, key, place, restart, remove, shots, json_out)
+    if place or restart or remove:
+        raise SnowflakeError.make("SF005", "--studio, --restart and --remove need --live")
     if watch and json_out:
         raise SnowflakeError.make("SF005", "--watch and --json cannot be combined")
 
@@ -610,6 +623,40 @@ def preview(
             say("Rebuilt. Studio does not reload an open place, so reopen the file to see the change.")
 
         watch_loop(name, project, rebuild)
+
+
+def _preview_live(name, project, quality, key, place, restart, remove, shots, json_out) -> None:
+    result = None if remove else compile_named(name, project, quality, key=key)
+    if result and result.errors:
+        raise SnowflakeError(*result.errors)
+    effect = result.effect if result else spec.load_effect(spec.find_effect(name, project))
+    with studio.StudioClient() as client:
+        target = client.choose(place)
+        title = str(target.get("name"))
+        if target.get("mode") != "Edit":
+            if not restart:
+                raise SnowflakeError.make("SF505", f"A playtest is running in {title}",
+                                          hint="Stop it, or pass --restart")
+            client.call("start_stop_play", is_start=False)
+        if not result:
+            studio.remove(client, effect.name)
+            if json_out:
+                return emit({"status": "success", "effect": effect.name, "place": title, "removed": True})
+            return say(f"Removed {effect.name} from {title}")
+        if not json_out:
+            say(f"Sending {effect.name} to {title}...")
+        studio.install(client, result.module, roblox.preview_script(result.build))
+        studio.start(client)
+        times = [effect.duration * (i + 0.5) / shots for i in range(shots)]
+        paths = studio.capture(client, times, effect.preview.camera,
+                               project / "build" / effect.name / "studio") if shots else []
+    if json_out:
+        return emit(payload(result, place=title, trigger=effect.preview.trigger, screenshots=[str(p) for p in paths]))
+    say(f"✓ Playing in {title}")
+    for p in paths:
+        say(f"  Screenshot {p}")
+    say(f"In Studio, press {effect.preview.trigger} to play, R to reset and G for slow motion.")
+    say(f"Take it out again with: snowflake preview {name} --live --remove")
 
 
 @command(app)
@@ -639,7 +686,7 @@ def doctor(json_out: JsonFlag = False):
     checks = [
         ("Python", platform.python_version(), True, "Runs Snowflake"),
         ("Roblox Studio", str(studio) if studio else None, False, "Needed for `snowflake preview`"),
-        ("Studio MCP server", str(bridge) if bridge else None, False, "Not used yet; planned for live preview"),
+        ("Studio MCP server", str(bridge) if bridge else None, False, "Needed for `snowflake preview --live`"),
         ("Blender", shutil.which("blender"), False, "Not used yet; planned for cloth and destruction"),
         ("FFmpeg", shutil.which("ffmpeg"), False, "Not used yet; planned for video export"),
     ]

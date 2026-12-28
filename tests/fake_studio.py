@@ -1,0 +1,56 @@
+"""Stands in for Studio's MCP server. Answers with the shapes that Studio 0.751 returned."""
+
+import base64
+import json
+import re
+import sys
+from pathlib import Path
+
+log = Path(sys.argv[1])
+mode, count, status = sys.argv[2], int(sys.argv[3]), sys.argv[4]
+sources: dict[str, str] = {}
+playing = mode != "Edit"
+
+
+def luau(code: str, model: str) -> tuple[str, bool]:
+    if model == "Client" and not playing:
+        return "Client datamodel is not available in Edit mode", True
+    op = re.match(r"-- snowflake: (\w+)", code).group(1)
+    if op == "append":
+        child = re.search(r'FindFirstChild\("(\w+)"\)\nm\.', code)
+        piece = re.search(r"\.\.= \[(=+)\[\n(.*)\]\1\]\nreturn #m\.Source$", code, re.DOTALL).group(2)
+        name = child.group(1) if child else "main"
+        sources[name] = sources.get(name, "") + piece
+        return str(len(sources[name].encode())), False
+    if op == "commit":
+        log.with_name("sources.json").write_text(json.dumps(sources), encoding="utf-8")
+    return {"status": status, "freeze": "10,3,-5,0.5"}.get(op, "ok"), False
+
+
+for line in sys.stdin:
+    message = json.loads(line)
+    if "id" not in message:
+        continue
+    if message["method"] == "initialize":
+        print("a log line that is not JSON", flush=True)
+        result = {"protocolVersion": "2025-06-18", "capabilities": {}, "serverInfo": {"name": "RobloxStudio"}}
+    else:
+        tool, args = message["params"]["name"], message["params"]["arguments"]
+        with log.open("a", encoding="utf-8") as f:
+            f.write(json.dumps([tool, {k: v if k != "code" else v[:60] for k, v in args.items()}]) + "\n")
+        failed, content = False, []
+        if tool == "list_roblox_studios":
+            text = json.dumps({"studios": [{"id": f"id-{i}", "name": f"Game {i} (placeId: {i})", "placeId": i,
+                                            "mode": mode} for i in range(count)]})
+        elif args.get("studio_id") != "id-0":
+            text, failed = "unknown studio", True
+        elif tool == "execute_luau":
+            text, failed = luau(args["code"], args["datamodel_type"])
+        elif tool == "start_stop_play":
+            playing = args["is_start"]
+            text = "ok"
+        elif tool == "screen_capture":
+            text = "captured"
+            content = [{"type": "image", "mimeType": "image/png", "data": base64.b64encode(b"pixels").decode()}]
+        result = {"content": [*content, {"type": "text", "text": text}], "isError": failed}
+    print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": result}), flush=True)
