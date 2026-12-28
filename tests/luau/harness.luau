@@ -49,10 +49,26 @@ local function instance(class: string)
 	return object
 end
 
+-- Editable memory, as measured in a Studio playtest: 80 MiB, of which a resizable mesh reserves about 10.
+local MIB = 1024 * 1024
+local budget = (request.budgetMiB or 80) * MIB
+local peak, used = 0, 0
+local function reserve(bytes)
+	if used + bytes > budget then
+		return false
+	end
+	used += bytes
+	peak = math.max(peak, used)
+	return true
+end
+
 local stepped = {}
 local images = 0
 local AssetService = {}
 function AssetService:CreateEditableImage(options)
+	if not reserve(options.Size.X * options.Size.Y * 4) then
+		return nil
+	end
 	images += 1
 	return {
 		size = options.Size,
@@ -64,6 +80,9 @@ function AssetService:CreateEditableImage(options)
 	}
 end
 function AssetService:CreateEditableMesh()
+	if not reserve(10 * MIB) then
+		return nil
+	end
 	local mesh = { vertices = {}, normals = {}, uvs = {}, faces = {} }
 	local function adder(list)
 		return function(_, value)
@@ -88,16 +107,51 @@ function AssetService:CreateEditableMesh()
 		assert(self.uvs[id], "bad uv id")
 		self.uvs[id] = value
 	end
+	function mesh:Destroy()
+		assert(not self.destroyed)
+		self.destroyed = true
+		used -= 10 * MIB
+	end
 	return mesh
+end
+function AssetService:CreateDataModelContentAsync(content)
+	local source = content.object
+	assert(#source.faces > 0 and not source.destroyed, "nothing to store")
+	return "Success", { opaque = { vertices = source.vertices, uvs = source.uvs, faces = source.faces } }
+end
+function AssetService:CreateEditableMeshAsync(content, options)
+	assert(options.FixedSize and content.opaque, "expected a fixed-size copy of static content")
+	if not reserve(MIB) then
+		return nil
+	end
+	-- Ids differ from the original mesh on purpose.
+	local copy = { vertices = content.opaque.vertices, uvs = table.clone(content.opaque.uvs) }
+	function copy:GetUVs()
+		local ids = {}
+		for i = #self.uvs, 1, -1 do
+			table.insert(ids, i + 1000)
+		end
+		return ids
+	end
+	function copy:GetUV(id)
+		return self.uvs[id - 1000]
+	end
+	function copy:SetUV(id, value)
+		assert(self.uvs[id - 1000], "bad uv id")
+		self.uvs[id - 1000] = value
+	end
+	return copy
 end
 function AssetService:CreateMeshPartAsync(content)
 	local part = instance("MeshPart")
 	local low, high = Vector3.one * math.huge, Vector3.one * -math.huge
-	for _, v in content.object.vertices do
+	local source = content.opaque or content.object
+	assert(not source.destroyed, "mesh was destroyed")
+	for _, v in source.vertices do
 		low, high = low:Min(v), high:Max(v)
 	end
 	assert(((low + high) / 2).Magnitude < 1e-3, "mesh is not centered")
-	part.mesh = content.object
+	part.mesh = source
 	part.Size = (high - low):Max(Vector3.one * 0.001)
 	part.fullSize = part.Size
 	return part
@@ -259,4 +313,5 @@ print(serde.encode("json", {
 	hashes = decoded,
 	leftovers = if next(services.Workspace._children) or next(stepped) then 1 else 0,
 	idle = #effect.idle,
+	peakMiB = peak / MIB,
 }))

@@ -103,6 +103,35 @@ local function buildMesh(info)
 		editable:SetFaceNormals(face, { normals[a], normals[b], normals[c] })
 		table.insert(faces, face)
 	end
+	return editable
+end
+
+-- Every editable mesh reserves room for its maximum size: a Studio playtest runs out after about eight of
+-- them. So build one at a time, hand its data over as static content, and free the editable copy.
+local function bakeMesh(info)
+	local editable = buildMesh(info)
+	local result, content = AssetService:CreateDataModelContentAsync(Content.fromObject(editable))
+	editable:Destroy()
+	if result ~= Enum.CreateContentResult.Success then
+		error(`Roblox could not store the mesh ({result})`, 0)
+	end
+	return content
+end
+
+-- A copy whose texture coordinates can be edited. It has a fixed size, so it only takes the room it needs.
+-- Returns nil when the device has no memory left; the arc then fades in and out without its sweep.
+local function editableCopy(content)
+	local ok, editable = pcall(function()
+		return AssetService:CreateEditableMeshAsync(content, { FixedSize = true })
+	end)
+	if not ok or not editable then
+		return nil, nil
+	end
+	-- The copy has its own ids, so read the coordinates back instead of assuming an order.
+	local uvs = {}
+	for _, id in editable:GetUVs() do
+		table.insert(uvs, { id = id, value = editable:GetUV(id) })
+	end
 	return editable, uvs
 end
 
@@ -122,6 +151,10 @@ function Runtime:_load()
 	if self.images then
 		return
 	end
+	-- Meshes first: each needs a lot of editable memory for a moment, before the textures move in for good.
+	for id, info in self.data.meshes do
+		self.meshes[id] = step(`building mesh '{id}'`, bakeMesh, info)
+	end
 	local images = {}
 	for id, info in self.data.textures do
 		images[id] = step(`loading texture '{id}'`, loadImage, self.container, id, info)
@@ -130,9 +163,9 @@ function Runtime:_load()
 	self.images = images
 end
 
-function Runtime:_makePart(layer, editable)
+function Runtime:_makePart(layer, meshContent)
 	local part = step(`creating the mesh part of '{layer.name}'`, function()
-		return AssetService:CreateMeshPartAsync(Content.fromObject(editable), {
+		return AssetService:CreateMeshPartAsync(meshContent, {
 			CollisionFidelity = Enum.CollisionFidelity.Box,
 			RenderFidelity = Enum.RenderFidelity.Precise,
 		})
@@ -155,13 +188,6 @@ function Runtime:_makePart(layer, editable)
 	surface.EmissiveStrength = layer.brightness
 	surface.Parent = part
 	return part
-end
-
-function Runtime:_sharedMesh(id: string)
-	if not self.meshes[id] then
-		self.meshes[id] = table.pack(step(`building mesh '{id}'`, buildMesh, self.data.meshes[id]))[1]
-	end
-	return self.meshes[id]
 end
 
 function Runtime:_makeBillboard(layer)
@@ -210,19 +236,19 @@ function Runtime:_makeRig()
 	for index, layer in self.data.layers do
 		local slot: any = { layer = layer }
 		if layer.kind == "mesh" then
-			local editable
+			local content = self.meshes[layer.mesh]
 			if layer.sweep then
 				-- A sweep edits texture coordinates, so it cannot share its mesh with other playbacks.
-				editable, slot.uvIds = step(`building mesh '{layer.mesh}'`, buildMesh, self.data.meshes[layer.mesh])
-				slot.editable = editable
-			else
-				editable = self:_sharedMesh(layer.mesh)
+				slot.editable, slot.uvs = editableCopy(content)
+				if slot.editable then
+					content = Content.fromObject(slot.editable)
+				end
 			end
-			slot.part = self:_makePart(layer, editable)
+			slot.part = self:_makePart(layer, content)
 			slot.size = slot.part.Size
 		elseif layer.kind == "particles" then
 			slot.items = {}
-			local template = if layer.mesh then self:_makePart(layer, self:_sharedMesh(layer.mesh)) else nil
+			local template = if layer.mesh then self:_makePart(layer, self.meshes[layer.mesh]) else nil
 			for i = 1, #layer.items // ITEM_FIELDS do
 				if template then
 					local part = if i == 1 then template else template:Clone()
@@ -277,12 +303,11 @@ local function updateMesh(rig, slot, info, origin: CFrame, time: number)
 		* CFrame.Angles(0, sampleTrack(layer.spin, t, 1, 0), 0)
 		* CFrame.new(center * scale)
 	setTransparency(slot.part, sampleTrack(layer.opacity, t, 1, 0))
-	if layer.sweep then
+	if slot.editable then
 		local shift = 1 - 2 * sampleTrack(layer.sweep, t, 1, 0)
-		for i, id in slot.uvIds do
+		for _, uv in slot.uvs do
 			-- Clamping parks the hidden part of the arc on the texture's transparent first and last columns.
-			local u = math.clamp(info.uvs[i * 2 - 1] + shift, 0, 1)
-			slot.editable:SetUV(id, Vector2.new(u, info.uvs[i * 2]))
+			slot.editable:SetUV(uv.id, Vector2.new(math.clamp(uv.value.X + shift, 0, 1), uv.value.Y))
 		end
 	end
 	slot.part.Parent = rig.folder

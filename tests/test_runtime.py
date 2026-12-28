@@ -23,18 +23,21 @@ TIMES = [0.05, 0.2, 0.45, 0.9, 1.0, 1.4, 1.9, 2.15]
 ORIGIN, YAW = [10.0, 3.0, -5.0], 0.7
 
 
-@pytest.fixture(scope="module")
-def played(ice, tmp_path_factory):
-    folder = tmp_path_factory.mktemp("luau")
+def play(ice, folder, **options):
     model = folder / "effect.rbxmx"
     model.write_bytes(ice.files["ice_combo.rbxmx"])
     request = folder / "request.json"
-    request.write_text(json.dumps({"model": str(model), "times": TIMES, "origin": ORIGIN, "yaw": YAW}))
+    request.write_text(json.dumps({"model": str(model), "times": TIMES, "origin": ORIGIN, "yaw": YAW} | options))
     harness = Path(__file__).parent / "luau" / "harness.luau"
     run = subprocess.run([LUNE, "run", str(harness), str(request)], capture_output=True, text=True, timeout=120,
                          check=False)
     assert run.returncode == 0, run.stderr or run.stdout
     return json.loads(run.stdout)
+
+
+@pytest.fixture(scope="module")
+def played(ice, tmp_path_factory):
+    return play(ice, tmp_path_factory.mktemp("luau"))
 
 
 def to_world(p):
@@ -97,3 +100,14 @@ def test_playback_cleans_up_and_reuses_instances(ice, played):
     assert played["leftovers"] == 0
     assert played["idle"] == 1
     assert played["images"] == len(ice.build.textures) + 1  # plus the shared white emissive mask
+
+
+def test_editable_memory_stays_far_below_the_limit(played):
+    # Regression: keeping every mesh editable used up a playtest's 80 MiB, so ice_combo did not load.
+    assert played["peakMiB"] < 40
+
+
+def test_effect_still_plays_without_room_for_the_sweep(ice, tmp_path):
+    textures = sum(t.rgba.nbytes for t in ice.build.textures.values()) / 2**20
+    frames = play(ice, tmp_path, budgetMiB=textures + 10.5)["frames"]
+    assert sum(len(f["meshes"]) for f in frames) > 50
