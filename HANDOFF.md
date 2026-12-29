@@ -3,13 +3,63 @@
 For whoever continues this work, human or AI. Update this file at the end of every work session: replace what is out of
 date instead of adding a log. Everything needed to continue is in this repository.
 
-Last updated: 2026-12-28, version 0.10.2.
+Last updated: 2026-12-29, version 0.10.2.
 
 ## What this is
 
 Snowflake is a command-line VFX compiler for Roblox: an effect is a YAML file, and `snowflake bake` turns it into
 textures, meshes and Luau. It is for developers and for AI agents. The owner wants commands that an agent can use without
 guessing: `--json`, stable error codes, the same output for the same input. `README.md` shows how to use it.
+
+## Round 1 — offline scene tools
+
+### 1. Short prompts — เสร็จ (black hole acceptance case)
+
+CLI 0.10.2, src/snowflake_vfx/{scene,cli}.py, tests/test_scene.py. From repo root run
+`snowflake scene my_orbit "A violet black hole opens above the caster and collapses." -C examples/round1`
+(use a fresh name for another run), then `snowflake bake my_orbit -C examples/round1` and
+`snowflake render my_orbit -C examples/round1 --video --jobs 4`. The editable example has 12 layers,
+5 textures, 4 meshes and zero bake warnings. Six tests passed in tests/test_scene.py.
+This is a deterministic English/Thai vocabulary for black hole, ice, fire and slash, not unrestricted NLP.
+No Studio test or upload. Commit d50d01d. Next extend intent matching after the owner reviews Eventide.
+
+### 2. Frame critic — บางส่วน
+
+src/snowflake_vfx/{critic,cli,scene}.py, tests/test_critic.py, examples/round1/{review,recheck}.json.
+Run `snowflake critic singularity -C examples/round1 --review examples/round1/review.json --fps 15 --jobs 5`
+and repeat with singularity_r1 and recheck.json. Each pass saves the MP4, frames, observations, edits,
+revised YAML and measured before/after under build/<name>/reviews/round_NN. Two passes completed.
+At 3.13 s the arc now clears the frame, the caster is clearer and the flare fades sooner.
+The reviewed settings are the black hole default (use --draft to reproduce the initial prompt example).
+Ten tests passed across tests/test_scene.py and tests/test_critic.py. No Studio test or upload. Commit d50d01d.
+Codex reviewed the frames. The --model path requires an installed Ollama vision model and has not been
+tested with real local inference here. A mocked Ollama response exercised both rounds with real encoded video.
+Center brightness is a proxy for visibility. Next verify a local vision model and expand the named edits.
+
+### 3. Clock, sky cut and phone audio — เสร็จ (offline acceptance)
+
+Commit d50d01d. Open [the local gallery](examples/round1/index.html) after rendering. The repository keeps
+the comparison frames and texture contact sheets. Rebuild MP4s and WAVs with the [recipes](examples/round1/README.md).
+The new examples/round1/effects/last_second_v2.sfx.yaml leaves the approved ice_combo and original last_second
+templates intact. Added an upright escapement, 18 broken gold sections across both assemblies, blue fracture
+overlays, a moving cloud bank, floating basalt, smoke and sparks. The second hand and glow follow 14 accelerating
+hits. The initial shatter walls hid the actor, so the final version separates the upright bands and breaks the floor.
+The sky_seam example opens three independently textured cuts at different depths. No runtime pit or terrain edit.
+Files include src/snowflake_vfx/{symbols,textures,spec,compiler,sounds,scene}.py, tests/test_round1.py and
+examples/round1/{gallery.py,index.html,README.md,gallery/}. Generated entirely with Snowflake.
+
+- `snowflake bake last_second_v2 -C examples/round1` produced 170 meshes, 11,820 triangles, 48 textures.
+  One warning remains, SF304 high translucent area (34,101 square studs, reduced from 57,012).
+- `snowflake render last_second_v2 -C examples/round1 --video --fps 20 --jobs 5 -o examples/round1/build/last_second_v2/final`
+  produced a 15 s, 300-frame 720p MP4 with AAC. Eight workers ran out of memory while testing in parallel.
+  Use OPENBLAS_NUM_THREADS=1 and fewer workers on this laptop. FFmpeg decoded all three final clips.
+- `snowflake sound render last_second_v2 -C examples/round1` produced the same WAV as the video master.
+  −14.16 LUFS, −1.0 dBTP, no clipping. The peak 400 ms window has 6.0 times the energy of the strongest
+  window outside the climax. Silence from 10.49 through 11.19 s. FFmpeg ebur128 independently read −14.2 LUFS.
+- `python examples/round1/gallery.py` refreshed all five texture sheets and both black-hole comparisons.
+- With .venv/Scripts on PATH (Lune 0.11.0), `python -m pytest -q -n 3 -rs` passed all 369 tests.
+  `ruff check .` passed. No Studio test, device test or Roblox upload. Next review the look with the owner,
+  then check the actor lighting and frame time on target hardware. Round 2 and Round 3 remain ยังไม่ทำ.
 
 ## State
 
