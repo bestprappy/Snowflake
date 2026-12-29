@@ -1,8 +1,12 @@
 """Offline test: a cut that is a real rock chasm (mesh, baked vertex colours, no shader).
 Usage: python depth_v2.py outdir [frames]   Everything here is triangles with colours, so an EditableMesh can hold it."""
-import sys, os, numpy as np
+import os
+import sys
+
+import numpy as np
 from numba import njit
-from PIL import Image, ImageFilter, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
 W,H,S=800,540,2; FOV=1.0
 ANG=.42; HALF=11.; CORE=np.array([1.5,0,-26.])            # tilt of the cut, half length, light deep inside (cut space)
 c,s=np.cos(ANG),np.sin(ANG); ROT=np.array([[c,-s,0],[s,c,0],[0,0,1.]]); LIFT=np.array([0,3.6,0])
@@ -26,7 +30,6 @@ def build(seed=5):
         if flip is not None and n@flip<0: n=-n
         T.append([a,b,c_]); C.append([light(p,n,k,0)*tint for p,k in zip((a,b,c_),ao)])
     for side in(1,-1):
-        prev=None
         for k in range(len(Z)-1):
             n=[22,17,17,15,13,11,9][k]; u,v=contour(rng,side,[0,.10,.2,.31,.43,.56,.7][k],[.6,.75,.85,.85,.8,.6,.4][k],n)
             if k==0: LIP[side]=(u,np.abs(v))
@@ -92,7 +95,9 @@ def proj(T,eye,R):
     q=(T-eye)@R.T; iz=1/np.where(q[...,2]<.05,-1,q[...,2]); k=W*S/FOV/1.15
     return np.stack([W*S/2+q[...,0]*iz*k,H*S/2-q[...,1]*iz*k,iz],-1)
 world=lambda T:T@ROT.T+LIFT
-sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); from depth_test import tex
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+from depth_test import tex
+
 G=build()
 def render(eye,mode,t=0.,figure=True):
     eye=np.array(eye,float);R=cam(eye,np.array([0,3.3,-1.5])); w,h=W*S,H*S; k=w/FOV/1.15
@@ -108,7 +113,7 @@ def render(eye,mode,t=0.,figure=True):
         q=-dl[...,2]; I[mask]=(tex(p[...,0]+dl[...,0]/q*3,p[...,1]+dl[...,1]/q*3)/255)[mask]; Zb[mask]=(1/pz)[mask]
         e=np.abs(np.abs(p[...,1])-width(p[...,0]));m=(e<.06)&(np.abs(p[...,0])<HALF)&(pz>0);I[m]=(1.2,1,.95)
     else:
-        T,C,ins,rocks=G; T=T.copy()
+        T,C,_ins,rocks=G; T=T.copy()
         for a,b,cen,_ in rocks: T[a:b]+=np.array([.25*np.sin(t*6.28+cen[0]),.18*np.cos(t*6.28+cen[1]*3),0])
         Zi=np.zeros((h,w)); I[mask]=0; P=proj(world(T),eye,R)
         sel=np.ones(len(T),bool)

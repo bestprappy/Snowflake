@@ -304,6 +304,8 @@ class MeshLayer(GlowingLayer):
 
     @model_validator(mode="after")
     def _clear_window(self):
+        if self.window and self.geometry.shape == "fabric":
+            raise ValueError("fabric and windows both control the texture coordinates")
         if self.window and (self.sweep or self.animation.sweep or self.copies > 1):
             raise ValueError("a window cannot have a sweep or copies")
         if self.texture.mask == "outside" and not (self.window and self.geometry.outline):

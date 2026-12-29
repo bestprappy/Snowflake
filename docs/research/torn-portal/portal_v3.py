@@ -1,8 +1,14 @@
 """Offline test after Best's portal reference: thick torn rim, night inside, spikes that reach out, broken floor.
 Usage: python portal_v3.py outdir [frames]   Rim, horns, spikes, cracks and pit are coloured triangles; the inside is three pictures at different depths."""
-import sys,os,numpy as np
-from PIL import Image,ImageFilter
-sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); import depth_v2 as D
+import os
+import sys
+
+import numpy as np
+from PIL import Image, ImageFilter
+
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+import depth_v2 as D
+
 W,H,S=D.W,D.H,D.S; w,h=W*S,H*S; k=w/D.FOV/1.15; rng=np.random.default_rng(11)
 DARK,MID,PALE=np.array([.10,.03,.26]),np.array([.56,.19,.92]),np.array([1.25,.95,1.5])
 def jag(P,n,a):
@@ -58,7 +64,7 @@ def spikes(g,t):
         n=ln*g*(1+.05*np.sin(6.28*(t*3+ph)));  f=np.linspace(0,1,6)[:,None]*n
         P=a+(e-a)*f+b*np.sin(np.pi*np.clip(f,0,1)); rr=r*np.array([.5,1,.9,.7,.4,.03]); x,y=tube(P,rr,5,200+i); T+=x;C+=[[q*1.35+.05 for q in c] for c in y]
     return np.array(T),np.array(C,float)
-PIT=np.array([(-1.5,.35),(.6,-.35),(3.0,-.55),(4.9,.9),(3.4,1.7),(2.0,3.1),(.3,1.7)]); 
+PIT=np.array([(-1.5,.35),(.6,-.35),(3.0,-.55),(4.9,.9),(3.4,1.7),(2.0,3.1),(.3,1.7)]);
 def pit():
     T=[];C=[]; cen=PIT.mean(0)
     for a,b in zip(PIT,np.roll(PIT,-1,0)):
@@ -66,9 +72,9 @@ def pit():
         for q in range(4):
             p0,p1=a+(b-a)*q/4,a+(b-a)*(q+1)/4; lit=.55+.45*n[1]
             for y0,y1,c0,c1 in((0,-.28,np.array([.55,.50,.72])*lit,np.array([.34,.28,.52])*lit),(-.28,-3.2,np.array([.11,.07,.20])*lit*rng.uniform(.7,1.3),np.array([.24,.05,.52])*.8)):
-                o=(0 if y0==0 else .10); v=lambda p,y:np.array([p[0]-n[0]*o,y,p[1]-n[1]*o]); A,B,E,F=v(p0,y0),v(p1,y0),v(p1,y1),v(p0,y1)
+                o=(0 if y0==0 else .10); v=lambda p,y,n=n,o=o:np.array([p[0]-n[0]*o,y,p[1]-n[1]*o]); A,B,E,F=v(p0,y0),v(p1,y0),v(p1,y1),v(p0,y1)
                 T+=[[A,B,E],[A,E,F]];C+=[[c0,c0,c1],[c0,c1,c1]]
-            if q in(1,3): 
+            if q in(1,3):
                 x=p0+n*.02; T.append([[x[0],-.05,x[1]],[x[0]+.09,-.05,x[1]],[x[0]+.03,-2.6,x[1]]]);C.append([MID*1.2]*3)
     T+=[[[-9,-3.2,-9],[9,-3.2,-9],[9,-3.2,9]],[[-9,-3.2,-9],[9,-3.2,9],[-9,-3.2,9]]];C+=[[np.array([.30,.06,.66])]*3]*2
     return np.array(T,float),np.array(C,float)
@@ -78,7 +84,7 @@ def cracks():
     def walk(p,a,wd,n):
         for i in range(n):
             a2=a+rng.normal(0,.55); q=p+np.array([np.cos(a2),np.sin(a2)])*rng.uniform(.25,.6); m=np.array([-np.sin(a2),np.cos(a2)])*wd*(1-i/n); m2=m*(1-(i+1)/n)/(1-i/n+1e-9)
-            y=.012; c=MID*(.95-.55*i/n); f=lambda v:[v[0],y,v[1]]; T.extend([[f(p-m),f(p+m),f(q+m2)],[f(p-m),f(q+m2),f(q-m2)]]);C.extend([[c]*3]*2); p=q
+            y=.012; c=MID*(.95-.55*i/n); f=lambda v,y=y:[v[0],y,v[1]]; T.extend([[f(p-m),f(p+m),f(q+m2)],[f(p-m),f(q+m2),f(q-m2)]]);C.extend([[c]*3]*2); p=q
             if rng.random()<.22 and wd>.02: walk(p,a+rng.choice([-1,1])*rng.uniform(.5,1.1),wd*.6,max(3,n//2))
     cen=PIT.mean(0)
     for i in range(17):
@@ -139,6 +145,6 @@ if __name__=="__main__":
     o=sys.argv[1];n=int(sys.argv[2]) if len(sys.argv)>2 else 1;os.makedirs(o,exist_ok=True);print(len(RIM[0]),len(SP)*50,len(CR[0]),"triangles rim, spikes, cracks")
     if n==1: z=Image.new("RGB",(W,H*2)); z.paste(frame(.05),(0,0)); z.paste(frame(.28),(0,H)); z.save(o+"/still.png")
     else:
-        j=os.environ.get("PART"); 
+        j=os.environ.get("PART");
         for i in range(n):
             if not j or i%4==int(j): frame(i/n).save(f"{o}/f{i:03d}.png")

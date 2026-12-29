@@ -107,7 +107,7 @@ SWEEP = [(0, 0), (0.45, 0.47, "out_quad"), (1, 0.60)]
 SWEEP_FADE = [(0, 1), (0.45, 1), (1, 0, "in_quad")]
 
 
-def window_size(layer: MeshLayer) -> tuple[float, float]:
+def window_size(layer: MeshLayer, extent=None) -> tuple[float, float]:
     """Studs that one copy of the texture behind a window covers. The walls of a hole need room around it."""
     size = layer.window.size
     if size:
@@ -116,6 +116,8 @@ def window_size(layer: MeshLayer) -> tuple[float, float]:
     if g.outline:
         room = 2 if layer.texture.mask == "outside" else 1
         return tuple(max(float(s) * room, 0.01) for s in np.ptp(np.array(g.outline), axis=0))
+    if extent is not None:
+        return tuple(max(float(s), 0.01) for s in extent)
     wide = g.width or g.radius * 2
     return (wide, g.height or wide) if g.shape == "plane" else (g.radius * 2, g.radius * 2)
 
@@ -430,7 +432,7 @@ class Compiler:
         if layer.window:
             w = layer.window
             wide, _, deep = np.ptp(m.vertices, axis=0)
-            out["window"] = {"depth": w.depth, "size": [round(float(s), 4) for s in window_size(layer)], "hold": w.hold,
+            out["window"] = {"depth": w.depth, "size": [round(float(s), 4) for s in window_size(layer, (wide, deep))], "hold": w.hold,
                              "extent": [round(float(wide), 4), round(float(deep), 4)],
                              "drift": list(w.drift), "turn": round(math.radians(w.turn), 6)}
         if layer.copies > 1:

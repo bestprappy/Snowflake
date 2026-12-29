@@ -11,8 +11,8 @@ from pathlib import Path
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE.parents[1] / "src"))
 
-from snowflake_vfx import studio  # noqa: E402
-from snowflake_vfx.cli import Quality, compile_named  # noqa: E402
+from snowflake_vfx import studio
+from snowflake_vfx.cli import Quality, compile_named
 
 BODY = """
 local duel = game:GetService("ReplicatedStorage").FighterDuel

@@ -140,7 +140,7 @@ An uncached run took about 17 s with GPU startup versus 7 s CPU. Masks, palette 
 recipes stay on CPU. This is offline 2D simulation. Studio Play verified Forge playback and cleanup.
 No upload. Commit d0adf8e. Next benchmark larger batches after kernel warmup.
 
-## Torn portal (branch `torn-portal`)
+## Torn portal
 
 A torn opening with a night behind it, a pit in the floor and spikes that grab a target. It is a separate effect, not a
 part of the world cut. `examples/torn_portal/make_effect.py` writes the template; change that file, not the YAML.
@@ -157,12 +157,9 @@ part of the world cut. `examples/torn_portal/make_effect.py` writes the template
 - It is 1.5 times the offline test, whose figures were too small, so the night lies 2.7, 9 and 24 studs behind the opening.
 - The spikes are 40 in 8 meshes, not 70. They go to a fixed place beside the caster; they do not follow a target.
 - The light on the floor and on characters is a live `PointLight`. There is no sound.
-- `window` is the code of branch `world-cut` (there f07f540), without its `stepped` option.
-- Merging with `world-cut` conflicts in 7 files. Keep both sides: both add names to the same lists in `spec.py` and
-  `textures.py`, files to `cache.py`, and fields to scale in `project.py`. In `compiler.py` keep `window_size`, which also
-  measures polygons. In `render.py` keep both its `plate` and `preview.target`. Git does not warn about one more: `symbols.py`
-  (from `main`) and `abyss.py` (from `world-cut`) both register a texture named `rift`, and the one imported last silently
-  replaces the other. Rename one, and its uses in the effects and `scene.py`.
+- World Cut and Torn Portal share the window runtime. Polygon openings keep their outline sizing.
+  Other windows default to their measured mesh dimensions. Both the baseplate and preview target are available.
+  The Sky Seam texture keeps the name `rift`. The separate World Cut generator is `abyss_rift`.
 - Not made: versions by distance or device. It would need several baked variants per layer, a choice of variant in the
   runtime with some slack so that it does not flicker, and measurements on real devices to set the limits.
 - Tests on 2026-12-29: 393 of 394 passed in one full run (`-n 2`). The other one, the wear script test, split its log at every
@@ -177,7 +174,7 @@ part of the world cut. `examples/torn_portal/make_effect.py` writes the template
 | Live preview, automatic updates, profile, publish | Works; tried in Roblox Studio 0.751 |
 | Glow, beams, trails, sound, camera shake, loops, auras | Automatic tests pass; Studio check in progress |
 | Cinematics (0.10): `camera` and `world` layers, `stops`, `solid`, `gear`/`hand`/`numeral`, `render --video`; template `last_second` | Automatic tests pass, looks right in `snowflake render`. Seen in Studio with `examples/fighter_duel`: `camera`, `solid`, `gear`. Not checked there: `world`, `stops`, `hand`, `numeral` |
-| Torn portal (branch `torn-portal`): `window`, `tube`/`strip`/`polygon` meshes, mask `outside`, `preview.target`; template `torn_portal` | Automatic tests pass, looks right in `snowflake render`; **not yet seen in Studio** |
+| Torn portal: `window`, `tube`/`strip`/`polygon` meshes, mask `outside`, `preview.target`; template `torn_portal` | Automatic tests pass, looks right in `snowflake render`; **not yet seen in Studio** |
 | Materials, curve presets, `animation.move`, `compose` | Work in Studio, except for the faults below |
 | Auras from parts (0.8): `shell`, `bolt`, `lash` meshes, `copies`, `toward_camera`, particle `flipbook`, `recolor` | Automatic tests pass, looks right in `snowflake render`; **not yet seen in Studio** |
 | Simulations (0.9): `simulation` layers, 42 of them, `simulations`, `simulate` | Automatic tests pass, looks right in `snowflake render`; **not yet seen in Studio** |
@@ -188,8 +185,8 @@ part of the world cut. `examples/torn_portal/make_effect.py` writes the template
 | Rigs for anything (`motion/bones.py`, `moves.py`, `parts.py`, `PartMotion.luau`) | Works in Studio: 103 rigs of Food Blasters bind and play every movement. **The r6 type was not tried on a real R6 character**; no motion capture |
 | Snowflake Model (`model/`, `snowflake model`) | Works in Studio: donut, pizza, blaster, and a tentacle that bends on automatic weights. **Not made:** anime and realistic styles, boolean, Blender backend. No real phone was tried |
 | `aura breakdown` | Read-only design plans from reusable styles and parts or the Abyssal Cosmic brief. Reports planning targets and checks for review after rendering. |
-| `examples/fighter_duel` | A 12 s fight made after a reference video of the owner (key 3 in the place "Testing AI Capabilities"). See below. **Only on the branch `fighter-combo`; the last changes are not yet seen in Studio.** |
-| `examples/world_cut` | A 19.6 s film made after a GIF of the owner: five rifts, one stroke that cuts the world open, claws. Seen in Studio from start to end, compared with the GIF at 118 moments. **Only on the branch `world-cut`**, which starts at `fighter-combo`. |
+| `examples/fighter_duel` | A 12 s fight made after a reference video of the owner (key 3 in the place "Testing AI Capabilities"). See below. The last changes still need a Studio review. |
+| `examples/world_cut` | A 19.6 s film made after a GIF of the owner: five rifts, one stroke that cuts the world open, claws. Seen in Studio from start to end, compared with the GIF at 118 moments. |
 | `examples/effect_picker` | The menu of the place "Testing AI Capabilities": choose an effect, F plays it. |
 | `void_resonance` | Looping Abyssal Cosmic example with a procedural ground sigil, tendrils, mist, shards and a timed pulse. |
 | `cinder_crown`, `astral_rift`, `aureate_ascension` | Offline GIF previews. The first two use video-inspired masks and preview.framing for wide and portrait renders. The Heavenly study uses `docs/heavenly_aura_prompt.md`. |
@@ -298,7 +295,7 @@ draw.py draws it with the effects; generate.py and library/ hold the ready-made 
 
 ## Decisions to respect
 
-- The look of `ice_combo` is approved. Do not change its output. A dimmer version is on the branch `softer-glow`.
+- The look of `ice_combo` is approved. Do not change its output. Use `softer_glow: true` for softer slash tips and reduced emission in other effects, as in `fire_burst`.
 - `last_second` follows a prompt of the owner: gold and bronze only for the clock, white-hot only for the hands and the
   strike, blue only when time breaks, and one climax that hits five times harder than anything before it.
 - The caster's own movement belongs to Snowflake Animation. `preview.arm` only poses the figure that

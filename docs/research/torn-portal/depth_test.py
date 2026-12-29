@@ -1,8 +1,10 @@
 """Offline test: three ways to fill the same cut. Flat texture, one picture behind the opening, and walls with ragged layers.
 Usage: python depth_test.py out.png"""
 import sys
+
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+
 W,H,S=640,400,2; w,h=W*S,H*S
 rng=np.random.default_rng(3); P=rng.uniform(0,6.28,(12,4)); K=rng.uniform(.4,2.6,(12,2))
 def tex(u,v):                      # purple marble with red veins

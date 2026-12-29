@@ -151,3 +151,12 @@ def test_the_template_is_what_its_script_writes(tmp_path):
 
     made = json.loads(subprocess.run([sys.executable, "-c", code], cwd=script.parent, capture_output=True, text=True, check=True).stdout)
     assert parse_effect(made) == parse_effect(project.read(project.TEMPLATES / "torn_portal.sfx.yaml"))
+
+
+def test_window_uses_actual_lens_dimensions_and_distinct_rifts():
+    layer = window()
+    layer["geometry"] = {"shape": "lens", "width": 9, "height": 2}
+    info = small(layer).build.layers[0]["window"]
+    assert info["size"] == info["extent"]
+    assert info["size"][0] > info["size"][1]
+    assert textures.GENERATORS["rift"] is not textures.GENERATORS["abyss_rift"]
