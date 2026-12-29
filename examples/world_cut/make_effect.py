@@ -596,13 +596,13 @@ for n, (x, y, size) in enumerate([(256, 208, 2.2), (240, 222, 1.6)]):
 # The cut runs from near the camera on the left to far away on the right. Its lower edge stays where the line was drawn and its
 # upper edge is lifted. Left of the point where it meets the ground, a strip of the ground opens too.
 cam = view(BACK, 13.2)
-near, far = cam.at(40, 341, 25.0), cam.at(520, 26, 70.0)
+near, far = cam.at(40, 341, 25.0), cam.at(520, 26, 50.0)
 along = (far - near) / np.linalg.norm(far - near)
 up = -np.cross(along, -(cam.fwd + 0.35 * cam.right) / np.linalg.norm(cam.fwd + 0.35 * cam.right))
 up /= np.linalg.norm(up)
 cut_turn = np.stack([along, np.cross(-up, along), -up], 1)
 face = cut_turn[:, 1]
-start_, stop_ = near - along * 14, far + along * 60
+start_, stop_ = near - along * 14, far + along * 90  # past the side of a wide screen
 LONG = float(np.linalg.norm(stop_ - start_))
 OPEN = [
     (11.30, 0.05),
@@ -744,39 +744,56 @@ beam(
     [[11.05, 0], [11.15, 0.9], [17.4, 0.9], [17.6, 1], [18.0, 0.8], [18.45, 0]],
     [[11.05, 1, 0.7], [11.3, 1, 1], [17.9, 1, 1], [18.45, 1, 0.25]],
 )
-upper_edge("cut_edge_high", 0.6, 1.0, 1.0, [[O1, 0], [O1 + 0.08, 0.8], [O2 - 0.1, 1], [O2, 0]])
-beam(
-    "line_sky",
-    9.52,
-    11.35,
-    start_,
-    stop_,
-    0.42,
-    face,
-    dict(LINE, primary="#FFFFFF", shadow="#FFD0C8"),
-    3.0,
-    [[9.52, 0], [9.56, 1], [11.25, 1], [11.35, 0]],
-    [[9.52, 0.02, 1], [9.75, 0.45, 1], [9.95, 1, 1]],
-)
+# A little closer than the cut, or its layers would be drawn over half of it.
+upper_edge("cut_edge_high", 0.6, 0.85, 1.0, [[O1, 0], [O1 + 0.08, 0.8], [O2 - 0.1, 1], [O2, 0]])
 
-# The line on the ground begins as the straight continuation of the line in the sky. It turns to the right while it opens.
-kink = cam.ground(194, 238)
-GL, GW = 40.0, 26.0
+def line_before():
+    """The white line before the cut: one straight strip across the whole picture. Its left end is close to the camera, so that the
+    floor cannot hide it, and it gets narrower toward it, so that it looks equally thick everywhere."""
+    eye, share = view(BACK, 11.2).eye, (0.2, 1.0)
+    a, b = (eye + (q - eye) * k for q, k in zip((start_, stop_), share))
+    x = (b - a) / np.linalg.norm(b - a)
+    y = eye - (a + b) / 2
+    y -= x * (x @ y)
+    y /= np.linalg.norm(y)
+    half, (low, high) = np.linalg.norm(b - a) / 2, (0.42 * k / 2 for k in share)
+    s, e_ = 9.52, 11.35
+    mesh(
+        "line_before",
+        s,
+        e_,
+        {"shape": "quad", "corners": np.round([[-half, low], [half, high], [half, -high], [-half, -low]], 4).tolist(), "segments": 24},
+        {"generator": "streak", "resolution": 128},
+        dict(LINE, primary="#FFFFFF", shadow="#FFD0C8"),
+        (a + b) / 2,
+        np.stack([x, y, np.cross(x, y)], 1),
+        3.0,
+        opacity=keys(s, e_, [[s, 0], [9.56, 1], [11.25, 1], [e_, 0]]),
+        scale=keys(s, e_, [[s, [0.02, 1, 1]], [9.75, [0.45, 1, 1]], [9.95, [1, 1, 1]]]),
+    )
+
+
+line_before()
+
+# On the ground the edge goes on where the picture shows the straight line of the cut, from wherever the camera is.
+kink = start_ + along * ((FLOOR - start_[1]) / along[1])  # where the cut meets the ground
+GL = 40.0
+
+
+def sight(t):
+    """Normal of the plane through the eye and the lower edge of the cut."""
+    eye = view(BACK, t).eye
+    n = np.cross(start_ - eye, stop_ - eye)
+    return n / np.linalg.norm(n)
 
 
 def heading(t):
-    """Direction of the torn edge on the ground, from the camera to the point where the cut leaves the ground."""
-    share = float(np.clip((opened(t) - 2.8) / 4.5, 0, 1))
-    d = kink - (cam.ground(0, 361.5) * (1 - share) + cam.ground(84, 358) * share)
-    return d / np.linalg.norm(d)
+    """Direction of the edge on the ground, from the camera to the point where the cut leaves the ground."""
+    d = np.cross(sight(t), [0, 1, 0])
+    return d / np.linalg.norm(d) * np.sign(d @ (kink - cam.eye))
 
 
-def torn(t):
-    w = opened(t)
-    return max(0.03, w * float(np.interp(w, [2.8, 7.3], [0.36, 1.0])))
-
-
-run = heading(0)
+run = heading(13.2)
 ground_turn = np.stack([run, [0, 1, 0], np.cross(run, [0, 1, 0])], 1)
 moments = sorted({o[0] for o in SMOOTH} | {12.8, 17.46})
 
@@ -788,12 +805,10 @@ def aside(t):
 def lies(t, extra=0.0):
     """Middle of a strip along the edge at that moment, and its turn in degrees."""
     d = heading(t)
-    return kink - d * GL / 2 + aside(t) * extra, math.degrees(
-        math.atan2(d @ ground_turn[:, 0] * 0 + -(d @ ground_turn[:, 2]), d @ ground_turn[:, 0])
-    )
+    return kink - d * GL / 2 + aside(t) * extra, math.degrees(math.atan2(-(d @ ground_turn[:, 2]), d @ ground_turn[:, 0]))
 
 
-base_ = lies(0)[0]
+base_ = lies(13.2)[0]
 # The torn ground leans toward the camera around its glowing edge, or it would be too thin a line from so low.
 LEAN = math.radians(24)
 
@@ -812,8 +827,8 @@ def torn_ground(name, start, end, reference, parts):
     turn = np.stack([x, np.cross(-s, x), -s], 1)
 
     def lies_at(t):
-        d = heading(t) - turn[:, 1] * (heading(t) @ turn[:, 1])  # the edge at that moment, within the leaning plane
-        d /= np.linalg.norm(d)
+        d = np.cross(sight(t), turn[:, 1])  # the edge at that moment, within the leaning plane
+        d *= np.sign(d @ x) / np.linalg.norm(d)
         left, v = np.cross(turn[:, 1], d), view(BACK, t)
         n = ceiling(v, t)
         ends = [kink - d * GL, kink]
@@ -860,43 +875,37 @@ torn_ground("ground", 12.80, 17.46, 13.8, HOLE)
 # It leaves when the arm comes, which it would cross.
 upper_edge("near_edge", 0.6, 0.2, 21 / LONG, [[O1, 0], [O1 + 0.08, 0.8], [13.62, 1], [13.85, 0], [O2, 0]])
 late = [11.05, *moments, 18.3]
-mesh(
-    "ground_edge",
-    11.05,
-    18.3,
-    {"shape": "plane", "width": GL, "height": 0.55},
-    {"generator": "streak", "resolution": 128},
-    LINE,
-    base_ + [0, 0.03, 0],
-    ground_turn,
-    3.0,
-    opacity=keys(11.05, 18.3, [[11.05, 0], [11.15, 0.9], [17.9, 0.9], [18.3, 0]]),
-    move=keys(11.05, 18.3, [[t, ground_turn.T @ (lies(t)[0] - base_)] for t in late]),
-    spin=keys(11.05, 18.3, [[t, lies(t)[1]] for t in late]),
-    scale=keys(
+
+
+def ground_edge():
+    """As thick in the picture as the edge in the sky, of which it is the straight continuation."""
+    right = cam.right * [1, 0, 1]
+    right /= np.linalg.norm(right)
+    lean = abs(math.sin(math.atan2(341 - 26, 520 - 40)))  # of the line in the picture; the strip is measured sideways
+    corners = []
+    for end, side in ((-1, 1), (1, 1), (1, -1), (-1, -1)):
+        at = base_ + run * end * GL / 2
+        deep = max(float((at - cam.eye) @ cam.fwd), 0.0) / project(kink)[2]
+        q = ground_turn.T @ (run * end * GL / 2 + right * side * 0.45 * deep / lean)
+        corners.append([round(float(q[0]), 4), round(float(q[2]), 4)])
+    mesh(
+        "ground_edge",
         11.05,
         18.3,
-        [
-            [11.05, [1, 1, 0.4]],
-            [12.6, [1, 1, 0.5]],
-            [13.1, [1, 1, 1]],
-            [17.5, [1, 1, 1]],
-            [17.7, [1, 1, 0.4]],
-        ],
-    ),
-)
-beam(
-    "line_ground",
-    9.7,
-    11.35,
-    kink - run * GL + [0, 0.06, 0],
-    kink + [0, 0.06, 0],
-    0.20,
-    np.array([0, 1.0, 0]),
-    LINE,
-    3.0,
-    [[9.7, 0], [9.9, 1], [11.25, 1], [11.35, 0]],
-)
+        {"shape": "quad", "corners": corners, "segments": 24},
+        {"generator": "streak", "resolution": 128},
+        LINE,
+        base_ + [0, 0.03, 0],
+        ground_turn,
+        3.0,
+        opacity=keys(11.05, 18.3, [[11.05, 0], [11.15, 0.9], [17.4, 0.9], [17.6, 1], [18.0, 0.8], [18.3, 0]]),
+        move=keys(11.05, 18.3, [[t, ground_turn.T @ (lies(t)[0] - base_)] for t in late]),
+        spin=keys(11.05, 18.3, [[t, lies(t)[1]] for t in late]),
+        scale=keys(11.05, 18.3, [[11.05, [1, 1, 0.7]], [11.3, [1, 1, 1]], [17.9, [1, 1, 1]], [18.3, [1, 1, 0.25]]]),
+    )
+
+
+ground_edge()
 for n, (p, q) in enumerate(
     ((11.33, 11.62), (11.98, 12.18), (17.38, 17.75))
 ):  # heat runs along the edge whenever the cut jerks
@@ -933,26 +942,6 @@ for n, t in enumerate((11.32, 11.98, 17.42)):  # sparks fly where the cut meets 
         emit_duration=0.3,
         spin=60,
         scale=((0, (1, 0.07, 1)), (1, (0.25, 0.03, 1))),
-    )
-
-# Splinters stand along the lower edge and in the torn ground.
-rng = np.random.default_rng(4)
-for n in range(3):
-    x = 8 + n * 44
-    at = cam.at(x, 330 - n * 14, 8.6 + n * 1.2)
-    mesh(
-        f"splinters_{n + 1}",
-        12.75 + n * 0.05,
-        17.6,
-        {"shape": "spikes", "radius": 1.3, "height": 1.5, "count": 9},
-        {"generator": "hide", "resolution": 256},
-        HIDE | {"primary": "#2C0A3C"},
-        [at[0], FLOOR - 0.2, at[2]],
-        np.eye(3),
-        1.2,
-        seed=40 + n,
-        opacity=[[0, 1]],
-        scale=[[0, 0.01], [0.08, 1, "out_back"], [0.94, 1], [1, 0.01]],
     )
 
 # --------------------------------------------------------------------------------------------- 12.6 s: something looks out

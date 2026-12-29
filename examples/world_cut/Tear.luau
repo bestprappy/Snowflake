@@ -2,11 +2,11 @@
 return {
 	eye = Vector3.new(3.2010, -0.7000, 22.7762), -- the world above the cut turns around this point
 	right = Vector3.new(0.9123, 0.0000, -0.4096),
-	from = Vector3.new(-25.8500, -15.5835, 14.7535), -- the lower edge of the cut
-	to = Vector3.new(50.5015, 62.8470, -103.2234),
-	upFrom = Vector3.new(-0.3207, 0.4069, 0.0629), -- from the lower to the upper edge at both ends, for each stud that it is open
-	upTo = Vector3.new(-1.8256, 2.3160, 0.3582),
-	kink = Vector3.new(-17.6906, -3.0000, -12.1153), -- where it meets the ground
+	from = Vector3.new(-27.1760, -15.9961, 13.4436), -- the lower edge of the cut
+	to = Vector3.new(67.8774, 70.3177, -93.3619),
+	upFrom = Vector3.new(-0.3645, 0.4933, 0.0743), -- from the lower to the upper edge at both ends, for each stud that it is open
+	upTo = Vector3.new(-1.6068, 2.1745, 0.3273),
+	kink = Vector3.new(-12.8641, -3.0000, -2.6379), -- where it meets the ground
 	-- time, how far the world above has slipped to the left and down, degrees that its horizon is lifted, width of the cut
 	rows = {
 		{ 11.3000, 0.0000, 0.0000, 0.0000, 0.0500 },
