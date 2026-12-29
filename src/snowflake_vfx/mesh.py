@@ -530,6 +530,12 @@ def build(g: Geometry, seed: int, alpha: np.ndarray | None = None,
         return shard(r, rng), None
     if g.shape == "spikes":
         return spikes(r, h or r * 1.5, g.count, rng), None
+    if g.shape in ("tube", "strip", "polygon"):
+        from . import strands
+
+        if g.shape == "polygon":
+            return strands.polygon(g.outline, g.width), None
+        return strands.tubes(g.strands, rng) if g.shape == "tube" else strands.strips(g.strands), None
     top = r if g.top_radius is None else g.top_radius
     if g.shape == "shell":
         return shell(r, h or r * 2, top, g.bulge, g.twist, g.segments), None

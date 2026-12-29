@@ -99,6 +99,19 @@ SWEEP = [(0, 0), (0.45, 0.47, "out_quad"), (1, 0.60)]
 SWEEP_FADE = [(0, 1), (0.45, 1), (1, 0, "in_quad")]
 
 
+def window_size(layer: MeshLayer) -> tuple[float, float]:
+    """Studs that one copy of the texture behind a window covers. The walls of a hole need room around it."""
+    size = layer.window.size
+    if size:
+        return size if isinstance(size, tuple) else (size, size)
+    g = layer.geometry
+    if g.outline:
+        room = 2 if layer.texture.mask == "outside" else 1
+        return tuple(max(float(s) * room, 0.01) for s in np.ptp(np.array(g.outline), axis=0))
+    wide = g.width or g.radius * 2
+    return (wide, g.height or wide) if g.shape == "plane" else (g.radius * 2, g.radius * 2)
+
+
 class Compiler:
     def __init__(self, effect: Effect, quality: str = "high", cache: Cache | None = None):
         if quality not in QUALITIES:
@@ -186,13 +199,22 @@ class Compiler:
         mask = textures.resolve_mask(spec.mask, spec.generator, shape)
         seed = spec.seed if spec.seed is not None else self.seed(spec.generator)
         params = {"kind": spec.generator, "size": size, "seed": seed, "palette": self.palette.model_dump(),
-                  "scale": spec.scale, "intensity": spec.intensity, "mask_kind": mask}
+                  "scale": spec.scale, "intensity": spec.intensity, "mask_kind": mask, **self.hole(mask)}
         if halo:
             full = {**params, "halo": halo}
             return self.add_texture(name, full, lambda: CompiledTexture(name, self.cache.get(
                 full, lambda: textures.add_halo(textures.generate(**params), **halo))))
         return self.add_texture(name, params, lambda: CompiledTexture(
             name, self.cache.get(params, lambda: textures.generate(**params))))
+
+    def hole(self, mask_kind: str) -> dict[str, Any]:
+        """The outline of the layer in the coordinates of its window, for a texture that leaves it open."""
+        if mask_kind != "outside":
+            return {}
+        size, corners = window_size(self.layer), np.array(self.layer.geometry.outline)
+        if self.layer.window.hold == "shape":  # there, the middle of the texture is the middle of the mesh
+            corners = corners - (corners.min(0) + corners.max(0)) / 2
+        return {"outline": np.round(corners / size + 0.5, 5).tolist()}
 
     def combined(self, name: str, spec: Texture, size: int, shape: str, halo: dict[str, Any] | None) -> str:
         if isinstance(spec.material, str):
@@ -216,7 +238,7 @@ class Compiler:
             one["scale"] = layer.scale * spec.scale
             layers.append(one)
         looks = {k: getattr(spec.material, k) for k in ("solid", "contrast", "steps", "dissolve", "edge")}
-        params = {"size": size, "layers": layers, "mask_kind": mask, "intensity": spec.intensity, **looks}
+        params = {"size": size, "layers": layers, "mask_kind": mask, "intensity": spec.intensity, **looks, **self.hole(mask)}
         named = {**params, "layers": [{k: material.digest_of(v) if k == "pixels" else v for k, v in one.items()}
                                       for one in layers]}
         palette = self.palette.model_dump()
@@ -338,10 +360,10 @@ class Compiler:
         tex_id = self.texture(layer.name, layer.texture, g.shape, halo)
         alpha = self.build.textures[tex_id].rgba[..., 3]
         # Crystals vary per layer; every other shape is fully described by its parameters.
-        seed = self.seed(layer.name) if g.shape in ("crystal", "shard", "spikes", "bolt", "lash") else 0
+        seed = self.seed(layer.name) if g.shape in ("crystal", "shard", "spikes", "bolt", "lash", "tube") else 0
         key: list[Any] = [g.model_dump(exclude_defaults=True), seed, *([margin] if any(margin) else [])]
         try:
-            if g.shape == "plane" and layer.representation != "mesh":
+            if g.shape == "plane" and layer.representation != "mesh" and not layer.window:
                 flat, report = mesh.contour(alpha, g.width or g.radius * 2, g.height, g.threshold, g.max_triangles)
                 saved = 1 - report.area_ratio
                 if layer.representation == "silhouette" or (saved >= 0.2 and report.coverage >= 0.995):
@@ -377,6 +399,11 @@ class Compiler:
             out["solid"] = True
         if tex_id in self.maps:
             out["maps"] = self.maps[tex_id]
+        if layer.window:
+            w, (wide, _, deep) = layer.window, np.ptp(m.vertices, axis=0)
+            out["window"] = {"depth": w.depth, "size": [round(float(s), 4) for s in window_size(layer)], "hold": w.hold,
+                             "extent": [round(float(wide), 4), round(float(deep), 4)],
+                             "drift": list(w.drift), "turn": round(math.radians(w.turn), 6)}
         if layer.copies > 1:
             return self.copied(layer, out)
         if glow and not halo:

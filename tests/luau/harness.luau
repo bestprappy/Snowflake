@@ -211,6 +211,26 @@ function AssetService:CreateEditableMeshAsync(content, options)
 	end
 	-- Ids differ from the original mesh on purpose.
 	local copy = { vertices = content.opaque.vertices, uvs = table.clone(content.opaque.uvs) }
+	function copy:GetFaces()
+		local ids = {}
+		for i in content.opaque.faces do
+			table.insert(ids, i)
+		end
+		return ids
+	end
+	function copy:GetFaceVertices(face)
+		return content.opaque.faces[face]
+	end
+	function copy:GetFaceUVs(face)
+		local ids = {}
+		for i, vertex in content.opaque.faces[face] do
+			ids[i] = vertex + 1000
+		end
+		return ids
+	end
+	function copy:GetPosition(vertex)
+		return self.vertices[vertex]
+	end
 	function copy:Destroy()
 		used -= MIB
 	end
@@ -542,6 +562,28 @@ for _ = 1, 3 do
 end
 local paused = next(stepped) ~= nil
 held.stop()
+if request.interrupt then
+	-- Played again while it still runs, and both stopped halfway.
+	local first = effect:play(origin)
+	for step in stepped do
+		step(request.interrupt)
+	end
+	local second = effect:play(origin)
+	for step in stepped do
+		step(0.1)
+	end
+	local folders = 0
+	for child in services.Workspace._children do
+		folders += if child.ClassName == "Folder" then 1 else 0
+	end
+	assert(folders == 2, "two playbacks do not share their parts")
+	first.stop()
+	second.stop()
+	assert(not next(stepped), "a stopped effect still runs")
+	for child in services.Workspace._children do
+		assert(child.ClassName ~= "Folder", "a stopped effect left something behind")
+	end
+end
 local idle = #effect.idle
 effect:destroy()
 print(serde.encode("json", {

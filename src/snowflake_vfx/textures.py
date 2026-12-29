@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from .noise import fbm, grid, smoothstep, worley
 
@@ -275,7 +275,17 @@ def gen_streak(u, v, rng, s):
     return i, np.clip(core + soft * (0.35 + 0.65 * flow), 0, 1) * (1 - smoothstep(0.85, 1.0, d))
 
 
-def mask(kind: str, u: np.ndarray, v: np.ndarray, rng: np.random.Generator) -> np.ndarray | float:
+def outside(outline: list[list[float]], w: int, h: int) -> np.ndarray:
+    """1 outside a polygon given in texture coordinates and 0 inside it, with smooth edges."""
+    fine = 4
+    canvas = Image.new("L", (w * fine, h * fine), 255)
+    ImageDraw.Draw(canvas).polygon([(x * w * fine, y * h * fine) for x, y in outline], fill=0)
+    return np.asarray(canvas.resize((w, h), Image.BOX), np.float32) / 255
+
+
+def mask(kind: str, u: np.ndarray, v: np.ndarray, rng: np.random.Generator, outline=None) -> np.ndarray | float:
+    if kind == "outside":
+        return outside(outline, u.shape[1], u.shape[0])
     if kind == "slash":
         return gen_slash(u, v, rng, 1.0)[1]
     if kind == "radial":
@@ -289,6 +299,7 @@ def mask(kind: str, u: np.ndarray, v: np.ndarray, rng: np.random.Generator) -> n
 SELF_MASKED = {"slash", "shockwave", "glow", "flare", "spark", "smoke", "frost", "snowflake", "bolt", "wisp", "rune",
                "streak", "ring", "void", "swirl", "clock", "hologram", "bubble", "crescent", "jellyfish", "flames",
                "strokes", "lash", "liquid", "lava", "matte", "water", "leaf", "bark", "brass", "dial", "gleam", "rim_metal", "ember_sky", "rift",
+               "fibers", "starfield", "cloudbank", "shaft",
                "event_horizon", "rapids", "gaze", "splinter"}
 AUTO_MASK = {"arc": "slash", "plane": "radial", "contour": "radial", "sprite": "radial", "ring": "band",
              "cone": "band", "cylinder": "band", "bolt": "band", "lash": "band"}
@@ -324,12 +335,12 @@ def to_rgba(rgb: np.ndarray, alpha: np.ndarray) -> np.ndarray:
 
 
 def generate(kind: str, size: int | tuple[int, int], seed: int, palette: dict, scale: float = 1.0,
-             intensity: float = 1.0, mask_kind: str = "none") -> np.ndarray:
+             intensity: float = 1.0, mask_kind: str = "none", outline=None) -> np.ndarray:
     """Render a texture as an (h, w, 4) uint8 array."""
     w, h = (size, size) if isinstance(size, int) else size
     u, v = grid(w, h)
     i, a = GENERATORS[kind](u, v, np.random.default_rng([seed, 1]), scale)
-    a = a * mask(mask_kind, u, v, np.random.default_rng([seed, 2]))
+    a = a * mask(mask_kind, u, v, np.random.default_rng([seed, 2]), outline)
     if intensity != 1.0:
         i, a = np.clip(i * intensity, 0, 1), np.clip(a * intensity, 0, 1)
     return to_rgba(ramp(i, palette), a)
@@ -406,4 +417,4 @@ def add_halo(rgba: np.ndarray, color: str, strength: float, pad: tuple[float, fl
     return to_rgba(rgb, total)
 
 
-from . import symbols  # noqa: F401  Registers generators after their helpers are defined.
+from . import symbols, torn  # noqa: F401  Registers generators after their helpers are defined.

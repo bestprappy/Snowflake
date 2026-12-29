@@ -91,10 +91,11 @@ TextureKind = Literal[
     "crystal", "frost", "snowflake", "gradient", "bolt", "wisp", "rune", "streak",
     "ring", "void", "swirl", "clock", "hologram", "bubble", "crescent", "jellyfish", "flames",
     "strokes", "lash", "liquid", "lava", "matte", "water", "leaf", "bark", "brass", "dial", "gleam", "rim_metal", "ember_sky", "rift",
+    "fibers", "starfield", "cloudbank", "shaft",
 ]
-MaskKind = Literal["auto", "none", "slash", "radial", "band"]
+MaskKind = Literal["auto", "none", "slash", "radial", "band", "outside"]
 ShapeKind = Literal["arc", "ring", "cone", "cylinder", "plane", "crystal", "shard", "spikes", "contour", "shell", "bolt",
-                    "lash", "gear", "hand", "numeral"]
+                    "lash", "gear", "hand", "numeral", "tube", "strip", "polygon"]
 
 
 BodyPart = Literal["root", "head", "torso", "left_hand", "right_hand", "left_foot", "right_foot"]
@@ -162,7 +163,8 @@ class Texture(Strict):
     resolution: Annotated[int, Field(ge=16, le=4096)] = 512
     scale: Annotated[float, Field(gt=0, le=64)] = Field(1.0, description="Detail density multiplier")
     intensity: Annotated[float, Field(gt=0, le=8)] = 1.0
-    mask: MaskKind = Field("auto", description="Alpha falloff; auto picks one that suits the geometry")
+    mask: MaskKind = Field("auto", description="Alpha falloff; auto picks one that suits the geometry. outside: solid only outside "
+                           "the outline of a polygon with a window, like the walls of a hole at that depth")
     seed: int | None = Field(None, description="Overrides the seed derived from the effect")
 
 
@@ -185,8 +187,23 @@ class Animation(Strict):
                                  "from its position. Flying particles use it while they spawn, so they leave a trace")
 
 
+class Strand(Strict):
+    """One thick line through space: part of a tube or strip."""
+
+    path: Annotated[tuple[Vec3, ...], Field(min_length=2, max_length=256)] = Field(description="Points along its middle, in studs")
+    radius: Positive | Annotated[tuple[NonNegative, ...], Field(min_length=2, max_length=256)] = Field(
+        0.3, description="Half its thickness. Several numbers are spread evenly along it, so 0 at the end makes a point")
+    sides: Annotated[int, Field(ge=3, le=48)] = Field(8, description="Sides of a tube; a strip is flat")
+    rough: Unit = Field(0.15, description="How much the sides stick out differently, which leaves ridges along the tube")
+
+
 class Geometry(Strict):
-    shape: ShapeKind = "plane"
+    shape: ShapeKind = Field("plane", description="tube: thick lines along `strands`. strip: the same, but flat and facing up. "
+                             "polygon: a flat surface with any `outline`; with `width`, only a band along the inside of it")
+    strands: Annotated[tuple[Strand, ...], Field(min_length=1, max_length=128)] | None = Field(
+        None, description="The lines of a tube or strip. All of them are one mesh")
+    outline: Annotated[tuple[tuple[float, float], ...], Field(min_length=3, max_length=256)] | None = Field(
+        None, description="Corners (x, z) of a polygon in studs, in order. It lies flat")
     segments: Annotated[int, Field(ge=3, le=512)] = 32
     angle: Annotated[float, Field(gt=0, le=360)] = 120.0
     radius: Positive = 6.0
@@ -203,6 +220,14 @@ class Geometry(Strict):
     number: Annotated[int, Field(ge=1, le=12)] = Field(12, description="A numeral shows this number in Roman letters")
     max_triangles: Annotated[int, Field(ge=2, le=20000)] = Field(100, description="Limit for contour meshes")
     threshold: Annotated[float, Field(gt=0, lt=1)] = Field(0.06, description="Alpha cut-off for contour")
+
+    @model_validator(mode="after")
+    def _has_points(self):
+        if self.shape in ("tube", "strip") and not self.strands:
+            raise ValueError(f"a {self.shape} needs strands")
+        if self.shape == "polygon" and not self.outline:
+            raise ValueError("a polygon needs an outline")
+        return self
 
 
 class Glow(Strict):
@@ -230,6 +255,19 @@ class GlowingLayer(LayerBase):
                                      "defaults, false turns the effect's own glow off for this layer")
 
 
+class Window(Strict):
+    """Turns a flat mesh into an opening. Its texture is seen through it, as if it lay some way behind."""
+    depth: NonNegative = Field(4.0, description="How far behind the opening the texture lies, in studs. It shifts against the edge "
+                               "when the camera moves, from both sides. Several layers with different depths make a room")
+    size: Positive | tuple[Positive, Positive] | None = Field(
+        None, description="Studs that one copy of the texture covers; it repeats. By default as large as the geometry")
+    hold: Literal["world", "opening", "shape"] = Field(
+        "world", description="What the texture stays with while the layer moves, turns and grows. world: it stays in its place, "
+        "and the opening passes over it. opening: it moves along. shape: it also grows along, like walls behind the edge")
+    drift: tuple[float, float] = Field((0.0, 0.0), description="Studs per second along X and Z, without an end")
+    turn: float = Field(0.0, description="Degrees per second around the middle, without an end")
+
+
 class MeshLayer(GlowingLayer):
     type: Literal["mesh"]
     geometry: Geometry = Geometry()
@@ -246,6 +284,16 @@ class MeshLayer(GlowingLayer):
     representation: Literal["auto", "mesh", "silhouette"] = Field(
         "auto", description="auto trims a plane to its texture silhouette when that saves enough area"
     )
+    window: Window | None = Field(None, description="Look through the mesh, into a depth behind it. For flat shapes: polygon, plane, "
+                                  "arc, ring. Needs `Allow Mesh / Image APIs`; without it the texture lies on the surface")
+
+    @model_validator(mode="after")
+    def _clear_window(self):
+        if self.window and (self.sweep or self.animation.sweep or self.copies > 1):
+            raise ValueError("a window cannot have a sweep or copies")
+        if self.texture.mask == "outside" and not (self.window and self.geometry.outline):
+            raise ValueError("the mask outside needs a polygon with a window")
+        return self
 
 
 class Flipbook(Strict):
@@ -548,6 +596,8 @@ class Preview(Strict):
     camera: Literal["third_person", "side", "front", "top"] = "third_person"
     stage: Literal["grid", "meadow"] = Field("grid", description="What `render` puts around the effect. meadow has colors, "
                                              "to see what a world layer does to them")
+    target: Vec3 | None = Field(None, description="Where `render` puts the feet of a second figure, for effects that reach for "
+                                "somebody. The floor is at y = -3")
     arm: ScalarTrack | None = Field(None, description="How far the figure in `render` holds up its right arm, over the whole "
                                     "effect. In the game, your own animation does that")
 
