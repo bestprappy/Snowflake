@@ -53,7 +53,7 @@
     "description": "An explosion with a flash, a shock ring, fire and embers",
     "layers": 5,
     "loop": false,
-    "recipe": "811440f81b925959",
+    "recipe": "f990e94066373a8f",
     "seconds": 1.6,
     "tags": [
       "fire",
