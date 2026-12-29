@@ -86,6 +86,8 @@ part of the world cut. `examples/torn_portal/make_effect.py` writes the template
   replaces the other. Rename one, and its uses in the effects and `scene.py`.
 - Not made: versions by distance or device. It would need several baked variants per layer, a choice of variant in the
   runtime with some slack so that it does not flicker, and measurements on real devices to set the limits.
+- Tests on 2026-12-29: 393 of 394 passed in one full run (`-n 2`). The other one, the wear script test, split its log at every
+  dash and so failed in any folder with a dash in its name; it passes since the test was corrected. `ruff check .` passes.
 - Next: look at it in Studio (sorting of the see-through layers, the shift of the windows) and run `snowflake profile`.
 
 ## State

@@ -297,8 +297,13 @@ def test_wear_script_follows_the_attribute():
     run = subprocess.run([LUNE, "run", str(here / "luau/auras.luau"), str(script)], capture_output=True, text=True,
                          timeout=60, check=False)
     assert run.returncode == 0, run.stderr or run.stdout
-    steps = " ".join(line.replace(" ", "_") for line in json.loads(run.stdout)).split("-")
-    ordered = [sorted(s.split()) for s in steps]
+    ordered = [[]]
+    for line in json.loads(run.stdout):  # a message can contain a dash too, such as in the path of this folder
+        if line == "-":
+            ordered.append([])
+        else:
+            ordered[-1].append(line.replace(" ", "_"))
+    ordered = [sorted(step) for step in ordered]
     assert ordered[1] == ["ana_wears_flame", "load_flame", "load_frost", "npc_wears_frost"]
     assert ordered[2] == []
     assert ordered[3] == ["ana_stops_flame", "ana_wears_frost"]
