@@ -59,7 +59,86 @@ examples/round1/{gallery.py,index.html,README.md,gallery/}. Generated entirely w
 - `python examples/round1/gallery.py` refreshed all five texture sheets and both black-hole comparisons.
 - With .venv/Scripts on PATH (Lune 0.11.0), `python -m pytest -q -n 3 -rs` passed all 369 tests.
   `ruff check .` passed. No Studio test, device test or Roblox upload. Next review the look with the owner,
-  then check the actor lighting and frame time on target hardware. Round 2 and Round 3 remain ยังไม่ทำ.
+  then check the actor lighting and frame time on target hardware. See rounds 2 and 3 below.
+
+## Rounds 2 and 3 · abilities, models and baking
+
+Open examples/advanced/index.html for the gallery and README.md in the same folder for build instructions.
+`python examples/advanced/preview.py thunder_relay windings leviathan silk_rift forge` writes five movies
+and 21 texture previews on five sheets. The three before sheets show the first pass before the new impact
+spikes, clearer braids and larger fangs. `python examples/advanced/showcase.py` builds the local five-key
+demo in examples/advanced/build/SnowflakeShowcase.rbxlx. Movies and places are local generated outputs.
+Studio Play tested this file with all five buttons present. Remote casts created and removed the effects.
+Four cinematic shots returned to Custom. Forge left the camera alone. Client/server code in the saved XML
+matched all five pairs of source scripts. No Roblox uploads or edits to the owner's live game. No ice_combo changes.
+
+Checks for d0adf8e on main with .venv/Scripts on PATH and Lune available
+
+- `python -m pytest tests/test_ability.py tests/test_advanced.py -q` passed 10 tests. `ruff check .` passed.
+- Before the final multi-slot change, `python -m pytest -q -n 4 -rs` passed 378 tests. With the new test,
+  `python -m pytest -q -n 3 -rs` passed 365 with 10 failures and 4 errors during memory pressure.
+  After closing both local demo Studios, `python -m pytest -q --lf -rs` passed all 14. All 379 covered.
+- Studio initially reported OutOfMemoryGraphics when other jobs were active. Retrying after the suite
+  finished worked. Open one demo at a time on this laptop. Only local Studio solo Play checked so far.
+- Verified 40 local gallery references, decoded all five MP4s with FFmpeg and checked all 26 entries in
+  examples/advanced/build/Snowflake-Showcase.zip. The local archive contains the gallery, recipes,
+  movies and demo place. Use the build commands above on another machine.
+
+### 4. Installable cast — เสร็จ (local XML + Studio Play)
+
+src/snowflake_vfx/{ability.py,cli.py,runtime/Ability.*.luau}, tests/test_ability.py.
+`snowflake install eventide -C examples/round1` and `snowflake uninstall eventide examples/round1/build/eventide/eventide.ability.rbxlx examples/round1/build/eventide/clean.rbxlx` passed.
+--place takes an existing .rbxlx and --out writes a new file. Two installer tests passed including duplicate
+keys, distinct slots and selective removal. Studio Play F verified cooldown, camera, anchor and AutoRotate
+restoration on a local demo. Death cleanup tested in Lune. Commit d0adf8e. Next test touch and gamepad on devices.
+
+### 5. Multi-target chain — เสร็จ (Lune + Studio Play)
+
+src/snowflake_vfx/{spec,mesh,compiler,ability,cli}.py and runtime/{Ability.*,Runtime}.luau. Example
+examples/advanced/effects/thunder_relay.sfx.yaml. `snowflake bake thunder_relay -C examples/advanced`
+passed with zero warnings. `snowflake install thunder_relay -C examples/advanced --out examples/advanced/build/thunder_relay/demo.rbxlx`.
+`lune run tests/luau/cast.luau` passed selection, three jumps, lift, slam, cooldown and death cleanup using mock services.
+Without --place a demo uses the authored positions if there are no NPCs. In a real copy only tagged SnowflakeEnemy
+NPCs are moved. No damage added. In local ThunderRelayDemo.rbxlx F chained three temporary tagged test NPCs.
+Their Y positions went 2.5 → 9.5 → 2.5. Commit d0adf8e. Next test two simultaneous casters.
+
+### 6. Path effects — เสร็จ (offline + Studio Play)
+
+src/snowflake_vfx/{forms,mesh,spec}.py adds helix, braid and spring. Set path, twist in degrees, radius,
+width and segments. Smoothed corners after the first windings preview. `python -m pytest -q tests/test_advanced.py`
+passed 4 tests and the original windings bake had no warnings. Render via
+`python examples/advanced/preview.py thunder_relay windings`. Studio Play verified Windings (Q) cast and cleanup.
+Commit d0adf8e. Next measure frame time on mobile.
+
+### 7. Procedural creatures — เสร็จ (offline + Studio Play)
+
+src/snowflake_vfx/{forms,mesh,spec,compiler,render}.py and runtime/Runtime.luau add capped loft sections
+[x,y,z,radiusX,radiusY] and animated local pitch. examples/advanced/effects/leviathan.sfx.yaml has
+independent eye, jaw and neck tracks. `python examples/advanced/preview.py leviathan`, 45 meshes, 4316 triangles,
+8 textures, no warnings. `python -m pytest -q tests/test_advanced.py` passed 5 at this step.
+Studio Play verified Leviathan (E) cast and cleanup. Commit d0adf8e. Next review the bite from player camera angles.
+
+### 8. Live fabric — เสร็จ (offline + Studio Play)
+
+src/snowflake_vfx/{spec,mesh,forms,compiler,render}.py and runtime/Runtime.luau. `python examples/advanced/preview.py silk_rift`
+renders the same pinned, bending and tearing sheet as the runtime equations. A pre-split center seam opens bottom up.
+Fixed-size EditableMesh copies update positions and UVs per playback. If a copy cannot be made the mesh stays static.
+`python -m pytest -q tests/test_advanced.py` passed 6 tests. Studio Edit ran updateFabric on an unparented
+EditableMesh and measured gap 0.002 → 3.961 → 0.002, UV movement and stable top. Destroyed the test object.
+Studio Play also verified 552 vertices on Silk Rift (T), one vertex moving 3.82 studs and its UV sample
+changing by 0.060. Commit d0adf8e. Next profile multiple concurrent sheets on mobile.
+
+### 9. CUDA textures and fluids — เสร็จ (local bake)
+
+src/snowflake_vfx/{accelerator,cli,compiler,noise,simulation,textures}.py, pyproject.toml, tests/test_advanced.py,
+examples/advanced/{effects/forge.sfx.yaml,check_cuda.py}. Run `python -m pip install -e ".[gpu]"` and
+`snowflake bake forge -C examples/advanced --device auto --no-cache`. Use gpu to require CUDA, cpu for
+the default. Auto retries a failed device job on CPU. Tests cover missing devices and kernel failure.
+`python examples/advanced/check_cuda.py` on the RTX 4050 found zero pixel difference for all seven supported
+direct generators and all four Forge images, including the smoke and fire flipbooks. No speedup claim.
+An uncached run took about 17 s with GPU startup versus 7 s CPU. Masks, palette mapping and unsupported
+recipes stay on CPU. This is offline 2D simulation. Studio Play verified Forge playback and cleanup.
+No upload. Commit d0adf8e. Next benchmark larger batches after kernel warmup.
 
 ## State
 
