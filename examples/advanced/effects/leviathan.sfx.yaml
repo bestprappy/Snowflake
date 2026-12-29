@@ -1,0 +1,1251 @@
+version: 1
+name: leviathan
+seed: 72
+duration: 3.4
+palette: &id003 {primary: '#114768', secondary: '#28B1BB', shadow: '#070F26', core: '#A3FFF4'}
+layers:
+- name: neck
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [0, -8, -6, 3, 2]
+    - [0, -4, -6, 3.5, 2.6]
+    - [0, -1, -5, 3.2, 3.1]
+    - [0, 1, -3, 3.3, 3.5]
+    - [0, 1, -1, 2.7, 2.6]
+    segments: 24
+  texture: {generator: brass, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: &id001 [0, 4, -7]
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch:
+  - [0, 9]
+  - [0.5, 2]
+  - [0.78, -7]
+  - [1, 9]
+  animation:
+    move: &id002
+    - - 0
+      - [0, -7, 0]
+    - - 0.27
+      - [0, 0, 0]
+      - out_quad
+    - - 0.61
+      - [0, 0.55, -0.8]
+      - smooth
+    - - 0.78
+      - [0, 0, 1.8]
+      - in_quad
+    - - 1
+      - [0, -0.75, 0]
+      - out_quad
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: &id007 {primary: '#071532', secondary: '#10365A', core: '#268189', shadow: '#010817'}
+- name: mask
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [0, 1, -4, 1.4, 1.5]
+    - [0, 1.3, -2, 3.05, 2.65]
+    - [0, 1.55, 0, 3.5, 2.45]
+    - [0, 1.46, 1.9, 3.15, 1.96]
+    - [0, 1.04, 3.3, 2.33, 1.25]
+    - [0, 1, 5.1, 2, 1.08]
+    - [0, 0.84, 5.75, 1.3, 0.55]
+    segments: 32
+  texture: {generator: crystal, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: &id005
+  - [0, -4]
+  - [0.37, -7, smooth]
+  - [0.62, -12]
+  - [0.775, 1, in_quad]
+  - [1, -4, smooth]
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id003
+- name: jaw
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [0, -0.15, -1.5, 2, 1]
+    - [0, -0.72, 0.1, 2.9, 1.04]
+    - [0, -1, 2.5, 2.54, 0.8]
+    - [0, -0.88, 4.8, 1.91, 0.56]
+    - [0, -0.64, 5.45, 1.32, 0.36]
+    segments: 24
+  texture: {generator: crystal, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: &id004
+  - [0, 2]
+  - [0.34, 8, smooth]
+  - [0.56, 37, out_quad]
+  - [0.72, 32]
+  - [0.775, 1, in_quad]
+  - [0.88, 7, out_quad]
+  - [1, 2]
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id003
+- name: throat
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [0, 0.05, 0.5, 2, 0.84]
+    - [0, -0.53, 2.55, 2.26, 0.55]
+    - [0, -0.53, 4.85, 1.34, 0.21]
+    segments: 16
+  texture: {generator: crystal, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id004
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: {primary: '#5F103F', secondary: '#E03165', core: '#F9897A'}
+- name: port_horn
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [2, 2, 0, 1, 1]
+    - [3.12, 3.25, -1, 0.81, 0.84]
+    - [4, 4, -2.4, 0.56, 0.56]
+    - [4.66, 5.7, -3, 0.32, 0.28]
+    - [4.25, 7, -2.5, 0.04, 0.04]
+    segments: 16
+  texture: {generator: brass, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.6
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: &id006 {primary: '#A46B25', secondary: '#FFB53C', core: '#FFF2AC', shadow: '#461838'}
+- name: port_fin0
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [2.31, 1.9, 1, 1, 0.76]
+    - [3.9, 2.1999999999999997, -0.77, 0.6, 0.91]
+    - [5.3, 2.51, -2.1, 0.27, 0.65]
+    - [6.8, 3.54, -4.5, 0.03, 0.04]
+    segments: 16
+  texture: {generator: brass, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id003
+- name: port_fin1
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [2.31, 0.8199999999999998, 1, 1, 0.76]
+    - [3.9, 1.1199999999999999, -0.77, 0.6, 0.91]
+    - [4.92, 0.9899999999999998, -2.1, 0.27, 0.65]
+    - [6.33, 1.62, -4.5, 0.03, 0.04]
+    segments: 16
+  texture: {generator: brass, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id003
+- name: port_fin2
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [2.31, -0.26000000000000023, 1, 1, 0.76]
+    - [3.9, 0.03999999999999976, -0.77, 0.6, 0.91]
+    - [4.54, -0.5300000000000002, -2.1, 0.27, 0.65]
+    - [5.859999999999999, -0.30000000000000027, -4.5, 0.03, 0.04]
+    segments: 16
+  texture: {generator: brass, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id003
+- name: port_brow
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [3.1, 2.8, -0.55, 0.5, 0.6]
+    - [3.38, 2.62, 1.34, 0.52, 0.52]
+    - [2.69, 2.34, 2.65, 0.43, 0.36]
+    - [1.43, 1.9, 3.22, 0.07, 0.09]
+    segments: 16
+  texture: {generator: brass, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.8
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id006
+- name: port_socket
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [2.34, 1.6, 1.4, 0.76, 0.69]
+    - [2.84, 1.57, 2, 0.65, 0.69]
+    - [2.62, 1.56, 2.67, 0.58, 0.49]
+    segments: 16
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id007
+- name: port_eye
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [2.98, 1.6, 2.23, 0.49, 0.43]
+    - [3.1, 1.59, 2.7, 0.57, 0.39]
+    - [2.95, 1.6, 3.01, 0.36, 0.14]
+    segments: 16
+  texture: {generator: brass, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 4.1
+  pitch: *id005
+  animation:
+    move: *id002
+    scale:
+    - [0, 1]
+    - [0.38, 1]
+    - - 0.413
+      - [1, 0.76, 1]
+    - [0.45, 1]
+    - [1, 1]
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id006
+- name: port_pupil
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [3.1, 1.6, 2.86, 0.083, 0.31]
+    - [3.03, 1.6, 3.06, 0.061, 0.21]
+    segments: 16
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id007
+- name: port_nostril
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [0.85, 1.06, 5.46, 0.46, 0.27]
+    - [0.87, 1.04, 5.79, 0.24, 0.16]
+    segments: 16
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id007
+- name: port_fang0
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [2.63, 0.25, 1.5, 0.28, 0.29]
+    - [2.63, -0.31, 1.59, 0.22, 0.22]
+    - [2.4699999999999998, -0.83, 1.41, 0.02, 0.02]
+    segments: 9
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: &id008 {primary: '#5B9CB4', secondary: '#CCE5C4', core: '#FFFFF1', shadow: '#164455'}
+- name: port_barb0
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [2.63, -0.62, 1.19, 0.2, 0.24]
+    - [2.63, -0.07, 1.25, 0.09, 0.12]
+    - [2.51, 0.33, 1.06, 0.02, 0.02]
+    segments: 8
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id004
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id008
+- name: port_fang1
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [2.3499999999999996, 0.25, 2.42, 0.28, 0.29]
+    - [2.3499999999999996, -0.31, 2.51, 0.22, 0.22]
+    - [2.1899999999999995, -0.83, 2.33, 0.02, 0.02]
+    segments: 9
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id008
+- name: port_barb1
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [2.3499999999999996, -0.62, 2.11, 0.2, 0.24]
+    - [2.3499999999999996, -0.07, 2.17, 0.09, 0.12]
+    - [2.2299999999999995, 0.33, 1.98, 0.02, 0.02]
+    segments: 8
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id004
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id008
+- name: port_fang2
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [2.07, 0.25, 3.34, 0.28, 0.29]
+    - [2.07, -0.31, 3.4299999999999997, 0.22, 0.22]
+    - [1.91, -0.83, 3.25, 0.02, 0.02]
+    segments: 9
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id008
+- name: port_barb2
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [2.07, -0.62, 3.03, 0.2, 0.24]
+    - [2.07, -0.07, 3.09, 0.09, 0.12]
+    - [1.9499999999999997, 0.33, 2.9, 0.02, 0.02]
+    segments: 8
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id004
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id008
+- name: port_fang3
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [1.7899999999999998, 0.25, 4.26, 0.28, 0.29]
+    - [1.7899999999999998, -0.31, 4.35, 0.22, 0.22]
+    - [1.63, -1.3199999999999998, 4.17, 0.02, 0.02]
+    segments: 9
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id008
+- name: port_barb3
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [1.7899999999999998, -0.62, 3.9499999999999997, 0.2, 0.24]
+    - [1.7899999999999998, -0.07, 4.01, 0.09, 0.12]
+    - [1.67, 0.33, 3.82, 0.02, 0.02]
+    segments: 8
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id004
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id008
+- name: port_fang4
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [1.5099999999999998, 0.25, 5.18, 0.28, 0.29]
+    - [1.5099999999999998, -0.31, 5.27, 0.22, 0.22]
+    - [1.3499999999999999, -0.83, 5.09, 0.02, 0.02]
+    segments: 9
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id008
+- name: port_barb4
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [1.5099999999999998, -0.62, 4.87, 0.2, 0.24]
+    - [1.5099999999999998, -0.07, 4.93, 0.09, 0.12]
+    - [1.3899999999999997, 0.33, 4.739999999999999, 0.02, 0.02]
+    segments: 8
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id004
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id008
+- name: starboard_horn
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [-2, 2, 0, 1, 1]
+    - [-3.12, 3.25, -1, 0.81, 0.84]
+    - [-4, 4, -2.4, 0.56, 0.56]
+    - [-4.66, 5.7, -3, 0.32, 0.28]
+    - [-4.25, 7, -2.5, 0.04, 0.04]
+    segments: 16
+  texture: {generator: brass, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.6
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id006
+- name: starboard_fin0
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [-2.31, 1.9, 1, 1, 0.76]
+    - [-3.9, 2.1999999999999997, -0.77, 0.6, 0.91]
+    - [-5.3, 2.51, -2.1, 0.27, 0.65]
+    - [-6.8, 3.54, -4.5, 0.03, 0.04]
+    segments: 16
+  texture: {generator: brass, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id003
+- name: starboard_fin1
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [-2.31, 0.8199999999999998, 1, 1, 0.76]
+    - [-3.9, 1.1199999999999999, -0.77, 0.6, 0.91]
+    - [-4.92, 0.9899999999999998, -2.1, 0.27, 0.65]
+    - [-6.33, 1.62, -4.5, 0.03, 0.04]
+    segments: 16
+  texture: {generator: brass, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id003
+- name: starboard_fin2
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [-2.31, -0.26000000000000023, 1, 1, 0.76]
+    - [-3.9, 0.03999999999999976, -0.77, 0.6, 0.91]
+    - [-4.54, -0.5300000000000002, -2.1, 0.27, 0.65]
+    - [-5.859999999999999, -0.30000000000000027, -4.5, 0.03, 0.04]
+    segments: 16
+  texture: {generator: brass, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id003
+- name: starboard_brow
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [-3.1, 2.8, -0.55, 0.5, 0.6]
+    - [-3.38, 2.62, 1.34, 0.52, 0.52]
+    - [-2.69, 2.34, 2.65, 0.43, 0.36]
+    - [-1.43, 1.9, 3.22, 0.07, 0.09]
+    segments: 16
+  texture: {generator: brass, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.8
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id006
+- name: starboard_socket
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [-2.34, 1.6, 1.4, 0.76, 0.69]
+    - [-2.84, 1.57, 2, 0.65, 0.69]
+    - [-2.62, 1.56, 2.67, 0.58, 0.49]
+    segments: 16
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id007
+- name: starboard_eye
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [-2.98, 1.6, 2.23, 0.49, 0.43]
+    - [-3.1, 1.59, 2.7, 0.57, 0.39]
+    - [-2.95, 1.6, 3.01, 0.36, 0.14]
+    segments: 16
+  texture: {generator: brass, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 4.1
+  pitch: *id005
+  animation:
+    move: *id002
+    scale:
+    - [0, 1]
+    - [0.38, 1]
+    - - 0.413
+      - [1, 0.76, 1]
+    - [0.45, 1]
+    - [1, 1]
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id006
+- name: starboard_pupil
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [-3.1, 1.6, 2.86, 0.083, 0.31]
+    - [-3.03, 1.6, 3.06, 0.061, 0.21]
+    segments: 16
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id007
+- name: starboard_nostril
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [-0.85, 1.06, 5.46, 0.46, 0.27]
+    - [-0.87, 1.04, 5.79, 0.24, 0.16]
+    segments: 16
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id007
+- name: starboard_fang0
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [-2.63, 0.25, 1.5, 0.28, 0.29]
+    - [-2.63, -0.31, 1.59, 0.22, 0.22]
+    - [-2.4699999999999998, -0.83, 1.41, 0.02, 0.02]
+    segments: 9
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id008
+- name: starboard_barb0
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [-2.63, -0.62, 1.19, 0.2, 0.24]
+    - [-2.63, -0.07, 1.25, 0.09, 0.12]
+    - [-2.51, 0.33, 1.06, 0.02, 0.02]
+    segments: 8
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id004
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id008
+- name: starboard_fang1
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [-2.3499999999999996, 0.25, 2.42, 0.28, 0.29]
+    - [-2.3499999999999996, -0.31, 2.51, 0.22, 0.22]
+    - [-2.1899999999999995, -0.83, 2.33, 0.02, 0.02]
+    segments: 9
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id008
+- name: starboard_barb1
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [-2.3499999999999996, -0.62, 2.11, 0.2, 0.24]
+    - [-2.3499999999999996, -0.07, 2.17, 0.09, 0.12]
+    - [-2.2299999999999995, 0.33, 1.98, 0.02, 0.02]
+    segments: 8
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id004
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id008
+- name: starboard_fang2
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [-2.07, 0.25, 3.34, 0.28, 0.29]
+    - [-2.07, -0.31, 3.4299999999999997, 0.22, 0.22]
+    - [-1.91, -0.83, 3.25, 0.02, 0.02]
+    segments: 9
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id008
+- name: starboard_barb2
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [-2.07, -0.62, 3.03, 0.2, 0.24]
+    - [-2.07, -0.07, 3.09, 0.09, 0.12]
+    - [-1.9499999999999997, 0.33, 2.9, 0.02, 0.02]
+    segments: 8
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id004
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id008
+- name: starboard_fang3
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [-1.7899999999999998, 0.25, 4.26, 0.28, 0.29]
+    - [-1.7899999999999998, -0.31, 4.35, 0.22, 0.22]
+    - [-1.63, -1.3199999999999998, 4.17, 0.02, 0.02]
+    segments: 9
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id008
+- name: starboard_barb3
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [-1.7899999999999998, -0.62, 3.9499999999999997, 0.2, 0.24]
+    - [-1.7899999999999998, -0.07, 4.01, 0.09, 0.12]
+    - [-1.67, 0.33, 3.82, 0.02, 0.02]
+    segments: 8
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id004
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id008
+- name: starboard_fang4
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [-1.5099999999999998, 0.25, 5.18, 0.28, 0.29]
+    - [-1.5099999999999998, -0.31, 5.27, 0.22, 0.22]
+    - [-1.3499999999999999, -0.83, 5.09, 0.02, 0.02]
+    segments: 9
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id008
+- name: starboard_barb4
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [-1.5099999999999998, -0.62, 4.87, 0.2, 0.24]
+    - [-1.5099999999999998, -0.07, 4.93, 0.09, 0.12]
+    - [-1.3899999999999997, 0.33, 4.739999999999999, 0.02, 0.02]
+    segments: 8
+  texture: {generator: matte, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id004
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id008
+- name: crest_0
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [0, 3.2, -2.0, 0.58, 0.62]
+    - [0, 4.55, -2.46, 0.45, 0.48]
+    - [0, 6.2, -3.73, 0.025, 0.025]
+    segments: 16
+  texture: {generator: brass, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id006
+- name: crest_1
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [0, 3.2, -0.48, 0.58, 0.62]
+    - [0, 4.29, -0.94, 0.45, 0.48]
+    - [0, 5.5600000000000005, -2.21, 0.025, 0.025]
+    segments: 16
+  texture: {generator: brass, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id006
+- name: crest_2
+  type: mesh
+  geometry:
+    shape: loft
+    sections:
+    - [0, 3.2, 1.04, 0.58, 0.62]
+    - [0, 4.029999999999999, 0.5800000000000001, 0.45, 0.48]
+    - [0, 4.92, -0.69, 0.025, 0.025]
+    segments: 16
+  texture: {generator: brass, resolution: 128}
+  timing: {start: 0, lifetime: 3.4}
+  transform:
+    position: *id001
+    rotation: [0, 0, 0]
+  solid: true
+  brightness: 1.12
+  pitch: *id005
+  animation:
+    move: *id002
+    opacity:
+    - [0, 0]
+    - [0.095, 1]
+    - [0.88, 1]
+    - [1, 0]
+  palette: *id006
+- name: orbit
+  type: camera
+  timing: {lifetime: 3.4}
+  path:
+  - - 0
+    - [-13, 7, 16]
+  - - 0.5
+    - [12, 7, 16]
+    - smooth
+  - - 0.78
+    - [5, 5, 14]
+    - smooth
+  - - 1
+    - [-4, 4, 19]
+  look_at:
+  - - 0
+    - [0, 3, -5]
+  - - 0.55
+    - [0, 4, -5]
+  - - 1
+    - [0, 3, -5]
+  view:
+  - [0, 44]
+  - [0.51, 46]
+  - [0.8, 49]
+  - [1, 46]
+- name: voice
+  type: sound
+  start: 0.58
+  recipe:
+  - {generator: rumble, seconds: 2.2, weight: 0.8}
+  - {generator: metal, pitch: 104, seconds: 1.5, gain: -8}
+  volume: 0.28
+- type: light
+  name: reflected
+  timing: {start: 0.28, lifetime: 3}
+  color: '#66E1FF'
+  brightness: 5
+  range: 14
+  transform:
+    position: [2, 4, 1]
+- name: breath
+  type: sound
+  start: 2.62
+  design: heavy_impact
+  volume: 0.8
+  fallback: {sound: boom}
+- name: bite
+  type: sprite
+  texture: {generator: flare, resolution: 128}
+  size: 6
+  transform:
+    position: [0, 4, -0.2]
+  brightness: 3.1
+  timing: {start: 2.6, lifetime: 0.32}
+  animation:
+    opacity:
+    - [0, 0]
+    - [0.14, 1]
+    - [1, 0]

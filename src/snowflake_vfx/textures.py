@@ -324,11 +324,22 @@ def to_rgba(rgb: np.ndarray, alpha: np.ndarray) -> np.ndarray:
 
 
 def generate(kind: str, size: int | tuple[int, int], seed: int, palette: dict, scale: float = 1.0,
-             intensity: float = 1.0, mask_kind: str = "none") -> np.ndarray:
+             intensity: float = 1.0, mask_kind: str = "none", cuda: bool = False) -> np.ndarray:
     """Render a texture as an (h, w, 4) uint8 array."""
     w, h = (size, size) if isinstance(size, int) else size
     u, v = grid(w, h)
-    i, a = GENERATORS[kind](u, v, np.random.default_rng([seed, 1]), scale)
+    rng = np.random.default_rng([seed, 1])
+    if cuda:
+        from . import accelerator
+
+        def kernel():
+            xp = accelerator.device()
+            light, alpha = GENERATORS[kind](xp.asarray(u), xp.asarray(v), rng, scale)
+            return xp.asnumpy(light), xp.asnumpy(alpha)
+
+        i, a = accelerator.compute(kernel)
+    else:
+        i, a = GENERATORS[kind](u, v, rng, scale)
     a = a * mask(mask_kind, u, v, np.random.default_rng([seed, 2]))
     if intensity != 1.0:
         i, a = np.clip(i * intensity, 0, 1), np.clip(a * intensity, 0, 1)

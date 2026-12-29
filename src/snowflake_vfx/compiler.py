@@ -9,7 +9,7 @@ from typing import Any
 
 import numpy as np
 
-from . import curves, material, mesh, sims, simulation, sounds, textures
+from . import accelerator, curves, material, mesh, sims, simulation, sounds, textures
 from .cache import Cache, digest, recipe
 from .diagnostics import Diagnostic, SnowflakeError
 from .sims import base
@@ -187,6 +187,9 @@ class Compiler:
         seed = spec.seed if spec.seed is not None else self.seed(spec.generator)
         params = {"kind": spec.generator, "size": size, "seed": seed, "palette": self.palette.model_dump(),
                   "scale": spec.scale, "intensity": spec.intensity, "mask_kind": mask}
+        if accelerator.device() is not None and spec.generator in accelerator.TEXTURES:
+            params["cuda"] = True
+            self.decide(name, "CUDA texture", spec.generator)
         if halo:
             full = {**params, "halo": halo}
             return self.add_texture(name, full, lambda: CompiledTexture(name, self.cache.get(
@@ -338,7 +341,7 @@ class Compiler:
         tex_id = self.texture(layer.name, layer.texture, g.shape, halo)
         alpha = self.build.textures[tex_id].rgba[..., 3]
         # Crystals vary per layer; every other shape is fully described by its parameters.
-        seed = self.seed(layer.name) if g.shape in ("crystal", "shard", "spikes", "bolt", "lash") else 0
+        seed = self.seed(layer.name) if g.shape in ("crystal", "shard", "spikes", "bolt", "lash", "conduit") else 0
         key: list[Any] = [g.model_dump(exclude_defaults=True), seed, *([margin] if any(margin) else [])]
         try:
             if g.shape == "plane" and layer.representation != "mesh":
@@ -373,6 +376,19 @@ class Compiler:
                 out["opacity"] = curves.sample(SWEEP_FADE)
         out |= {"mesh": self.add_mesh(layer.name, key, m), "texture": tex_id,
                 "start": layer.timing.start, "life": layer.timing.lifetime}
+        if g.shape == "fabric":
+            if sweep:
+                raise SnowflakeError.make("SF003", "Use flow instead of sweep on fabric")
+            out["surface"] = {"width": g.width or 9, "height": g.height or 6, "flow": g.flow,
+                              "tear": 2 if g.tear_at is None else g.tear_at, "bend": g.bulge or 1.2}
+        if layer.pitch:
+            out["pitch"] = [round(math.radians(a), 6) for a in curves.sample(layer.pitch, layer.timing.lifetime)]
+        if layer.demo_only:
+            out["demo_only"] = True
+        if layer.hop:
+            out["hop"] = layer.hop
+            if g.shape == "conduit":
+                out["span"] = g.radius
         if layer.solid:
             out["solid"] = True
         if tex_id in self.maps:
@@ -435,11 +451,19 @@ class Compiler:
         settings = sim.check(given | spec.settings, f"{self.path}.settings") | {"frames": spec.frames, "resolution": size}
         # Smoke and fire keep the recipe that they had before there were others.
         params = {"kind": sim.name, **settings} | ({} if sim.name in ("smoke", "fire") else {"code": sims.code()})
+        cuda = accelerator.device() is not None and sim.name in ("smoke", "fire")
+        if cuda:
+            params["cuda"] = True
+            self.decide(name, "CUDA fluid", sim.name)
         palette = self.palette.model_dump()
         halo = self.halo(glow, (glow.size,) * 4, (glow.size, glow.size)) if glow else None
 
         def make() -> np.ndarray:
-            intensity, alpha = sim.run(**settings | {"resolution": 192} if trim else settings)
+            inputs = settings | {"resolution": 192} if trim else settings
+            if cuda:
+                intensity, alpha = accelerator.compute(simulation.simulate, sim.name, **inputs, xp=accelerator.device())
+            else:
+                intensity, alpha = sim.run(**inputs)
             if trim:
                 intensity, alpha = simulation.trimmed(intensity, alpha, size)
             tones = np.stack([textures.to_rgba(textures.ramp(i, palette), a) for i, a in zip(intensity, alpha)])

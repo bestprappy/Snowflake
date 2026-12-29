@@ -160,9 +160,11 @@ def compile_named(name: str, root: Path, quality: Quality, no_cache: bool = Fals
                   published: bool = False, owner: str | None = None) -> Result:
     effect = files.load_effect(files.find_effect(name, root))
     if key:
-        data = effect.model_dump()
-        data["preview"]["trigger"] = key.upper()
-        effect = spec.parse_effect(data)
+        try:
+            preview = spec.Preview.model_validate({**vars(effect.preview), "trigger": key.upper()})
+        except ValueError as exc:
+            raise SnowflakeError.make("SF003", f"Invalid trigger key: {key}") from exc
+        effect = effect.model_copy(update={"preview": preview})
     find = (lambda build: assets.resolve(build, assets.AssetStore(root), owner)) if published or owner else None
     return Result(effect, quality.value, cache_for(root, no_cache), find, assets.AssetStore(root).find_sound)
 
@@ -236,6 +238,40 @@ def init(folder: Annotated[Path, typer.Argument(help="Folder to set up")] = Path
     for rel in kept:
         say(f"Kept existing {rel}")
     say("\nNext: snowflake bake ice_combo")
+
+
+@command(app)
+def install(name: EffectName, project: Root = Path("."), place: Path | None = None, out: Path | None = None,
+            key: str = "F", cooldown: float = 3.0, json_out: JsonFlag = False):
+    """Install a cast in a fresh XML place or a copy of --place. Never modifies the input."""
+    import math
+
+    from . import ability
+
+    result = compile_named(name, project, Quality.high, key=key)
+    if result.errors:
+        raise SnowflakeError(*result.errors)
+    if not key or not math.isfinite(cooldown) or cooldown < 0 or result.effect.loop:
+        raise SnowflakeError.make("SF005", "Choose a finite effect, key and nonnegative cooldown")
+    name = result.effect.name
+    target = out or project / "build" / name / f"{name}.ability.rbxlx"
+    bundle = ability.package(result, key.upper(), cooldown, demo=place is None)
+    data = ability.transform(place, name, bundle, result.files[f"{name}.preview.rbxlx"])
+    write_file(target, data, False)
+    if json_out:
+        return emit(payload(result, path=str(target), key=key.upper(), cooldown=cooldown))
+    say(f"Installed {name} in {target}. Play and press {key.upper()}. Cooldown after cast: {cooldown}s")
+
+
+@command(app)
+def uninstall(name: str, place: Path, out: Path, json_out: JsonFlag = False):
+    """Remove an installed cast into a new XML place, keeping the input."""
+    from . import ability
+
+    write_file(out, ability.transform(place, name), False)
+    if json_out:
+        return emit({"status": "success", "effect": name, "path": str(out)})
+    say(f"Removed {name} in {out}")
 
 
 @command(app)
@@ -636,12 +672,19 @@ def bake(
                                                                            help="Default: build/<effect>")] = None,
     dry_run: Annotated[bool, typer.Option("--dry-run", help="Compile and report, but write nothing")] = False,
     strict: Annotated[bool, typer.Option("--strict", help="Treat warnings as errors")] = False,
+    device: Annotated[str, typer.Option(help="cpu, gpu (CUDA), or auto with CPU fallback")] = "cpu",
     published: Published = False, owner: Owner = None, no_cache: NoCache = False, json_out: JsonFlag = False,
 ):
     """Compile an entire effect into textures, meshes, Luau and a Roblox package."""
+    from . import accelerator
+
     if not json_out:
         say("Compiling effect...")
-    result = compile_named(name, project, quality, no_cache, published=published, owner=owner)
+    result, backend, fallback = accelerator.bake(
+        device, lambda: compile_named(name, project, quality, no_cache, published=published, owner=owner)
+    )
+    if device != "cpu" and not json_out:
+        say(f"Compute: {backend}" + (f" (CUDA unavailable: {fallback})" if fallback else ""))
     failed = bool(result.errors or (strict and result.warnings))
     folder = files.inside(out or project / "build" / result.effect.name)
     if not failed and not dry_run:
@@ -649,6 +692,8 @@ def bake(
     if json_out:
         info = payload(result, output=None if failed or dry_run else str(folder),
                        build_seconds=round(result.seconds, 3), cache_hits=result.cache.hits)
+        if device != "cpu":
+            info.update(device=backend, fallback=fallback)
         if failed:
             info["status"] = "error"
         emit(info)

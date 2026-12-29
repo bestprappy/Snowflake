@@ -516,6 +516,23 @@ def build(g: Geometry, seed: int, alpha: np.ndarray | None = None,
     """Generate the mesh that a spec's geometry block describes."""
     rng = np.random.default_rng([seed, 3])
     r, h = g.radius, g.height
+    if g.shape == "fabric":
+        from .forms import fabric
+
+        return fabric(g), None
+    if g.shape == "loft":
+        from .forms import loft
+
+        return loft(g), None
+    if g.shape in ("helix", "braid", "spring"):
+        from .forms import winding
+
+        return winding(g), None
+    if g.shape == "conduit":
+        t = np.linspace(0, 1, g.segments + 1)
+        line = np.column_stack((t * 0, t * 0, -t * r))
+        line[1:-1, :2] += rng.uniform(-1, 1, (len(t) - 2, 2)) * (g.bulge or 0.35)
+        return merge([strip(line + side, line - side) for side in np.eye(3)[:2] * (g.width or 0.3) / 2]), None
     if g.shape == "arc":
         return arc(r, band_width(g), g.angle, g.segments, h or 0.0, margin), None
     if g.shape == "ring":

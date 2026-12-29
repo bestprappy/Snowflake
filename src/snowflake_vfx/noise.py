@@ -21,6 +21,10 @@ def perlin(u: np.ndarray, v: np.ndarray, px: int, py: int, rng: np.random.Genera
     """Gradient noise in about -1..1 that repeats every 1.0 in u and v, with px by py cells."""
     angle = rng.random((py, px), dtype=np.float32) * 2 * np.pi
     gx, gy = np.cos(angle), np.sin(angle)
+    if hasattr(u, "__cuda_array_interface__"):
+        import cupy
+
+        gx, gy = cupy.asarray(gx), cupy.asarray(gy)
     x, y = u * px, v * py
     xi, yi = np.floor(x).astype(np.int32), np.floor(y).astype(np.int32)
     fx, fy = x - xi, y - yi

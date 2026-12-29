@@ -19,6 +19,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+gpu = ["cupy-cuda12x>=13", "nvidia-cuda-runtime-cu12", "nvidia-cuda-nvrtc-cu12", "nvidia-cufft-cu12"]
 mcp = ["mcp>=2.4,<3; python_version >= '3.11'"]
 dev = ["pytest>=8", "pytest-xdist>=3", "ruff>=0.6", "snowflake-vfx[mcp]"]
 

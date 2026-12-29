@@ -1,0 +1,115 @@
+version: 1
+name: windings
+seed: 72
+duration: 3
+palette: {primary: '#2568EA', secondary: '#53F2FF', core: '#FCFFFF', shadow: '#030924'}
+layers:
+- name: helix
+  type: mesh
+  geometry:
+    shape: helix
+    radius: 1.48
+    width: 0.67
+    segments: 144
+    path:
+    - [0, 0, 0]
+    - [0.26, 3, -0.52]
+    - [-0.24, 6, -0.85]
+    - [0, 9, -1]
+    twist: 720
+  texture: {generator: streak, resolution: 128}
+  timing: {start: 0.0, lifetime: 2.6}
+  transform:
+    position: [-4, -2, -4]
+    rotation: [0, 0, 0]
+  brightness: 2.7
+  palette: {primary: '#305AFF', secondary: '#22F1FE', core: '#FFFFF5'}
+  animation:
+    spin:
+    - [0, 0]
+    - [1, 230]
+    scale:
+    - - 0
+      - [0.15, 0.01, 0.15]
+    - [0.35, 1, out_quad]
+    - [0.83, 1]
+    - - 1
+      - [0.5, 0.04, 0.5]
+      - in_quad
+- name: braid
+  type: mesh
+  geometry:
+    shape: braid
+    radius: 1.48
+    width: 0.67
+    segments: 144
+    path:
+    - [0, 0, 0]
+    - [0.26, 3, -0.52]
+    - [-0.24, 6, -0.85]
+    - [0, 9, -1]
+    twist: 720
+  texture: {generator: streak, resolution: 128}
+  timing: {start: 0.18, lifetime: 2.6}
+  transform:
+    position: [1, -2, -4]
+    rotation: [0, 0, 0]
+  brightness: 2.7
+  palette: {primary: '#BB2DE9', secondary: '#F6A3FF', core: '#FFFFF5'}
+  animation:
+    spin:
+    - [0, 0]
+    - [1, 230]
+    scale:
+    - - 0
+      - [0.15, 0.01, 0.15]
+    - [0.35, 1, out_quad]
+    - [0.83, 1]
+    - - 1
+      - [0.5, 0.04, 0.5]
+      - in_quad
+- name: spring
+  type: mesh
+  geometry:
+    shape: spring
+    radius: 1.48
+    width: 0.67
+    segments: 144
+    path:
+    - [0, 0, 0]
+    - [0.26, 3, -0.52]
+    - [-0.24, 6, -0.85]
+    - [0, 9, -1]
+    twist: 2160
+  texture: {generator: streak, resolution: 128}
+  timing: {start: 0.36, lifetime: 2.6}
+  transform:
+    position: [6, -2, -4]
+    rotation: [0, 0, 0]
+  brightness: 2.7
+  palette: {primary: '#F64217', secondary: '#FFAA28', core: '#FFFFF5'}
+  animation:
+    spin:
+    - [0, 0]
+    - [1, 230]
+    scale:
+    - - 0
+      - [0.15, 0.01, 0.15]
+    - [0.35, 1, out_quad]
+    - [0.83, 1]
+    - - 1
+      - [0.5, 0.04, 0.5]
+      - in_quad
+- name: pan
+  type: camera
+  timing: {lifetime: 3}
+  path:
+  - - 0
+    - [10, 5, 15]
+  - - 1
+    - [8, 6, 16]
+  look_at:
+  - - 0
+    - [0, 2, -4]
+  view:
+  - [0, 44]

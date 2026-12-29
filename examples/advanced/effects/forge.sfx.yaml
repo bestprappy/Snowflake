@@ -1,0 +1,59 @@
+version: 1
+name: forge
+description: Cinder fountain with a white ignition, rolling smoke and a torn fire plume
+target: roblox
+seed: 42
+duration: 2.6
+palette: {primary: '#FF5215', secondary: '#FFBA32', core: '#FFFCDB', shadow: '#42051B'}
+layers:
+  - name: soot
+    type: flipbook
+    simulation: smoke
+    frames: 36
+    resolution: 160
+    palette: {primary: '#493255', secondary: '#AA7772', core: '#FFDC9A', shadow: '#151125'}
+    transform: {position: [0, 3, -8.6]}
+    timing: {start: 0.31, lifetime: 2.21}
+    size: 12
+    brightness: 0.84
+  - name: plume
+    type: flipbook
+    simulation: fire
+    frames: 36
+    resolution: 160
+    transform: {position: [0, 1.8, -8]}
+    timing: {start: 0.11, lifetime: 1.96}
+    size: 13
+    brightness: 2.1
+  - name: hearth
+    type: sprite
+    texture: {generator: glow, resolution: 256}
+    timing: {start: 0.05, lifetime: 1.6}
+    transform: {position: [0, -1.5, -7.5]}
+    size: 6
+    brightness: 3.5
+  - name: cinders
+    type: particles
+    count: 88
+    texture: {generator: spark, resolution: 64}
+    transform: {position: [0, -2, -8]}
+    velocity: [5, 16]
+    size: [0.09, 0.3]
+    lifetime: [0.5, 1.2]
+    start: 0.18
+    emit_duration: 0.83
+    spread: 32
+    gravity: 9
+    brightness: 4
+  - name: reflection
+    type: light
+    color: '#FF9E39'
+    brightness: 7
+    timing: {start: 0.05, lifetime: 1.78}
+    transform: {position: [0, 1, -6]}
+    range: 15
+  - name: crackle
+    type: sound
+    start: 0.2
+    recipe: [{generator: fire, seconds: 2, pitch: 600}, {generator: body, pitch: 100, seconds: 0.5}]
+    fallback: {sound: boom}

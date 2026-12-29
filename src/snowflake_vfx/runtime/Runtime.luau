@@ -420,11 +420,17 @@ function Runtime:_makeRig()
 		local slot: any = { layer = layer }
 		if layer.kind == "mesh" then
 			local content = self.meshes[layer.mesh]
-			if layer.sweep then
+			if layer.sweep or layer.surface then
 				-- A sweep edits texture coordinates, so it cannot share its mesh with other playbacks.
 				slot.editable, slot.uvs = editableCopy(content)
 				if slot.editable then
 					table.insert(self.editables, slot.editable)
+					if layer.surface then
+						slot.vertices = {}
+						for _, id in slot.editable:GetVertices() do
+							table.insert(slot.vertices, {id = id, value = slot.editable:GetPosition(id)})
+						end
+					end
 					content = Content.fromObject(slot.editable)
 				end
 			end
@@ -522,6 +528,26 @@ local function moved(layer, t: number): Vector3
 		else Vector3.zero
 end
 
+-- Deform from immutable rest positions, so scrubbing or pooling cannot accumulate drift.
+local function updateFabric(slot, surface, t)
+	local phase = t * 2 * math.pi * surface.flow
+	for _, vertex in slot.vertices do
+		local p = vertex.value
+		local u = p.X / surface.width
+		local v = math.clamp(0.5 - p.Y / surface.height, 0, 1)
+		local angle = phase + u * 6 + v * 4
+		local rip = math.clamp((t - surface.tear - 0.23 * (1 - v)) * 5, 0, 1)
+		local edge = math.max(0, 1 - math.abs(u) * 2)
+		local dx = math.sign(p.X) * surface.width * 0.22 * rip * v * edge
+		dx += v * edge * (0.23 * math.sin(v * 26) + 0.1 * math.sin(v * 43))
+		local dz = surface.bend * v * (math.sin(angle) + u * math.cos(phase))
+		slot.editable:SetPosition(vertex.id, p + Vector3.new(dx, v * 0.24 * math.cos(angle), dz))
+	end
+	for _, uv in slot.uvs do
+		slot.editable:SetUV(uv.id, Vector2.new(uv.value.X, uv.value.Y * 0.6 + 0.2 + 0.2 * math.sin(phase)))
+	end
+end
+
 local function updateMesh(rig, slot, info, t: number, dim: number)
 	local layer = slot.layer
 	if t < 0 or t >= 1 then
@@ -534,6 +560,25 @@ local function updateMesh(rig, slot, info, t: number, dim: number)
 		sampleTrack(layer.scale, t, 3, 2)
 	)
 	local center = Vector3.new(info.center[1], info.center[2], info.center[3])
+	local frame = slot.origin * layerFrame(layer)
+	if layer.demo_only and rig.targets then slot.part.Parent = nil return end
+	if layer.hop and rig.targets then
+		local target = rig.targets[layer.hop]
+		local source = if layer.hop == 1 then rig.root else rig.targets[layer.hop - 1]
+		if not target or not target.Parent or not source or not source.Parent then
+			slot.part.Parent = nil
+			return
+		end
+		if layer.span then
+			local delta = target.Position - source.Position
+			if delta.Magnitude < 0.01 then slot.part.Parent = nil return end
+			local up = if math.abs(delta.Unit.Y) > 0.99 then Vector3.xAxis else Vector3.yAxis
+			frame = CFrame.lookAt(source.Position, target.Position, up)
+			scale *= Vector3.new(1, 1, delta.Magnitude / layer.span)
+		else
+			frame = CFrame.new(target.Position)
+		end
+	end
 	slot.part.Size = slot.size * scale:Max(Vector3.one * 0.001)
 	local spin, opacity = sampleTrack(layer.spin, t, 1, 0), sampleTrack(layer.opacity, t, 1, 0) * dim
 	if layer.sweep and layer.arc and not slot.editable then
@@ -542,9 +587,12 @@ local function updateMesh(rig, slot, info, t: number, dim: number)
 		spin -= (1 - 2 * sampleTrack(layer.sweep, t, 1, 0)) * layer.arc
 		opacity *= math.min(1, t / 0.2)
 	end
-	slot.part.CFrame = slot.origin * layerFrame(layer) * CFrame.new(moved(layer, t)) * CFrame.Angles(0, spin, 0) * CFrame.new(center * scale)
+	local pitch = if layer.pitch then sampleTrack(layer.pitch, t, 1, 0) else 0
+	slot.part.CFrame = frame * CFrame.new(moved(layer, if layer.hop and rig.targets then 0 else t)) * CFrame.Angles(pitch, spin, 0) * CFrame.new(center * scale)
 	setTransparency(slot.part, opacity)
-	if slot.editable then
+	if slot.vertices then
+		updateFabric(slot, layer.surface, t)
+	elseif slot.editable then
 		local shift = 1 - 2 * sampleTrack(layer.sweep, t, 1, 0)
 		for _, uv in slot.uvs do
 			-- Clamping parks the hidden part of the arc on the texture's transparent first and last columns.
@@ -1088,7 +1136,7 @@ end
 -- that the effect then follows. Returns { stop, setSpeed }. A looping effect plays until stop is called;
 -- stop(seconds) fades it out. `camera = false` leaves the camera alone. `time` starts partway through and `pause` holds the effect at a moment.
 -- ParticleEmitters cannot start partway through, so use `pause` to look at one moment of a published effect.
-function Runtime:play(target: CFrame | Instance, options: { speed: number?, time: number?, pause: number?, camera: boolean? }?)
+function Runtime:play(target: CFrame | Instance, options: { speed: number?, time: number?, pause: number?, targets: { BasePart }?, camera: boolean? }?)
 	assert(RunService:IsClient(), "Snowflake effects play on the client; call this from a LocalScript")
 	local start = targetFrame(target)
 	assert(start, "Snowflake cannot play on something that is not in the Workspace")
@@ -1099,6 +1147,7 @@ function Runtime:play(target: CFrame | Instance, options: { speed: number?, time
 	local dim, fade = 1, nil
 	-- Not for a player who only watches somebody else.
 	local wearer = if typeof(target) == "Instance" then Players:GetPlayerFromCharacter(target) else nil
+	rig.targets = if options then options.targets else nil
 	rig.cinematic = not (options and options.camera == false) and (wearer == nil or wearer == Players.LocalPlayer)
 	local handle = {}
 	local connection
@@ -1114,6 +1163,7 @@ function Runtime:play(target: CFrame | Instance, options: { speed: number?, time
 		connection:Disconnect()
 		connection = nil
 		self.active[handle] = nil
+		rig.targets = nil
 		self:_update(rig, math.huge, 0, 0, true) -- hides everything
 		if rig.track then
 			rig.track:Stop()

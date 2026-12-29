@@ -243,9 +243,13 @@ class Renderer:
                 m = self.build.meshes[ir["mesh"]]
                 scale = np.array([curves.lookup(ir["scale"], t, 3, c) for c in range(3)])
                 base_pos = base_pos + base_rot @ self.moved(ir, t)
-                rot = base_rot @ rotation(0, curves.lookup(ir["spin"], t), 0)
-                verts = ((m.mesh.vertices + m.center) * scale) @ rot.T + base_pos
-                uvs = m.mesh.uvs
+                rot = base_rot @ rotation(curves.lookup(ir["pitch"], t) if "pitch" in ir else 0, curves.lookup(ir["spin"], t), 0)
+                points, uvs = m.mesh.vertices + m.center, m.mesh.uvs
+                if "surface" in ir:
+                    from .forms import deform
+
+                    points, uvs = deform(points, uvs, ir["surface"], t)
+                verts = (points * scale) @ rot.T + base_pos
                 if "sweep" in ir:
                     shift = 1 - 2 * curves.lookup(ir["sweep"], t)
                     uvs = np.stack([np.clip(uvs[:, 0] + shift, 0, 1), uvs[:, 1]], 1)

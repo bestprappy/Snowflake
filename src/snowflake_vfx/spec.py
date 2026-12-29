@@ -94,7 +94,7 @@ TextureKind = Literal[
 ]
 MaskKind = Literal["auto", "none", "slash", "radial", "band"]
 ShapeKind = Literal["arc", "ring", "cone", "cylinder", "plane", "crystal", "shard", "spikes", "contour", "shell", "bolt",
-                    "lash", "gear", "hand", "numeral"]
+                    "lash", "gear", "hand", "numeral", "conduit", "helix", "braid", "spring", "loft", "fabric"]
 
 
 BodyPart = Literal["root", "head", "torso", "left_hand", "right_hand", "left_foot", "right_foot"]
@@ -187,6 +187,10 @@ class Animation(Strict):
 
 class Geometry(Strict):
     shape: ShapeKind = "plane"
+    tear_at: Unit | None = None
+    flow: float = Field(1, ge=-16, le=16)
+    sections: list[tuple[float, float, float, Positive, Positive]] | None = Field(None, min_length=2, max_length=100)
+    path: list[Vec3] | None = Field(None, min_length=2, max_length=64)
     segments: Annotated[int, Field(ge=3, le=512)] = 32
     angle: Annotated[float, Field(gt=0, le=360)] = 120.0
     radius: Positive = 6.0
@@ -231,6 +235,9 @@ class GlowingLayer(LayerBase):
 
 
 class MeshLayer(GlowingLayer):
+    pitch: ScalarTrack | None = None
+    demo_only: bool = False
+    hop: Annotated[int, Field(ge=1, le=8)] | None = None
     type: Literal["mesh"]
     geometry: Geometry = Geometry()
     texture: Texture = Texture()
@@ -564,7 +571,16 @@ class Stop(Strict):
     seconds: Annotated[float, Field(gt=0, le=20)]
 
 
+class Chain(Strict):
+    tag: str = Field("SnowflakeEnemy", min_length=1, max_length=80)
+    reach: float = Field(32, gt=0, le=150)
+    lift: float = Field(7, gt=0, le=50)
+    rise: NonNegative = 0.8
+    slam: Positive = 1.65
+
+
 class Effect(Strict):
+    chain: Chain | None = None
     version: Literal[1]
     name: Name
     description: str | None = None
@@ -585,6 +601,14 @@ class Effect(Strict):
 
     @model_validator(mode="after")
     def _unique_names(self):
+        hops = {layer.hop for layer in self.layers if isinstance(layer, MeshLayer) and layer.hop}
+        if self.chain:
+            if not hops or hops != set(range(1, max(hops) + 1)):
+                raise ValueError("Chain requires contiguous mesh hops starting at 1")
+            if self.stops or not self.chain.rise < self.chain.slam < self.duration:
+                raise ValueError("Chain needs rise < slam < duration and no clock stops")
+        elif hops:
+            raise ValueError("Mesh hops need a chain")
         seen = set()
         for layer in self.layers:
             if layer.name in seen:

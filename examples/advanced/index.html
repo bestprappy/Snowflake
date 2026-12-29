@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Snowflake · ห้องทดลองเอฟเฟกต์</title>
+<style>
+*{box-sizing:border-box}
+body{color:#edf7ff;background:#090f1b;margin:auto;width:min(94%,1080px);font:17px/1.7 "Leelawadee UI",Tahoma,sans-serif}
+header{padding:56px 0 36px}h1,h2{line-height:1.26;letter-spacing:-.02em;margin:.4em 0}
+h1{font-size:clamp(32px,5vw,60px)}h2{font-size:clamp(24px,3vw,36px)}p{color:#c0cbdb;max-width:65ch}
+a,summary{color:#7fe5ff;text-underline-offset:4px;cursor:pointer}a:hover,summary:hover{color:white}
+small,figcaption{font:bold 13px/2 monospace;color:#a7bacf;letter-spacing:.14em}
+nav{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
+nav a,kbd{border-radius:8px;border:1px solid #325572;padding:6px 14px;text-decoration:none}
+nav a:hover{background:#183853} kbd{font:700 .72em monospace;color:#09101e;background:#8de9ff;vertical-align:middle}
+article{display:grid;grid-template-columns:1fr 1.52fr;gap:26px;padding:36px 0 52px;border-top:1px solid #26374e}
+video,img{max-width:100%;display:block;border-radius:10px}video{width:100%;background:#000;aspect-ratio:16/9}
+figure{grid-column:1/-1;margin:0}figcaption,summary{margin:12px 0}
+footer{border-top:1px solid #26374e;padding:24px 0 50px}
+@media(max-width:760px){article{grid-template-columns:1fr;gap:12px}header{padding-top:32px}}
+</style>
+<header>
+  <small>SNOWFLAKE &nbsp; / &nbsp; ROBLOX VFX &nbsp; / &nbsp; 04 — 09</small>
+  <h1>ห้าท่าทดลองในฉากเดียว</h1>
+  <p>เปิด <a href="build/SnowflakeShowcase.rbxlx">SnowflakeShowcase.rbxlx</a> ใน Roblox Studio แล้วกด Play ใช้ปุ่ม F, Q, E, T, V หรือแตะชื่อท่า รอให้ท่าแรกจบก่อนกดท่าถัดไป</p>
+  <p>วิดีโอเป็นภาพเรนเดอร์ของ Snowflake เสียงและแสงใน Studio อาจต่างออกไป คลิกที่ชุดพื้นผิวเพื่อดูภาพขนาดเต็ม</p>
+  <nav><a href="#thunder_relay">F · Thunder Relay</a> <a href="#windings">Q · Windings</a> <a href="#leviathan">E · Leviathan</a> <a href="#silk_rift">T · Silk Rift</a> <a href="#forge">V · Forge</a></nav>
+</header>
+<article id="thunder_relay">
+  <div class="info">
+    <h2><kbd>F</kbd> Thunder Relay</h2>
+    <p>สายฟ้ากระโดดจากผู้เล่นไปยังเป้าหมายใกล้ที่สุด ต่อได้อีกสองครั้ง แล้วยกทุกตัวขึ้นก่อนฟาดลงพร้อมกัน</p>
+    <a href="effects/thunder_relay.sfx.yaml">ดูสูตรเอฟเฟกต์ ↗</a>
+    <details><summary>ดูภาพ 9 จังหวะ และเทียบก่อนปรับ</summary>
+      <a href="gallery/thunder_relay.jpg"><img src="gallery/thunder_relay.jpg" alt="ภาพตามเวลา Thunder Relay"></a>
+      <p>เพิ่มผลึกแหลมที่จุดตกให้เห็นจังหวะกระแทกชัดขึ้น</p><a href="gallery/thunder_relay_before.jpg">เปิดภาพก่อนปรับ ↗</a>
+    </details>
+  </div>
+  <video controls playsinline preload="metadata" aria-label="Thunder Relay" poster="gallery/thunder_relay.jpg" src="build/thunder_relay/thunder_relay.mp4"></video>
+  <figure><figcaption>TEXTURES &nbsp; / &nbsp; THUNDER RELAY</figcaption>
+    <a href="gallery/thunder_relay_textures.jpg"><img src="gallery/thunder_relay_textures.jpg" alt="ชุดพื้นผิว Thunder Relay"></a>
+  </figure>
+</article>
+<article id="windings">
+  <div class="info">
+    <h2><kbd>Q</kbd> Windings</h2>
+    <p>เส้นคู่สีฟ้าพันเป็นเกลียว เส้นม่วงสามสายถักเป็นเปีย ส่วนเส้นสีส้มขดเป็นสปริง ทั้งสามแบบกำหนดทางวิ่งได้จากชุดจุดเดียวกัน</p>
+    <a href="effects/windings.sfx.yaml">ดูสูตรเอฟเฟกต์ ↗</a>
+    <details><summary>ดูภาพ 9 จังหวะ และเทียบก่อนปรับ</summary>
+      <a href="gallery/windings.jpg"><img src="gallery/windings.jpg" alt="ภาพตามเวลา Windings"></a>
+      <p>ขยายความกว้างของเส้นและแยกแนวเปียออกจากเกลียวเพื่อให้อ่านรูปทรงง่ายขึ้น</p><a href="gallery/windings_before.jpg">เปิดภาพก่อนปรับ ↗</a>
+    </details>
+  </div>
+  <video controls playsinline preload="metadata" aria-label="Windings" poster="gallery/windings.jpg" src="build/windings/windings.mp4"></video>
+  <figure><figcaption>TEXTURES &nbsp; / &nbsp; WINDINGS</figcaption>
+    <a href="gallery/windings_textures.jpg"><img src="gallery/windings_textures.jpg" alt="ชุดพื้นผิว Windings"></a>
+  </figure>
+</article>
+<article id="leviathan">
+  <div class="info">
+    <h2><kbd>E</kbd> Leviathan</h2>
+    <p>หัวอสูรทะเลประกอบจากเมช 45 ชิ้น คอเชิดขึ้น ดวงตาเปลี่ยนขนาด และกรามอ้าออกก่อนกัด</p>
+    <a href="effects/leviathan.sfx.yaml">ดูสูตรเอฟเฟกต์ ↗</a>
+    <details><summary>ดูภาพ 9 จังหวะ และเทียบก่อนปรับ</summary>
+      <a href="gallery/leviathan.jpg"><img src="gallery/leviathan.jpg" alt="ภาพตามเวลา Leviathan"></a>
+      <p>เพิ่มขนาดเขี้ยวและยืดช่วงจางหายเพื่อให้มองเห็นรูปปากตอนกัด</p><a href="gallery/leviathan_before.jpg">เปิดภาพก่อนปรับ ↗</a>
+    </details>
+  </div>
+  <video controls playsinline preload="metadata" aria-label="Leviathan" poster="gallery/leviathan.jpg" src="build/leviathan/leviathan.mp4"></video>
+  <figure><figcaption>TEXTURES &nbsp; / &nbsp; LEVIATHAN</figcaption>
+    <a href="gallery/leviathan_textures.jpg"><img src="gallery/leviathan_textures.jpg" alt="ชุดพื้นผิว Leviathan"></a>
+  </figure>
+</article>
+<article id="silk_rift">
+  <div class="info">
+    <h2><kbd>T</kbd> Silk Rift</h2>
+    <p>ขอบบนของผ้าตรึงอยู่กับที่ ลายไหลไปบนผิวที่บิดตัว ก่อนที่รอยฉีกจะเปิดจากล่างขึ้นบนตามแนวกลาง</p>
+    <a href="effects/silk_rift.sfx.yaml">ดูสูตรเอฟเฟกต์ ↗</a>
+    <details><summary>ดูภาพ 9 จังหวะ</summary>
+      <a href="gallery/silk_rift.jpg"><img src="gallery/silk_rift.jpg" alt="ภาพตามเวลา Silk Rift"></a>
+    </details>
+  </div>
+  <video controls playsinline preload="metadata" aria-label="Silk Rift" poster="gallery/silk_rift.jpg" src="build/silk_rift/silk_rift.mp4"></video>
+  <figure><figcaption>TEXTURES &nbsp; / &nbsp; SILK RIFT</figcaption>
+    <a href="gallery/silk_rift_textures.jpg"><img src="gallery/silk_rift_textures.jpg" alt="ชุดพื้นผิว Silk Rift"></a>
+  </figure>
+</article>
+<article id="forge">
+  <div class="info">
+    <h2><kbd>V</kbd> Forge</h2>
+    <p>เปลวไฟและควันใช้ภาพต่อเนื่องอย่างละ 36 เฟรม ซ้อนแสงและประกายไฟ ภาพตัวอย่างชุดนี้สร้างด้วย CUDA บน RTX 4050</p>
+    <a href="effects/forge.sfx.yaml">ดูสูตรเอฟเฟกต์ ↗</a>
+    <details><summary>ดูภาพ 9 จังหวะ</summary>
+      <a href="gallery/forge.jpg"><img src="gallery/forge.jpg" alt="ภาพตามเวลา Forge"></a>
+    </details>
+  </div>
+  <video controls playsinline preload="metadata" aria-label="Forge" poster="gallery/forge.jpg" src="build/forge/forge.mp4"></video>
+  <figure><figcaption>TEXTURES &nbsp; / &nbsp; FORGE</figcaption>
+    <a href="gallery/forge_textures.jpg"><img src="gallery/forge_textures.jpg" alt="ชุดพื้นผิว Forge"></a>
+  </figure>
+</article>
+<footer><a href="#">กลับด้านบน ↑</a> &nbsp; · &nbsp; <a href="README.md">วิธีสร้างไฟล์เดโมและวิดีโอในเครื่อง</a></footer>
+</html>
