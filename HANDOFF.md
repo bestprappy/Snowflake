@@ -165,6 +165,8 @@ code are skipped. CI runs on Linux and Windows for every push to `main`.
 ## Known limits
 
 - A player who has never loaded a published effect may see white shapes the first time. It was seen once, right after the upload.
+- `ParticleEmitter`, `Beam`, `Trail` and `Decal` have `TextureContent` and draw a picture made with `EditableImage`, once it is fixed
+  content (seen in a Studio playtest, not in a published game). `Runtime.luau` still draws meshes instead; real emitters would be cheaper.
 - Studio refuses scripts over 200,000 characters. Effect data longer than `roblox.CHUNK` therefore travels as zstd-packed
   JSON in `Data_1`, `Data_2`, ... (`{ packed = n }` in `Data`); live updates always do. Shorter data stays readable.
 - Tracks have 33 samples; layers over two seconds get up to 257 when 33 would blur them (`curves._rows`).
