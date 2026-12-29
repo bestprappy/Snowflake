@@ -69,6 +69,9 @@ def main() -> None:
             client.luau(f"""
 local replicated = game:GetService("ReplicatedStorage")
 local scene = replicated:FindFirstChild("WorldCut") or Instance.new("ModuleScript")
+scene:ClearAllChildren()
+local tear = Instance.new("ModuleScript")
+tear.Name, tear.Source, tear.Parent = "Tear", {studio.lua_string((HERE / "Tear.luau").read_text("utf-8"))}, scene
 scene.Name, scene.Source, scene.Parent = "WorldCut", {studio.lua_string((HERE / "WorldCut.luau").read_text("utf-8"))}, replicated
 game:GetService("ChangeHistoryService"):SetWaypoint("World Cut")
 local ok, problem = loadstring(scene.Source)

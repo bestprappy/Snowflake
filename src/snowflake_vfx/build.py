@@ -60,9 +60,9 @@ class Result:
         if assets:
             for name, why in with_emitters(self.build)[1].items():
                 self.build.decisions.append({"layer": name, "choice": "billboard", "reason": f"Not a ParticleEmitter: {why}"})
-            if any("sweep" in ir for ir in self.build.layers):
-                self.notes.append(Diagnostic("SF401", "info", "Arcs sweep best in games that turn on Allow Mesh / Image "
-                                             "APIs in Experience Settings > Security. Without it they turn instead."))
+            if any("sweep" in ir or "window" in ir for ir in self.build.layers):
+                self.notes.append(Diagnostic("SF401", "info", "Arcs sweep and windows show depth in games that turn on Allow Mesh / Image "
+                                             "APIs in Experience Settings > Security. Without it arcs turn instead, and windows look flat."))
         else:
             self.notes.append(Diagnostic(
                 "SF401", "info", "Turn on Allow Mesh / Image APIs in Experience Settings > Security of every saved or "

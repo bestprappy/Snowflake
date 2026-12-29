@@ -20,7 +20,7 @@ import numpy as np
 @lru_cache
 def _code_version() -> str:
     h = hashlib.sha256()
-    for name in ("noise.py", "textures.py", "symbols.py", "abyss.py", "simulation.py"):
+    for name in ("noise.py", "textures.py", "symbols.py", "abyss.py", "mesh.py", "simulation.py"):
         h.update((Path(__file__).parent / name).read_bytes().replace(b"\r\n", b"\n"))
     return h.hexdigest()
 

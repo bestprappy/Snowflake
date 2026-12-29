@@ -24,6 +24,8 @@ local CLOSE_FROM, CLOSE_TO = 16.68, 17.34
 
 local V = Vector3.new
 
+local Tear = require(script:WaitForChild("Tear"))
+
 -- Poses: directions of the limbs seen from the body, -Z is forward and +X is right.
 --   yaw, lean   turn of the whole body, in degrees (yaw to the left, lean forward)
 --   blade       where the sword points while it is in the hand
@@ -43,8 +45,8 @@ local TURNED = change(DRAWN, { yaw = -78, lean = 0, right = V(0.10, 0.88, -0.42)
 local RAISED = change(DRAWN, { yaw = 0, lean = 6, right = V(0.86, 0.42, -0.25), left = V(-0.55, -0.82, 0.05), blade = V(0.62, 0.78, -0.12), legR = V(0.46, -1, 0.12), legL = V(-0.40, -1, -0.06) })
 local LOWERED = change(RAISED, { lean = 10, right = V(0.84, -0.50, -0.20), blade = V(0.80, -0.38, -0.46), legR = V(0.55, -1, 0.14), legL = V(-0.46, -1, -0.08) })
 local RETURN = change(IAI, { yaw = 22, lean = 12, legR = V(0.42, -1, 0.05), legL = V(-0.30, -1, 0), out = 1.6 })
-local CLOSEUP = change(IAI, { yaw = 6, lean = 0, out = 0.75 })
-local SHUT = change(CLOSEUP, { out = 0 })
+local CLOSEUP = change(IAI, { yaw = 6, lean = 0, out = 0.6, right = V(-0.74, -0.13, -0.56) }) -- the hand follows the handle
+local SHUT = change(CLOSEUP, { out = 0, right = IAI.right })
 local CROUCH = change(IAI, { yaw = 26, lean = 20, legR = V(0.50, -1, 0.10), legL = V(-0.28, -1, -0.04) })
 local STANDING = change(IAI, { yaw = 0, lean = 0, right = V(0.30, -1, 0), left = V(-0.30, -1, 0), legR = V(0, -1, 0), legL = V(0, -1, 0) })
 
@@ -52,17 +54,18 @@ local STANDING = change(IAI, { yaw = 0, lean = 0, right = V(0.30, -1, 0), left =
 local ACTS = {
 	{ 0, IAI }, { 7.64, IAI }, { 7.74, DRAWN }, { 8.30, change(DRAWN, { lean = -7 }) }, { 8.76, DRAWN },
 	{ 8.76, TURNED }, { 9.25, TURNED }, { 9.52, RAISED }, { 10.70, RAISED }, { 10.86, LOWERED }, { 15.30, change(LOWERED, { lean = 13 }) },
-	{ 15.75, RETURN }, { CLOSE_FROM, RETURN }, { CLOSE_FROM, CLOSEUP }, { 16.95, change(CLOSEUP, { out = 0.45 }) }, { 17.14, SHUT },
+	{ 15.75, RETURN }, { CLOSE_FROM, RETURN }, { CLOSE_FROM, CLOSEUP }, { 16.95, change(CLOSEUP, { out = 0.4, right = V(-0.74, -0.22, -0.55) }) }, { 17.14, SHUT },
 	{ CLOSE_TO, SHUT }, { CLOSE_TO, CROUCH }, { 18.30, CROUCH }, { 18.95, STANDING }, { LENGTH, STANDING },
 }
 
 -- Where the targets stand, how they turn, and how far the closing cut throws them.
 local TARGETS = {
-	{ at = V(-22.8, 0, -21), yaw = 188, throw = V(3, 7.5, 5), spin = V(70, 30, 95) },
+	{ beyond = true, at = V(-23.7, 0, -14), yaw = 188, throw = V(3, 7.5, 5), spin = V(70, 30, 95) },
 	{ at = V(-8.6, 0, -36), yaw = 176, throw = V(2, 5.0, 9), spin = V(-60, 20, -80) },
 	{ at = V(13, 0, -26), yaw = 168, throw = V(4.5, 6.5, 2), spin = V(40, -30, -110) },
 }
 local THROWN, LANDED = 17.52, 18.42
+local BEHIND = 8.76 -- from here on the camera stands behind the caster
 
 local MOUTH = V(-0.95, -0.55, -0.70) -- of the scabbard, seen from the body
 local HANG = V(-0.84, -0.52, 0.28).Unit -- where the scabbard points
@@ -169,6 +172,149 @@ local function put(body, at: CFrame, turn: CFrame, pose, lift: number): CFrame
 	return up * turn
 end
 
+-- The world above the cut -------------------------------------------------------------------------
+
+-- How that world has slipped at a moment, seen from the scene, and how wide the cut is open.
+local function displaced(time: number): (CFrame?, number)
+	local rows = Tear.rows
+	local first, last = rows[1][1], rows[#rows][1]
+	if time < first or time >= last then
+		return nil, 0
+	end
+	local at = (time - first) / (last - first) * (#rows - 1)
+	local a, b = rows[math.floor(at) + 1], rows[math.min(math.floor(at) + 2, #rows)]
+	local function now(i: number): number
+		return a[i] + (b[i] - a[i]) * (at % 1)
+	end
+	local lifted = CFrame.new(Tear.eye) * CFrame.fromAxisAngle(Tear.right, math.rad(now(4))) * CFrame.new(-Tear.eye)
+	return lifted * CFrame.new(Tear.right * -now(2) - V(0, now(3), 0)), now(5)
+end
+
+-- While the world is cut, two halves take the place of the floor: one ends at the upper edge of the cut as the camera sees it,
+-- and the other one begins there, displaced. A half is a wedge that lies on its side, with its slope along the edge, and two
+-- blocks behind it. They have the material and the squares of the floor, so it is still the same ground.
+local REACH, DEEP, THICK = 900, 1000, 0.2
+
+local function newHalf(floor: BasePart)
+	local squares = nil
+	for _, child in floor:GetChildren() do
+		if child:IsA("Texture") and child.Face == Enum.NormalId.Top then
+			squares = child
+		end
+	end
+	local parts = {}
+	for i, class in { "WedgePart", "Part", "Part" } do
+		local part = Instance.new(class)
+		part.Name, part.Material, part.MaterialVariant, part.Color = "TornFloor", floor.Material, floor.MaterialVariant, floor.Color
+		part.Reflectance, part.TopSurface, part.BottomSurface = floor.Reflectance, Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+		part.Anchored, part.CanCollide, part.CanTouch, part.CanQuery, part.CastShadow = true, false, false, false, false
+		if squares then
+			local copy = squares:Clone()
+			copy.Face = if i == 1 then Enum.NormalId.Right else Enum.NormalId.Top
+			copy.Parent = part
+		end
+		parts[i] = part
+	end
+	return { parts = parts, squares = squares }
+end
+
+-- Lays a half so that it ends where the floor of `world` meets the plane through the eye with the normal `n`, on the side to
+-- which n points (side 1) or on the other one (side -1). `near` is a point close to the middle of the edge.
+local function lay(ground, half, world: CFrame, eye: Vector3, n: Vector3, side: number, near: Vector3)
+	local floor, squares = ground.floor, half.squares
+	local top = world * floor.CFrame * CFrame.new(0, floor.Size.Y / 2, 0)
+	-- From here on in the frame of the floor's top: X, Z and nothing else.
+	local e, m = top:PointToObjectSpace(eye), top:VectorToObjectSpace(n)
+	local inward = V(m.X, 0, m.Z).Unit * side
+	-- So that no leg of the wedge gets a length of zero.
+	inward = V(if math.abs(inward.X) < 1e-3 then 1e-3 else inward.X, 0, if math.abs(inward.Z) < 1e-3 then 1e-3 else inward.Z).Unit
+	local spot = top:PointToObjectSpace(near) * V(1, 0, 1)
+	spot -= V(m.X, 0, m.Z) * ((spot - e):Dot(m) / (m.X * m.X + m.Z * m.Z))
+	local along = V(-inward.Z, 0, inward.X)
+	local a, b = spot - along * REACH, spot + along * REACH
+	local corner = V(a.X, 0, b.Z) -- the right angle of the wedge, inside the half
+	if (corner - spot):Dot(inward) < 0 then
+		corner = V(b.X, 0, a.Z)
+	end
+	local sx, sz = -math.sign(inward.X), -math.sign(inward.Z) -- from the corner to the ends of the edge
+	local lx, lz = math.abs(a.X - b.X), math.abs(a.Z - b.Z)
+
+	local wedge, across, behind = half.parts[1], half.parts[2], half.parts[3]
+	local center = corner + V(sx * lx, 0, sz * lz) / 2 - V(0, THICK / 2, 0)
+	local turned = sx == sz -- the slope must rise along Y, and X must point up
+	local y, z
+	if turned then
+		wedge.Size = V(THICK, lx, lz)
+		y, z = V(sx, 0, 0), V(0, 0, -sz)
+	else
+		wedge.Size = V(THICK, lz, lx)
+		y, z = V(0, 0, sz), V(-sx, 0, 0)
+	end
+	wedge.CFrame = top * CFrame.fromMatrix(center, V(0, 1, 0), y, z)
+
+	local more = math.min(DEEP, 2000 - lz)
+	across.Size = V(DEEP, THICK, lz + more)
+	local acrossAt = corner + V(-sx * DEEP / 2, -THICK / 2, sz * (lz - more) / 2)
+	across.CFrame = top * CFrame.new(acrossAt)
+	behind.Size = V(lx, THICK, DEEP)
+	local behindAt = corner + V(sx * lx / 2, -THICK / 2, -sz * DEEP / 2)
+	behind.CFrame = top * CFrame.new(behindAt)
+
+	if squares then
+		-- Where the squares of the floor begin. On the top of a part they are counted from its lowest X and its highest Z.
+		local u, v = squares.StudsPerTileU, squares.StudsPerTileV
+		local x0, z0 = squares.OffsetStudsU - floor.Size.X / 2, squares.OffsetStudsV + floor.Size.Z / 2
+		for _, block in { { across, acrossAt }, { behind, behindAt } } do
+			local part, at = block[1], block[2]
+			local texture = part:FindFirstChildOfClass("Texture")
+			texture.OffsetStudsU = (x0 - (at.X - part.Size.X / 2)) % u
+			texture.OffsetStudsV = (z0 - (at.Z + part.Size.Z / 2)) % v
+		end
+		-- On its side they are counted from the ends of Z (U) and of Y (V).
+		local texture = wedge:FindFirstChildOfClass("Texture")
+		local endX, endZ = corner.X + sx * lx, corner.Z -- the highest Y is at the end of the edge, the highest Z in the corner
+		if turned then
+			texture.StudsPerTileU, texture.StudsPerTileV = v, u
+			texture.OffsetStudsU, texture.OffsetStudsV = ((z0 - endZ) * -sz) % v, ((x0 - endX) * sx) % u
+		else
+			texture.StudsPerTileU, texture.StudsPerTileV = u, v
+			texture.OffsetStudsU = ((x0 - corner.X) * -sx + u / 2) % u
+			texture.OffsetStudsV = ((z0 - corner.Z - sz * lz) * sz) % v
+		end
+	end
+	for _, part in half.parts do
+		part.Parent = ground.folder
+	end
+end
+
+local function layGround(ground, at: CFrame, time: number)
+	local slip, wide = displaced(time)
+	local camera = Workspace.CurrentCamera
+	local cut = slip and not (time >= CLOSE_FROM and time < CLOSE_TO)
+	ground.floor.LocalTransparencyModifier = if cut then 1 else 0
+	for _, child in ground.floor:GetChildren() do
+		if child:IsA("Decal") then
+			child.LocalTransparencyModifier = if cut then 1 else 0
+		end
+	end
+	if not cut then
+		for _, half in ground.halves do
+			for _, part in half.parts do
+				part.Parent = nil
+			end
+		end
+		return
+	end
+	local eye = camera.CFrame.Position
+	local n = (at * (Tear.from + Tear.upFrom * wide) - eye):Cross(at * (Tear.to + Tear.upTo * wide) - eye).Unit
+	if n:Dot(at:VectorToWorldSpace(Tear.upTo)) < 0 then
+		n = -n -- to the world above
+	end
+	local near = at * Tear.kink
+	lay(ground, ground.halves[1], CFrame.identity, eye, n, -1, near)
+	lay(ground, ground.halves[2], at * slip * at:Inverse(), eye, n, 1, near)
+end
+
 -- Poses in time ------------------------------------------------------------------------------------
 
 local function mix(a, b, share: number)
@@ -231,6 +377,8 @@ local function pose(time: number, at: CFrame)
 	all.sword.UpperTorso.CFrame = scabbard
 	all.sword.RightHand.CFrame = held:Lerp(put_, now.sheath)
 	for i, target in TARGETS do
+		-- The camera flies through their places before it is behind the caster.
+		all.targets[i].model.Parent = if time >= BEHIND then all.hero.model.Parent else nil
 		local share = math.clamp((time - THROWN) / (LANDED - THROWN), 0, 1)
 		local air = 4 * share * (1 - share)
 		local turn = CFrame.Angles(0, math.rad(target.yaw), 0)
@@ -239,7 +387,8 @@ local function pose(time: number, at: CFrame)
 			turn *= CFrame.Angles(math.rad(s.X), math.rad(s.Y), math.rad(s.Z))
 		end
 		local arms = V(1, -1.6 + 2.2 * air, 0)
-		put(all.targets[i], at * CFrame.new(target.at + V(target.throw.X, 0, target.throw.Z) * air), turn,
+		local world = if target.beyond then at * (displaced(time) or CFrame.identity) else at
+		put(all.targets[i], world * CFrame.new(target.at + V(target.throw.X, 0, target.throw.Z) * air), turn,
 			{ lean = 0, head = 0, right = arms, left = V(-arms.X, arms.Y, 0), legR = V(0.4 * air, -1, 0), legL = V(-0.4 * air, -1, 0) }, target.throw.Y * air)
 	end
 end
@@ -247,6 +396,7 @@ end
 -- Playing ------------------------------------------------------------------------------------------
 
 local loaded = {}
+local ground = nil -- the floor and the two halves that take its place
 
 local function effect(name: string)
 	if not loaded[name] then
@@ -256,8 +406,46 @@ local function effect(name: string)
 	return loaded[name]
 end
 
-function WorldCut.preload()
+local function dropGround()
+	for _, half in if ground then ground.halves else {} do
+		for _, part in half.parts do
+			part:Destroy()
+		end
+	end
+	ground = nil
+end
+
+-- The floor under the scene, if it is a plain block. Small or unseen parts, such as a spawn, are no floor.
+local function floorBelow(at: CFrame): BasePart?
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local character = Players.LocalPlayer and Players.LocalPlayer.Character
+	if character then
+		params:AddToFilter(character)
+	end
+	for _ = 1, 10 do
+		local hit = Workspace:Raycast(at.Position, V(0, -20, 0), params)
+		if not hit then
+			return nil
+		end
+		local part = hit.Instance
+		if part:IsA("Part") and part.Transparency < 1 and math.min(part.Size.X, part.Size.Z) >= 100 then
+			return part
+		end
+		params:AddToFilter(part)
+	end
+	return nil
+end
+
+function WorldCut.preload(at: CFrame?)
 	getCast()
+	local floor = floorBelow(at or CFrame.new(0, 3, 0))
+	if not ground or ground.floor ~= floor then
+		if ground then
+			dropGround()
+		end
+		ground = if floor then { floor = floor, halves = { newHalf(floor), newHalf(floor) } } else nil
+	end
 	effect("world_cut"):preload()
 	effect("katana"):preload()
 end
@@ -275,6 +463,7 @@ function WorldCut.unload()
 		made:destroy()
 		loaded[name] = nil
 	end
+	dropGround()
 	if cast then
 		cast.hero.model:Destroy()
 		cast.sword:Destroy()
@@ -296,8 +485,8 @@ end
 
 function WorldCut.play(options)
 	WorldCut.stop()
-	WorldCut.preload()
 	local o = options or {}
+	WorldCut.preload(o.at)
 	local at: CFrame = sunlit(o.at or CFrame.new(0, 3, 0))
 	local speed, pause = o.speed or 1, o.pause
 	local all = getCast()
@@ -305,10 +494,10 @@ function WorldCut.play(options)
 	folder.Name, folder.Parent = "WorldCut", Workspace
 	local time = pause or 0
 	pose(time, at)
-	all.hero.model.Parent, all.sword.Parent = folder, folder
-	for _, target in all.targets do
-		target.model.Parent = folder
+	if ground then
+		ground.folder = folder
 	end
+	all.hero.model.Parent, all.sword.Parent = folder, folder
 	-- Weather of the reference: thin clouds on a sky that leans to turquoise. Both leave with the scene.
 	local grade = Instance.new("ColorCorrectionEffect")
 	grade.Name, grade.TintColor, grade.Contrast, grade.Saturation = "WorldCutGrade", Color3.fromRGB(240, 255, 242), 0.05, -0.12
@@ -316,6 +505,14 @@ function WorldCut.play(options)
 	-- Smooth, dark things would show the blue sky instead of the void.
 	local mirror, exposure = Lighting.EnvironmentSpecularScale, Lighting.ExposureCompensation
 	Lighting.EnvironmentSpecularScale, Lighting.ExposureCompensation = 0, exposure + 0.35
+	-- The pictures bring their own glow. Bloom turns the thin white edges into rows of blinking dots at low graphics levels.
+	local blooms = {}
+	for _, bloom in Lighting:GetChildren() do
+		if bloom:IsA("BloomEffect") and bloom.Enabled then
+			bloom.Enabled = false
+			table.insert(blooms, bloom)
+		end
+	end
 	local clouds = nil
 	if not Workspace.Terrain:FindFirstChildOfClass("Clouds") then
 		clouds = Instance.new("Clouds")
@@ -337,7 +534,17 @@ function WorldCut.play(options)
 		end
 	end
 	hide(1)
-	local film = effect("world_cut"):play(at, { speed = speed, time = pause, pause = pause, camera = o.camera })
+	local film = effect("world_cut"):play(at, {
+		speed = speed,
+		time = pause,
+		pause = pause,
+		camera = o.camera,
+		stepped = function(now: number) -- the edge of the ground depends on where the camera is in the end
+			if ground then
+				layGround(ground, at, now)
+			end
+		end,
+	})
 	local sword = effect("katana"):play(all.sword)
 	local step = "WorldCutPose"
 	local ended = false
@@ -354,9 +561,15 @@ function WorldCut.play(options)
 		for _, target in all.targets do
 			target.model.Parent = nil
 		end
+		if ground then
+			layGround(ground, at, math.huge)
+		end
 		folder:Destroy()
 		grade:Destroy()
 		Lighting.EnvironmentSpecularScale, Lighting.ExposureCompensation = mirror, exposure
+		for _, bloom in blooms do
+			bloom.Enabled = true
+		end
 		if clouds then
 			clouds:Destroy()
 		end

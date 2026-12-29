@@ -14,7 +14,7 @@ import yaml
 OUT = Path(__file__).parent / "effects"
 FLOOR, FOV, HALF = -3.0, 50.0, math.tan(math.radians(25))
 VOID = {"primary": "#240A66", "secondary": "#CC0608", "core": "#FFEBD2", "shadow": "#030007"}
-WALL = {"primary": "#340A44", "secondary": "#DC1030", "core": "#FFC8A8", "shadow": "#040007"}
+WALL = {"primary": "#3E0A36", "secondary": "#CC1038", "core": "#FFC0A0", "shadow": "#050006"}
 FIRE = {"primary": "#5A0418", "secondary": "#EC103E", "core": "#FFC8C0", "shadow": "#050004"}
 HIDE = {"primary": "#1E124C", "secondary": "#C82206", "core": "#FF9A3C", "shadow": "#06040F"}
 HORN = {"primary": "#560810", "secondary": "#B4100C", "core": "#FF7A2A", "shadow": "#120105"}
@@ -22,6 +22,14 @@ LINE = {"primary": "#FF4A2C", "secondary": "#FFDCC8", "core": "#FFFFFF", "shadow
 EMBER = {"primary": "#FF5A1E", "secondary": "#FFB060", "core": "#FFF0C8", "shadow": "#7A1404"}
 SMOKE = {"primary": "#0C0A20", "secondary": "#171338", "core": "#2A2050", "shadow": "#030208"}
 SOOT = {"primary": "#2A0508", "secondary": "#5C0C10", "core": "#8A1C14", "shadow": "#080104"}
+ROCK = {"primary": "#3A1A6A", "secondary": "#8A48C8", "core": "#FF8A5A", "shadow": "#0A0318"}
+STONE = {"primary": "#4A1A78", "secondary": "#A83C9A", "core": "#FFB0A0", "shadow": "#08020E"}
+RIM = {"primary": "#6A0402", "secondary": "#E01404", "core": "#FFF2DC", "shadow": "#1A0000"}
+BLADES = {"primary": "#320E74", "secondary": "#7A0A30", "core": "#FFE8D0", "shadow": "#06000C"}
+THROAT = {"primary": "#26083E", "secondary": "#8A1060", "core": "#E85A90", "shadow": "#050008"}
+ASH = {"primary": "#22061C", "secondary": "#A00A20", "core": "#FF7A50", "shadow": "#040006"}
+FUME = {"primary": "#1C0838", "secondary": "#B00C22", "core": "#FF7A50", "shadow": "#05010C"}
+GORE = {"primary": "#4A0616", "secondary": "#C80A18", "core": "#FFB088", "shadow": "#070004"}
 END = 19.6
 layers = []
 
@@ -100,15 +108,37 @@ LAST = [
 ]
 
 
+def flow(points, t):
+    """The value at t of a smooth curve through [time, value...]. It has no corners, and never swings past a point (PCHIP)."""
+    x, y = np.array([p[0] for p in points], float), np.array([p[1:] for p in points], float)
+    h, d = np.diff(x), np.diff(y, axis=0) / np.diff(x)[:, None]
+    m = np.zeros_like(y)
+    m[0], m[-1] = d[0], d[-1]
+    if len(x) > 2:
+        w1, w2 = (2 * h[1:] + h[:-1])[:, None], (h[1:] + 2 * h[:-1])[:, None]
+        same = d[:-1] * d[1:] > 0
+        safe = np.where(same, d[:-1], 1), np.where(same, d[1:], 1)
+        m[1:-1] = np.where(same, (w1 + w2) / (w1 / safe[0] + w2 / safe[1]), 0)
+    i = int(np.clip(np.searchsorted(x, t, "right") - 1, 0, len(h) - 1))
+    s = float(np.clip((t - x[i]) / h[i], 0, 1))
+    out = (1 + 2 * s) * (1 - s) ** 2 * y[i] + s**2 * (3 - 2 * s) * y[i + 1]
+    out = out + h[i] * (s * (1 - s) ** 2 * m[i] - s**2 * (1 - s) * m[i + 1])
+    return out if len(out) > 1 else float(out[0])
+
+
+def moments_of(start, end, rate=60):
+    return np.linspace(start, end, max(2, round((end - start) * rate) + 1))
+
+
 def view(keys, t, front=False):
-    return View(*(np.interp(t, [k[0] for k in keys], [k[i] for k in keys]) for i in range(1, 6)), front)
+    return View(*flow(keys, t), front)
 
 
 def shot(name, keys, front=False, moved=(0, 0, 0)):
     a, b = keys[0][0], keys[-1][0]
     path, look = [], []
     for t in np.unique(
-        np.round(np.concatenate([np.linspace(a, b, max(2, round((b - a) * 6))), [k[0] for k in keys]]), 4)
+        np.round(np.concatenate([moments_of(a, b, 30), [k[0] for k in keys]]), 4)
     ):
         v = view(keys, t, front)
         share = round(float((t - a) / (b - a)), 5)
@@ -148,22 +178,28 @@ def flat(v, tilt):
     return np.stack([x, -v.fwd, np.cross(x, -v.fwd)], 1)
 
 
-def mesh(name, start, end, geometry, texture, pal, at, turn, bright=1.5, seed=None, solid=False, **anim):
+def mesh(
+    name, start, end, geometry, texture, pal, at, turn, bright=1.5, seed=None, solid=False, window=None, **anim
+):
+    """`window` looks through the mesh: (depth, size, hold, drift, turn), see Window in spec.py."""
     extra = {"seed": seed} if seed is not None else {}
+    if window:
+        extra["window"] = dict(zip(("depth", "size", "hold", "drift", "turn"), window))
     if solid:
         extra["solid"] = True
+    if "sweep" in anim:
+        extra["sweep"] = True
     add(
         name,
         "mesh",
         geometry=geometry,
         texture={"resolution": 512} | {"mask": "none"} | texture,
         palette=pal,
-        sweep=False,
+        **{"sweep": False} | extra,
         timing={"start": round(start, 4), "lifetime": round(end - start, 4)},
         transform={"position": np.round(at, 3).tolist(), "rotation": angles(turn)},
         brightness=bright,
         animation=anim,
-        **extra,
     )
 
 
@@ -200,7 +236,7 @@ def beam(name, start, end, a, b, thick, normal, pal, bright, opacity, grow=None,
     turn = np.stack([x, y, np.cross(x, y)], 1)
     track = {"opacity": keys(start, end, opacity)}
     if grow:
-        track["scale"] = keys(start, end, [[t, [w, 1, h]] for t, w, h in grow])
+        track["scale"] = keys(start, end, [[t, [w, 1, h], *ease] for t, w, h, *ease in grow])
     if move:
         track["move"] = keys(start, end, [[t, turn.T @ m] for t, m in move])
     mesh(
@@ -239,7 +275,7 @@ def particles(
         palette=pal,
         brightness=bright,
         transform={"position": np.round(at, 3).tolist()},
-        animation={"opacity": [list(o) for o in opacity], "scale": [list(s) for s in scale]},
+        animation={"opacity": [list(o) for o in opacity], "scale": [[s[0], list(s[1]) if isinstance(s[1], tuple) else s[1], *s[2:]] for s in scale]},
         **look,
         **k,
     )
@@ -305,95 +341,114 @@ def sprite(
 HILT = np.array([-1.075, -0.55, -0.49])  # the mouth of the scabbard at the left hip
 
 
-def rift(name, line, out, seen, center, pixels, tilt, depth, thin=0.29, bow=1, thread_from=None):
-    """`line` is when a thin white line appears, `out` when it is pulled away, `seen` the moment that center and pixels describe."""
+def meets(v, p, middle, normal):
+    """Where the line of sight to p meets the plane through `middle`."""
+    ray = p - v.eye
+    return v.eye + ray * ((middle - v.eye) @ normal) / (ray @ normal)
+
+
+def rift(name, line, out, seen, center, pixels, tilt, depth, thin=0.29, near=1, lean=20):
+    """`line` is when a thin white line appears, `out` when it is pulled away, `seen` the moment that center and pixels describe.
+
+    It is one opening from the first moment to the last. Its tip `near` (1 right, -1 left) runs ahead to the scabbard and the
+    other one follows, so the opening turns, stretches and gets thin by itself. `lean` turns it away from the camera, so that
+    one of the walls behind its edge is seen.
+    """
     v = view(FRONT, seen, True)
     at, long, turn = v.at(*center, depth), studs(pixels, depth) / 0.97, flat(v, tilt)
-    open_, end = line + 0.10, out + 0.22
-    reach = turn[:, 0] * long / 2 * 0.95
+    a = math.radians(lean)
+    turn = np.stack(
+        [
+            turn[:, 0],
+            turn[:, 1] * math.cos(a) + turn[:, 2] * math.sin(a),
+            turn[:, 2] * math.cos(a) - turn[:, 1] * math.sin(a),
+        ],
+        1,
+    )
+    high = long * thin / math.cos(a)
+    open_, end = line + 0.08, out + 0.50
+    reach = turn[:, 0] * long / 2 * 0.98
     beam(
         f"{name}_line",
         line,
-        line + 0.20,
+        line + 0.26,
         at - reach,
         at + reach,
-        0.055 * depth / 10,
-        -v.fwd,
+        0.10 * depth / 10,
+        turn[:, 1],
         LINE,
         3.0,
-        [[line, 0], [line + 0.02, 1], [line + 0.12, 1], [line + 0.2, 0]],
-        [[line, 0.05, 1], [line + 0.07, 1, 1], [line + 0.2, 1, 1]],
+        [[line, 0], [line + 0.03, 1], [line + 0.14, 1], [line + 0.26, 0]],
+        [[line, 0.05, 0.6], [line + 0.08, 1, 1, "out_quad"], [line + 0.26, 1, 1.6]],
     )
-    mesh(
-        name,
-        open_,
-        end,
-        {"shape": "plane", "width": round(long, 3), "height": round(long * thin, 3)},
-        {"generator": "rift", "resolution": 512},
-        VOID,
-        at,
-        turn,
-        2.0,
-        seed=11,
-        opacity=keys(open_, end, [[open_, 1], [out + 0.12, 1], [end, 0]]),
-        scale=keys(
+    # How wide it is open, as a share of its height
+    width = [(open_, 0.02), (open_ + 0.05, 0.22), (open_ + 0.13, 1.02), (open_ + 0.22, 1.10), (open_ + 0.42, 1.0)]
+    width += [(out - 0.45, 1.0), (out - 0.10, 0.74), (out + 0.12, 0.34), (out + 0.30, 0.20), (end, 0.10)]
+    tips = at + near * turn[:, 0] * long / 2, at - near * turn[:, 0] * long / 2
+    moves, spins, scales = [], [], []
+    for t in moments_of(open_, end):
+        now = view(FRONT, t, True)
+        goal = now.eye + (HILT - now.eye) * 0.88  # a little nearer to the camera, in front of the arm
+        lead = float(np.clip((t - out + 0.14) / 0.36, 0, 1)) ** 2.4
+        tail = float(np.clip((t - out - 0.02) / 0.48, 0, 1)) ** 2.2
+        swing = now.up * math.sin(math.pi * lead) * 0.10 * float(np.linalg.norm(goal - tips[0]))
+        ends = tips[0] + (goal - tips[0]) * lead - swing * (1 - lead), tips[1] + (goal - tips[1]) * tail
+        middle = (ends[0] + ends[1]) / 2
+        p, q = (meets(now, e, middle, turn[:, 1]) for e in ends)
+        x = (p - q) * near @ turn  # in the plane of the opening
+        moves.append([t, turn.T @ ((p + q) / 2 - at)])
+        spins.append([t, math.degrees(math.atan2(-x[2], x[0]))])
+        breath = 1 + 0.03 * math.sin(2.6 * t + depth)
+        scales.append([t, [max(math.hypot(x[0], x[2]) / long, 0.01), 1, float(flow(width, t)) * breath]])
+    walls = (long * 1.6, high * 1.6)
+    parts = (  # from the back to the front: name, texture, colors, light, how it is seen
+        ("void", {"generator": "nebula", "resolution": 512}, VOID, 3.4, (11.0, (17.0, 9.0), "world", (1.3, 0.5), 0)),
+        ("smoke", {"generator": "smolder", "resolution": 512}, FUME, 2.0, (6.0, (11.0, 7.0), "world", (-1.6, 0.9), 0)),
+        ("shreds", {"generator": "shreds", "resolution": 512}, BLADES, 2.4, (2.6, (15.0, 6.5), "world", (2.4, -0.3), 0)),
+        ("deep", {"generator": "throat", "resolution": 512}, THROAT, 2.4, (min(high * 0.45, 1.1), walls, "shape")),
+        ("throat", {"generator": "throat", "resolution": 512}, GORE, 2.8, (min(high * 0.16, 0.4), walls, "shape")),
+        ("rim", {"generator": "rim", "resolution": 1024}, RIM, 2.8, None),
+    )
+    for n, (part, texture, pal, bright, window) in enumerate(parts):
+        size = {"width": round(long, 3), "height": round(high, 3)}
+        mesh(
+            f"{name}_{part}",
             open_,
             end,
-            [
-                [open_, [1, 1, 0.02]],
-                [open_ + 0.06, [1, 1, 0.30 * bow]],
-                [open_ + 0.13, [1, 1, 1.12 * bow], "out_quad"],
-                [open_ + 0.3, [1, 1, bow], "smooth"],
-                [out, [1, 1, 0.86 * bow]],
-                [end, [1.1, 1, 0.10], "in_quad"],
-            ],
-        ),
-    )
-    # The thread that is pulled into the scabbard: long at first, and gone at the hilt.
-    way = HILT - (at if thread_from is None else v.at(*thread_from, depth))
-    length = float(np.linalg.norm(way)) + long * 0.4
-    x = way / np.linalg.norm(way)
-    y = -v.fwd - x * (-v.fwd @ x)
-    y /= np.linalg.norm(y)
-    turn = np.stack([x, y, np.cross(x, y)], 1)
-    a, b = out + 0.10, out + 0.52
-    mesh(
-        f"{name}_thread",
-        a,
-        b,
-        {"shape": "plane", "width": round(length, 3), "height": round(length * 0.075, 3)},
-        {"generator": "rift", "resolution": 512},
-        VOID,
-        HILT - x * length / 2,
-        turn,
-        2.0,
-        seed=11,
-        opacity=keys(a, b, [[a, 0], [a + 0.05, 1], [b - 0.02, 1], [b, 0]]),
-        scale=keys(a, b, [[a, [0.8, 1, 0.9]], [a + 0.12, [1, 1, 1]], [b, [0.03, 1, 0.3], "in_quad"]]),
-        move=keys(
-            a, b, [[a, [-length * 0.1, 0, 0]], [a + 0.12, [0, 0, 0]], [b, [length / 2, 0, 0], "in_quad"]]
-        ),
-    )
+            {"shape": "lens", "segments": 28, **size} if window else {"shape": "plane", **size},
+            texture,
+            pal,
+            at + turn[:, 1] * n * 0.03,
+            turn,
+            bright,
+            seed=12 if part == "deep" else 11,
+            solid=part == "void",
+            window=window and (window[0], np.round(window[1], 3).tolist(), *window[2:]),
+            opacity=keys(open_, end, [[open_, 1], [end - 0.03, 1], [end, 0]]),
+            move=keys(open_, end, moves),
+            spin=keys(open_, end, spins),
+            scale=keys(open_, end, scales),
+        )
     sprite(
         f"{name}_swallowed",
-        b - 0.08,
-        b + 0.14,
+        end - 0.16,
+        end + 0.22,
         "flare",
-        1.6,
+        1.9,
         EMBER,
         HILT,
         3.0,
-        ((0, 0), (0.3, 1), (1, 0)),
-        ((0, 0.4), (0.3, 1), (1, 0.6)),
-        toward=0.6,
+        ((0, 0), (0.4, 1), (1, 0, "out_quad")),
+        ((0, 0.3), (0.4, 1, "out_quad"), (1, 0.5)),
+        toward=1.2,
     )
 
 
 rift("rift_1", 0.30, 5.02, 0.67, (390, 109), 156, 66, 9.5)
-rift("rift_2", 1.63, 5.62, 2.0, (198, 121), 258, -40, 13.5)
-rift("rift_3", 2.55, 5.34, 4.33, (445, 226), 235, -29, 15.0)
+rift("rift_2", 1.63, 5.62, 2.0, (198, 121), 258, -40, 13.5, near=-1)
+rift("rift_3", 2.55, 5.34, 4.33, (445, 226), 235, -29, 15.0, near=-1)
 rift("rift_4", 3.25, 5.98, 4.33, (0, 180), 250, 64, 14.0)
-rift("rift_5", 4.18, 6.62, 4.40, (270, 44), 760, 7.5, 12.0, thin=0.155, thread_from=(-10, 20))
+rift("rift_5", 4.18, 6.62, 4.40, (270, 44), 760, 7.5, 12.0, thin=0.155, near=1, lean=-16)
 
 # ------------------------------------------------------------------------------------- 7.67 s: the sword is drawn, a slash
 sprite(
@@ -414,13 +469,17 @@ v0 = view(FRONT, 8.2, True)
 slash_turn = flat(v0, 35)
 
 
-def crescent(name, start, end, radius, width, angle, turn, places, opacity, scale, seed):
+def crescent(name, start, end, radius, width, angle, turn, places, opacity, scale, seed, sweep=None):
     """An arc whose tips have their middle at the given places: (time, x, y, depth, camera)."""
     deep = radius * math.cos(
         math.radians(angle / 2)
     )  # from the center of the circle to the line between both tips
     world = [(t, v.at(x, y, d) + turn[:, 2] * deep) for t, x, y, d, v in places]
     first = world[0][1]
+    if sweep:
+        extra = {"sweep": keys(start, end, sweep)}
+    else:
+        extra = {}
     mesh(
         name,
         start,
@@ -441,11 +500,14 @@ def crescent(name, start, end, radius, width, angle, turn, places, opacity, scal
         opacity=keys(start, end, opacity),
         scale=keys(start, end, scale),
         move=keys(start, end, [[t, turn.T @ (w - first)] for t, w in world]),
+        **extra,
     )
 
 
 def fly(points, camera, front):
-    return [(t, x, y, d, view(camera, t, front)) for t, x, y, d in points]
+    """Smooth flight through the given places of the picture."""
+    times = moments_of(points[0][0], points[-1][0])
+    return [(t, *flow(points, t), view(camera, t, front)) for t in times]
 
 
 crescent(
@@ -458,8 +520,8 @@ crescent(
     slash_turn,
     fly(
         [
-            (7.70, 170, 50, 14),
-            (7.80, 235, 55, 14),
+            (7.70, 214, 120, 14),
+            (7.80, 235, 62, 14),
             (8.0, 270, 90, 16.5),
             (8.2, 250, 168, 16.5),
             (8.4, 288, 182, 13.5),
@@ -470,7 +532,7 @@ crescent(
         True,
     ),
     [[7.70, 0.9], [7.76, 1], [8.60, 1], [8.66, 0]],
-    [[7.70, [0.3, 1, 0.7]], [7.80, [0.92, 1, 0.96], "out_quad"], [8.0, [1, 1, 1]], [8.66, [1.05, 1, 1.05]]],
+    [[t, flow([(7.70, 0.25), (7.80, 0.84), (8.0, 1.0), (8.66, 1.06)], t)] for t in moments_of(7.70, 8.66)],
     21,
 )
 for n, (x, y, d, size, turn_) in enumerate(
@@ -576,7 +638,10 @@ WIDE = 21.0
 
 
 def opened(t):
-    return float(np.interp(t, [o[0] for o in OPEN], [o[1] for o in OPEN]))
+    return flow(OPEN, t)
+
+
+SMOOTH = [(float(t), round(opened(t), 4)) for t in moments_of(OPEN[0][0], OPEN[-1][0], 30)]
 
 
 def bottom(x):
@@ -592,55 +657,101 @@ def project(p):
 
 
 middle = (start_ + stop_) / 2
+
+
+def rise(p):
+    """How much farther than in the middle of the picture the cut opens at p. It is as wide everywhere in the picture."""
+    return project(p)[2] / project(bottom(238))[2]
+
+
+RISE0, RISE1 = rise(start_), rise(stop_)
+
+
+def lifted(p, w):
+    """The place on the upper edge above p."""
+    return p + up * w * rise(p)
+
+
+def upper_edge(name, thick, toward, share, opacity, bright=2.2):
+    """The burning upper edge, or the first `share` of it. `toward` draws it closer to the camera, at the same place of the picture."""
+    long = LONG * share * toward
+    turns, moves_, times = [], [], moments_of(O1, O2, 30)
+    at = None
+    for t in times:
+        eye = view(BACK, t).eye if toward < 1 else cam.eye
+        a, b = (eye + (lifted(q, opened(t)) + face * 0.36 - eye) * toward for q in (start_, start_ + along * LONG * share))
+        at = (a + b) / 2 if at is None else at
+        d = cut_turn.T @ (b - a)
+        turns.append([t, math.degrees(math.atan2(-d[2], d[0]))])
+        moves_.append([t, cut_turn.T @ ((a + b) / 2 - at)])
+    mesh(
+        name,
+        O1,
+        O2,
+        {"shape": "plane", "width": round(long * 1.02, 3), "height": round(thick * toward, 4)},
+        {"generator": "streak", "resolution": 128},
+        LINE,
+        at,
+        cut_turn,
+        bright,
+        opacity=keys(O1, O2, opacity),
+        spin=keys(O1, O2, turns),
+        move=keys(O1, O2, moves_),
+    )
+
+
+WALLS = [[-LONG / 2, 0], [LONG / 2, 0], [LONG / 2, -WIDE * RISE1], [-LONG / 2, -WIDE * RISE0]]
+HIGH = WIDE * max(RISE0, RISE1)
 O1, O2 = OPEN[0][0], OPEN[-1][0]
-mesh(
-    "cut_wall",
-    O1,
-    O2,
-    {"shape": "plane", "width": round(LONG, 3), "height": WIDE},
-    black("abyss", 1024, 1.6),
-    WALL,
-    middle,
-    cut_turn,
-    1.0,
-    seed=31,
-    opacity=[[0, 1]],
-    scale=keys(O1, O2, [[t, [1, 1, w / WIDE]] for t, w in OPEN]),
-    move=keys(O1, O2, [[t, [0, 0, -w / 2]] for t, w in OPEN]),
-)
+CUT = {
+    "opacity": [[0, 1]],
+    "scale": keys(O1, O2, [[t, [1, 1, w / WIDE]] for t, w in SMOOTH]),
+}
+for n, (part, texture, pal, bright, solid, window) in enumerate(
+    (
+        ("void", black("nebula", 1024), WALL, 1.6, True, (46.0, (74.0, 50.0), "world", (-3.5, 1.6), 0)),
+        ("smoke", {"generator": "smolder", "resolution": 1024}, ASH, 1.2, False, (24.0, 44.0, "world", (4.5, 2.2), 0)),
+        ("deepest", {"generator": "jaws", "resolution": 1024}, GORE, 1.0, False, (12.0, (52.0, HIGH * 2), "shape")),
+        ("deep", {"generator": "jaws", "resolution": 1024}, THROAT, 1.8, False, (6.0, (40.0, HIGH * 2), "shape")),
+        ("jaws", {"generator": "jaws", "resolution": 1024}, STONE, 2.0, False, (2.6, (31.0, HIGH * 2), "shape")),
+    )
+):
+    mesh(
+        f"cut_{part}",
+        O1,
+        O2,
+        {"shape": "quad", "corners": np.round(WALLS, 3).tolist(), "segments": 24},
+        texture,
+        pal,
+        middle + face * n * 0.04,
+        cut_turn,
+        bright,
+        seed={"deep": 33, "deepest": 35}.get(part, 31),
+        solid=solid,
+        window=window,
+        **CUT,
+    )
 beam(
     "cut_edge_low",
     11.05,
     18.45,
-    start_,
-    stop_,
-    0.8,
+    start_ + face * 0.36,
+    stop_ + face * 0.36,
+    0.9,
     face,
     LINE,
     3.0,
     [[11.05, 0], [11.15, 0.9], [17.4, 0.9], [17.6, 1], [18.0, 0.8], [18.45, 0]],
     [[11.05, 1, 0.7], [11.3, 1, 1], [17.9, 1, 1], [18.45, 1, 0.25]],
 )
-beam(
-    "cut_edge_high",
-    O1,
-    O2,
-    start_ + face * 0.05,
-    stop_ + face * 0.05,
-    0.6,
-    face,
-    LINE,
-    2.2,
-    [[O1, 0], [O1 + 0.08, 0.8], [O2 - 0.1, 1], [O2, 0]],
-    move=[(t, up * w) for t, w in OPEN],
-)
+upper_edge("cut_edge_high", 0.6, 1.0, 1.0, [[O1, 0], [O1 + 0.08, 0.8], [O2 - 0.1, 1], [O2, 0]])
 beam(
     "line_sky",
     9.52,
     11.35,
     start_,
     stop_,
-    0.24,
+    0.42,
     face,
     dict(LINE, primary="#FFFFFF", shadow="#FFD0C8"),
     3.0,
@@ -656,7 +767,7 @@ GL, GW = 40.0, 26.0
 def heading(t):
     """Direction of the torn edge on the ground, from the camera to the point where the cut leaves the ground."""
     share = float(np.clip((opened(t) - 2.8) / 4.5, 0, 1))
-    d = kink - (cam.ground(0, 372) * (1 - share) + cam.ground(84, 358) * share)
+    d = kink - (cam.ground(0, 361.5) * (1 - share) + cam.ground(84, 358) * share)
     return d / np.linalg.norm(d)
 
 
@@ -667,7 +778,7 @@ def torn(t):
 
 run = heading(0)
 ground_turn = np.stack([run, [0, 1, 0], np.cross(run, [0, 1, 0])], 1)
-moments = sorted({o[0] for o in OPEN} | {12.7, 12.75, 12.8, 12.9, 13.0, 17.46})
+moments = sorted({o[0] for o in SMOOTH} | {12.8, 17.46})
 
 
 def aside(t):
@@ -684,45 +795,70 @@ def lies(t, extra=0.0):
 
 base_ = lies(0)[0]
 # The torn ground leans toward the camera around its glowing edge, or it would be too thin a line from so low.
-DEEP = {"primary": "#1C0428", "secondary": "#8A0818", "core": "#FF9A78", "shadow": "#030005"}
 LEAN = math.radians(24)
 
 
-def torn_ground(name, start, end, reference):
+def ceiling(v, t):
+    """The plane through the eye and the upper edge of the cut. The world above it is the one that has slipped."""
+    a, b = lifted(start_, opened(t)) - v.eye, lifted(stop_, opened(t)) - v.eye
+    n = np.cross(a, b)
+    return n / np.linalg.norm(n)
+
+
+def torn_ground(name, start, end, reference, parts):
+    """The hole in the ground: from its glowing edge up to where the picture shows the upper edge of the cut."""
     x = heading(reference)
     s = np.cross([0, 1, 0], x) * math.cos(LEAN) + np.array([0, math.sin(LEAN), 0])
     turn = np.stack([x, np.cross(-s, x), -s], 1)
+
+    def lies_at(t):
+        d = heading(t) - turn[:, 1] * (heading(t) @ turn[:, 1])  # the edge at that moment, within the leaning plane
+        d /= np.linalg.norm(d)
+        left, v = np.cross(turn[:, 1], d), view(BACK, t)
+        n = ceiling(v, t)
+        ends = [kink - d * GL, kink]
+        return d, [max(float(-((e - v.eye) @ n) / (left @ n)), 0.02) for e in ends]
+
+    _, wide = lies_at(reference)
+    full = sum(wide) / 2
+    corners = [[-GL / 2, 0], [GL / 2, 0], [GL / 2, -wide[1]], [-GL / 2, -wide[0]]]
     places, spins, scales = [], [], []
     for t in sorted({start, end} | {m for m in moments if start < m < end}):
-        d = heading(t) - turn[:, 1] * (
-            heading(t) @ turn[:, 1]
-        )  # the edge at that moment, within the leaning plane
-        d /= np.linalg.norm(d)
-        left = np.cross(turn[:, 1], d)
-        middle_ = kink - d * GL / 2 + left * torn(t) / 2 + [0, 0.05, 0]
-        places.append([t, turn.T @ (middle_ - base_)])
+        d, now = lies_at(t)
+        places.append([t, turn.T @ (kink - d * GL / 2 + [0, 0.05, 0] - base_)])
         spins.append([t, math.degrees(math.atan2(-(d @ turn[:, 2]), d @ turn[:, 0]))])
-        scales.append([t, [1, 1, torn(t) / GW]])
-    mesh(
-        name,
-        start,
-        end,
-        {"shape": "plane", "width": GL, "height": GW},
-        black("abyss", 1024, 0.8),
-        DEEP,
-        base_,
-        turn,
-        1.0,
-        seed=32,
-        opacity=[[0, 1]],
-        scale=keys(start, end, scales),
-        move=keys(start, end, places),
-        spin=keys(start, end, spins),
-    )
+        scales.append([t, [1, 1, sum(now) / 2 / full]])
+    for n, (part, texture, pal, bright, window) in enumerate(parts):
+        mesh(
+            f"{name}_{part}",
+            start,
+            end,
+            {"shape": "quad", "corners": np.round(corners, 3).tolist()},
+            texture,
+            pal,
+            base_ + turn[:, 1] * n * 0.05,
+            turn,
+            bright,
+            seed=31,
+            solid=part == "void",
+            window=window,
+            opacity=[[0, 1]],
+            scale=keys(start, end, scales),
+            move=keys(start, end, places),
+            spin=keys(start, end, spins),
+        )
 
 
-torn_ground("cut_ground_thin", O1, 12.80, 11.5)
-torn_ground("cut_ground", 12.80, 17.46, 14.0)
+HOLE = (
+    ("void", black("nebula", 1024), WALL, 1.5, (16.0, 34.0, "world", (-2.4, 1.2), 0)),
+    ("smoke", {"generator": "smolder", "resolution": 1024}, ASH, 1.2, (9.0, 20.0, "world", (2.0, 1.4), 0)),
+    ("teeth", {"generator": "jaws", "resolution": 1024}, STONE, 1.8, (1.4, (15.0, 9.0), "opening")),
+)
+torn_ground("ground_thin", O1, 12.80, 12.1, HOLE[:1])
+torn_ground("ground", 12.80, 17.46, 13.8, HOLE)
+# On its left the upper edge of the cut would run below the floor. That piece of it is drawn close to the camera.
+# It leaves when the arm comes, which it would cross.
+upper_edge("near_edge", 0.6, 0.2, 21 / LONG, [[O1, 0], [O1 + 0.08, 0.8], [13.62, 1], [13.85, 0], [O2, 0]])
 late = [11.05, *moments, 18.3]
 mesh(
     "ground_edge",
@@ -753,9 +889,9 @@ beam(
     "line_ground",
     9.7,
     11.35,
-    kink - run * GL + [0, 0.02, 0],
-    kink + [0, 0.02, 0],
-    0.07,
+    kink - run * GL + [0, 0.06, 0],
+    kink + [0, 0.06, 0],
+    0.20,
     np.array([0, 1.0, 0]),
     LINE,
     3.0,
@@ -770,11 +906,11 @@ for n, (p, q) in enumerate(
         q,
         start_ + face * 0.1,
         stop_ + face * 0.1,
-        2.4,
+        0.9,
         face,
         EMBER,
-        4.0,
-        [[p, 0], [p + 0.04, 1], [p + 0.18, 1], [q, 0]],
+        2.4,
+        [[p, 0], [p + 0.04, 0.8], [p + 0.14, 0.7], [q, 0]],
     )
 
 for n, t in enumerate((11.32, 11.98, 17.42)):  # sparks fly where the cut meets the ground
@@ -785,17 +921,18 @@ for n, t in enumerate((11.32, 11.98, 17.42)):  # sparks fly where the cut meets 
         EMBER,
         cam.at(90, 300, 11),
         3.5,
-        gen="streak",
+        gen="glow",
         velocity=[8, 22],
         direction=(run * -0.4 + np.array([0, 0.5, 0]) + cam.right * 0.8).round(3).tolist(),
         spread=28,
         gravity=26,
         drag=0.6,
-        size=[0.10, 0.45],
+        size=[0.5, 1.5],
         lifetime=[0.25, 0.7],
         spawn_radius=1.8,
         emit_duration=0.3,
         spin=60,
+        scale=((0, (1, 0.07, 1)), (1, (0.25, 0.03, 1))),
     )
 
 # Splinters stand along the lower edge and in the torn ground.
@@ -819,9 +956,35 @@ for n in range(3):
     )
 
 # --------------------------------------------------------------------------------------------- 12.6 s: something looks out
+# Broken rock floats out of the cut toward the viewer, at many distances.
+for n, (x, lift_, out, size, count, s) in enumerate(
+    [(120, 2.0, 1.5, (0.5, 1.3), 12, 12.9), (270, 3.5, 3.0, (0.6, 1.9), 14, 13.0), (400, 5.0, 5.0, (0.8, 2.4), 12, 13.1)]
+):
+    particles(
+        f"rocks_{n + 1}",
+        s,
+        count,
+        ROCK,
+        bottom(x) + up * lift_ + face * out,
+        1.3,
+        geometry="shard",
+        gen="hide",
+        res=256,
+        size=list(size),
+        lifetime=[3.4, 4.3],
+        emit_duration=0.2,
+        spawn_radius=[3.0, 5.0, 8.0][n],
+        velocity=[0.3, 1.1],
+        direction=face.round(3).tolist(),
+        spread=50,
+        spin=50,
+        seed=70 + n,
+        opacity=((0, 1), (0.96, 1), (1, 0)),
+        scale=((0, 0.01), (0.08, 1, "out_back"), (0.9, 1), (1, 0.01)),
+    )
 heart = bottom(238)
 spot = float((heart - start_) @ along)
-V1, V2, DISC = 12.55, 17.62, 22.0
+V1, V2 = 12.55, 17.62
 
 
 def centered(w):
@@ -831,48 +994,41 @@ def centered(w):
     )
 
 
-SHIFT = {round(w, 2): centered(w) for w in {round(o[1], 2) for o in OPEN} | {1.0, 2.0}}
+SPREAD = [(w, centered(w)) for w in np.linspace(0, 22, 45)]
 
 
-def swirl(name, share, lift, spin, seed, pal, bright, strength):
-    pts = [(V1, 1.0)] + [o for o in OPEN if V1 <= o[0] <= V2]
+def swirl(name, depth, size, wide, lift, turn, seed, pal, bright, strength, walls=False):
+    """A vortex behind the cut. The edge of the opening cuts it off, and it turns without an end. `walls` makes the walls in front
+    of it instead, which those of the whole cut cannot be: what is see-through is drawn in the order of its middle."""
+    pts = [(V1, 1.0)] + [o for o in SMOOTH if V1 < o[0] < V2]
+    top = [WIDE / 2 - WIDE * 0.985 * rise(heart + along * (shift(12) + x)) for x in (wide / 2, -wide / 2)]
+    corners = [[-wide / 2, WIDE / 2], [wide / 2, WIDE / 2], [wide / 2, top[0]], [-wide / 2, top[1]]]
     mesh(
         name,
         V1,
         V2,
-        {"shape": "plane", "width": DISC, "height": DISC},
-        {"generator": "maelstrom", "resolution": 1024},
+        {"shape": "quad", "corners": np.round(corners, 3).tolist(), "segments": 8},
+        {"generator": "jaws" if walls else "maelstrom", "resolution": 1024},
         pal,
         heart + face * lift,
         cut_turn,
         bright,
         seed=seed,
+        window=(depth, (size, round(2 * (WIDE / 2 - min(top)), 3)), "shape") if walls else (depth, size, "opening", (0, 0), turn),
         opacity=keys(V1, V2, [[V1, 0], [13.0, strength * 0.9], [17.4, strength], [V2, 0]]),
-        scale=keys(V1, V2, [[t, round(max(w * share / DISC, 0.02), 4)] for t, w in pts]),
-        move=keys(V1, V2, [[t, [SHIFT[round(w, 2)], 0, -w * 0.5]] for t, w in pts]),
-        spin=keys(V1, V2, [[V1, 0], [V2, spin]]),
+        scale=keys(V1, V2, [[t, [1, 1, w / WIDE]] for t, w in pts]),
+        move=keys(V1, V2, [[t, [shift(w), 0, -w * 0.5]] for t, w in pts]),
     )
 
 
-swirl("maelstrom_back", 1.25, 0.25, 240, 51, FIRE | {"secondary": "#A00830"}, 1.6, 0.85)
-swirl("maelstrom", 1.2, 0.5, 420, 52, FIRE, 2.4, 1.0)
-sprite(
-    "heart",
-    12.9,
-    17.6,
-    "flare",
-    5.0,
-    FIRE | {"core": "#FFFFFF"},
-    heart + up * 4.2 + face * 1.0,
-    3.0,
-    ((0, 0), (0.1, 0.5), (0.4, 1), (0.9, 1), (1, 0)),
-    ((0, 0.3), (0.4, 0.8), (0.7, 1.3), (1, 0.4)),
-    [
-        [round((t - 12.9) / 4.7, 4), (up * (w * 0.5 - 4.2) + along * SHIFT[round(w, 2)]).round(3).tolist()]
-        for t, w in OPEN
-        if 12.9 <= t <= 17.6
-    ],
-)
+def shift(w):
+    return float(np.interp(w, *zip(*SPREAD)))
+
+
+swirl("maelstrom_back", 13.0, 60.0, 40.0, 0.24, 34, 51, FIRE | {"secondary": "#A00830", "core": "#8A0628"}, 1.4, 0.95)
+swirl("maelstrom", 5.0, 34.0, 28.0, 0.28, 62, 53, FIRE | {"secondary": "#B00A2C", "core": "#FF9AA0"}, 2.2, 0.95)
+swirl("maelstrom_walls", 2.6, 31.0, 40.0, 0.32, 0, 31, STONE, 2.0, 1.0, walls=True)
+
 
 
 def curve(curl, n=60):
@@ -904,10 +1060,10 @@ def horn(
     v = view(BACK, 14.6)
     root = None
     if edge:
-        w = opened(14.6) - 0.7 if edge == "high" else 0.6
+        w = opened(14.6)
         root = (
             min(
-                (start_ + along * k + up * w for k in np.linspace(0, LONG, 900)),
+                ((lifted(q, w) - up * 0.7 if edge == "high" else q + up * 0.6) for q in (start_ + along * k for k in np.linspace(0, LONG, 900))),
                 key=lambda p: abs(project(p)[0] - base[0]),
             )
             + face * 0.7
@@ -928,7 +1084,7 @@ def horn(
     dies = dies or end - 0.45
     pts = [(start, np.zeros(3))]
     if edge == "high":
-        pts += [(t, up * (w - opened(14.6))) for t, w in OPEN if start < t < 17.3]
+        pts += [(t, up * (w - opened(14.6)) * rise(root)) for t, w in SMOOTH if start < t < 17.3]
     last = up * (opened(14.6) * 0.0)
     fall = v.right * studs(want[0] * 0.5, depth) + np.array([0, studs(-want[1] * 0.35 - 14, depth), 0])
     pts += [(17.42 if edge == "high" else dies - 0.1, last), (dies, last * 0), (end, fall)]
@@ -961,13 +1117,15 @@ def horn(
                 [start + grow, 1, "smooth"],
                 [start + grow + 0.6, 0.96, "smooth"],
                 [start + grow + 1.4, 1.03, "smooth"],
-                [dies, 1],
-                [end, 0.05, "in_quad"],
+                [dies - 0.12, 1],
+                [end, 0.03, "out_quad"],
             ],
         ),
         move=keys(start, end, [[t, m.T @ p] for t, p in pts]),
     )
-    size = studs(thick * 3.4, depth)
+    if name.startswith("spike"):
+        return
+    size = studs(thick * 1.9, depth)
     sprite(
         f"{name}_burns",
         dies - 0.12,
@@ -975,8 +1133,8 @@ def horn(
         "glow",
         size,
         EMBER,
-        at + v.up * studs(want[1] * 0.15, depth),
-        3.5,
+        at,
+        2.6,
         ((0, 0), (0.25, 1), (0.8, 0.9), (1, 0)),
         ((0, 1), (1, 0.35)),
         [[0, [0, 0, 0]], [0.2, [0, 0, 0]], [1, fall.round(3).tolist()]],
@@ -1141,6 +1299,46 @@ for name, start, which, volume, pitch in (
     add(name, "sound", sound=which, start=start, volume=volume, pitch=pitch)
 
 
+# How the world above the cut has slipped: seconds, studs to the left, studs down, degrees that its horizon is lifted.
+# It follows the reference, where the left target jumps with every stroke and the horizon rises when the cut opens wide.
+SLIP = [
+    (11.30, 0, 0, 0), (11.37, 3.4, 1.2, 0), (11.55, 2.5, 0.9, 0), (11.92, 3.0, 1.1, 0), (12.03, 8.6, 3.3, 0), (12.25, 7.4, 2.8, 0),
+    (12.55, 8.4, 2.9, 0.1), (12.85, 11.0, 3.0, 1.5), (13.10, 14.0, 3.0, 3.3), (13.35, 13.4, 2.9, 3.6), (15.4, 14.0, 3.0, 3.6),
+    (16.3, 16.0, 3.2, 4.4), (17.34, 16.0, 3.2, 4.4), (17.45, 5.0, 1.6, 1.2), (17.58, 6.0, 2.0, 1.6), (17.76, 3.0, 1.2, 0.8),
+    (17.92, 0.6, 0.2, 0.1), (18.04, 0.0, 0.0, 0.0), (18.12, 0, 0, 0),
+]  # fmt: skip
+
+
+def tear():
+    """For WorldCut.luau: how the world above the cut is displaced, and where the upper edge of the cut is."""
+    side = np.cross(cam.fwd * [1, 0, 1], [0, 1, 0])
+    side /= np.linalg.norm(side)
+    rows = [[t, *flow(SLIP, t), opened(min(t, O2)) if t >= O1 else 0.05] for t in moments_of(SLIP[0][0], SLIP[-1][0], 60)]
+
+    def vector(v):
+        return "Vector3.new(" + ", ".join(f"{x:.4f}" for x in v) + ")"
+
+    return "\n".join(
+        (
+            "-- Written by make_effect.py; change that file instead.",
+            "return {",
+            f"\teye = {vector(cam.eye)}, -- the world above the cut turns around this point",
+            f"\tright = {vector(side)},",
+            f"\tfrom = {vector(start_)}, -- the lower edge of the cut",
+            f"\tto = {vector(stop_)},",
+            f"\tupFrom = {vector(up * RISE0)}, -- from the lower to the upper edge at both ends, for each stud that it is open",
+            f"\tupTo = {vector(up * RISE1)},",
+            f"\tkink = {vector([kink[0], FLOOR, kink[2]])}, -- where it meets the ground",
+            "\t-- time, how far the world above has slipped to the left and down, degrees that its horizon is lifted, width of the cut",
+            "\trows = {",
+            *("\t\t{ " + ", ".join(f"{x:.4f}" for x in r) + " }," for r in rows),
+            "\t},",
+            "}",
+            "",
+        )
+    )
+
+
 def plain(x):
     """Numbers of NumPy as ordinary ones, for the file."""
     if isinstance(x, dict):
@@ -1163,11 +1361,12 @@ def main() -> None:
         "layers": layers,
     }
     text = yaml.safe_dump(
-        plain(effect), sort_keys=False, width=170, default_flow_style=None, allow_unicode=True
+        plain(effect), sort_keys=False, width=100000, default_flow_style=None, allow_unicode=True
     )
     (OUT / "world_cut.sfx.yaml").write_text(
         "# Written by make_effect.py; change that file instead.\n" + text, "utf-8", newline="\n"
     )
+    (OUT.parent / "Tear.luau").write_text(tear(), "utf-8", newline="\n")
     print(len(layers), "layers")
 
 

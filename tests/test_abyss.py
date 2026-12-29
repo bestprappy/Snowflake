@@ -10,7 +10,7 @@ from snowflake_vfx.spec import Geometry, parse_effect
 GRAY = {"shadow": "#000000", "primary": "#6b6b6b", "secondary": "#bdbdbd", "core": "#ffffff"}
 
 
-@pytest.mark.parametrize("name", ["rift", "abyss", "maelstrom", "rend", "hide"])
+@pytest.mark.parametrize("name", ["rift", "abyss", "maelstrom", "rend", "hide", "smolder", "throat", "jaws"])
 def test_textures_are_clean_repeatable_and_have_contrast(name):
     first, again = (textures.generate(name, 96, 7, GRAY) for _ in range(2))
     np.testing.assert_array_equal(first, again)
@@ -41,3 +41,33 @@ def test_the_baseplate_stage_has_a_blue_sky_and_a_gray_floor():
     sky, floor = picture[1].mean(0), picture[-2].mean(0)
     assert sky[2] > sky[0] + 40
     assert np.ptp(floor) < 50 and np.ptp(floor) < np.ptp(sky)
+
+
+def test_flat_openings_face_up_and_carry_their_texture():
+    lens = mesh.lens(4, 2, 16)
+    corners = [[-3, 1], [4, 2], [2, -2], [-2, -1]]
+    turned = [[-x, z] for x, z in corners]
+    for m in (lens, mesh.quad(corners, 4), mesh.quad(turned, 4)):
+        a, b, c = (m.vertices[m.faces[:, i]] for i in range(3))
+        up = np.cross(b - a, c - a)
+        assert (up[:, 1] > 0).all() and np.allclose(up[:, [0, 2]], 0)
+    quad = mesh.quad(corners, 4)
+    for corner, uv in zip(corners, [[0, 1], [1, 1], [1, 0], [0, 0]], strict=True):
+        i = np.abs(quad.uvs - uv).sum(1).argmin()
+        np.testing.assert_allclose(quad.vertices[i, [0, 2]], corner)
+    assert np.ptp(lens.vertices[:, 0]) == pytest.approx(4)
+
+
+def test_a_deeper_picture_slides_more_behind_the_edge():
+    def seen(depth, eye):
+        layer = {"name": "a", "type": "mesh", "geometry": {"shape": "lens"}, "texture": {"resolution": 16},
+                 "transform": {"rotation": [90, 0, 0]}, "window": {"depth": depth, "size": 1000}}
+        r = render.Renderer(Result(parse_effect({"version": 1, "name": "w", "duration": 1, "layers": [layer]})).build, 32, 32)
+        r.eye = np.array(eye, float)
+        return next(iter(r.instances(0.1)))[1]
+
+    def shift(depth):
+        return np.abs(seen(depth, [1, 0, -10]) - seen(depth, [0, 0, -10])).max()
+
+    assert shift(0) == pytest.approx(0, abs=1e-9)  # on the surface itself nothing slides
+    assert 0 < shift(2) < shift(8)

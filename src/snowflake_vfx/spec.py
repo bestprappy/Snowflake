@@ -91,11 +91,12 @@ TextureKind = Literal[
     "crystal", "frost", "snowflake", "gradient", "bolt", "wisp", "rune", "streak",
     "ring", "void", "swirl", "clock", "hologram", "bubble", "crescent", "jellyfish", "flames",
     "strokes", "lash", "liquid", "lava", "matte", "water", "leaf", "bark", "brass", "dial", "gleam",
-    "rift", "abyss", "maelstrom", "rend", "hide",
+    "rift", "abyss", "maelstrom", "rend", "hide", "rim", "nebula", "shreds", "throat", "jaws",
+    "smolder",
 ]
 MaskKind = Literal["auto", "none", "slash", "radial", "band"]
 ShapeKind = Literal["arc", "ring", "cone", "cylinder", "plane", "crystal", "shard", "spikes", "contour", "shell", "bolt",
-                    "lash", "gear", "hand", "numeral", "horn"]
+                    "lash", "gear", "hand", "numeral", "horn", "lens", "quad"]
 
 
 BodyPart = Literal["root", "head", "torso", "left_hand", "right_hand", "left_foot", "right_foot"]
@@ -187,7 +188,7 @@ class Animation(Strict):
 
 
 class Geometry(Strict):
-    shape: ShapeKind = "plane"
+    shape: ShapeKind = Field("plane", description="lens is a flat opening with two pointed ends, as long as width")
     segments: Annotated[int, Field(ge=3, le=512)] = 32
     angle: Annotated[float, Field(gt=0, le=360)] = Field(120.0, description="Sweep of an arc, or how far a horn curls, in degrees")
     radius: Positive = 6.0
@@ -204,6 +205,9 @@ class Geometry(Strict):
     hole: Annotated[float, Field(ge=0, lt=1)] = Field(0.0, description="Hole of a gear, as a share of its radius")
     spokes: Annotated[int, Field(ge=0, le=16)] = Field(0, description="Spokes of a gear; 0 leaves it solid")
     number: Annotated[int, Field(ge=1, le=12)] = Field(12, description="A numeral shows this number in Roman letters")
+    corners: tuple[tuple[float, float], ...] | None = Field(None, min_length=4, max_length=4, description="Corners (x, z) of a flat quad "
+                                                            "in studs: lower left, lower right, upper right and upper left "
+                                                            "of its texture (up is -z)")
     max_triangles: Annotated[int, Field(ge=2, le=20000)] = Field(100, description="Limit for contour meshes")
     threshold: Annotated[float, Field(gt=0, lt=1)] = Field(0.06, description="Alpha cut-off for contour")
 
@@ -233,6 +237,19 @@ class GlowingLayer(LayerBase):
                                      "defaults, false turns the effect's own glow off for this layer")
 
 
+class Window(Strict):
+    """Turns a flat mesh into an opening. Its texture is seen through it, as if it lay some way behind."""
+    depth: NonNegative = Field(4.0, description="How far behind the opening the texture lies, in studs. It shifts against the edge "
+                               "when the camera moves, from both sides. Several layers with different depths make a room")
+    size: Positive | tuple[Positive, Positive] | None = Field(
+        None, description="Studs that one copy of the texture covers; it repeats. By default as large as the geometry")
+    hold: Literal["world", "opening", "shape"] = Field(
+        "world", description="What the texture stays with while the layer moves, turns and grows. world: it stays in its place, "
+        "and the opening passes over it. opening: it moves along. shape: it also grows along, like walls behind the edge")
+    drift: tuple[float, float] = Field((0.0, 0.0), description="Studs per second along X and Z, without an end")
+    turn: float = Field(0.0, description="Degrees per second around the middle, without an end")
+
+
 class MeshLayer(GlowingLayer):
     type: Literal["mesh"]
     geometry: Geometry = Geometry()
@@ -249,6 +266,14 @@ class MeshLayer(GlowingLayer):
     representation: Literal["auto", "mesh", "silhouette"] = Field(
         "auto", description="auto trims a plane to its texture silhouette when that saves enough area"
     )
+    window: Window | None = Field(None, description="Look through the mesh, into a depth behind it. For flat shapes: lens, plane, "
+                                  "arc, ring. Needs `Allow Mesh / Image APIs`; without it the texture lies on the surface")
+
+    @model_validator(mode="after")
+    def _clear_window(self):
+        if self.window and (self.sweep or self.animation.sweep or self.copies > 1):
+            raise ValueError("a window cannot have a sweep or copies")
+        return self
 
 
 class Flipbook(Strict):
@@ -582,7 +607,7 @@ class Effect(Strict):
     glow: Glow | bool = Field(False, description="Give every layer a glow, unless the layer sets its own")
     palette: Palette = Palette()
     mix: Mix = Field(Mix(), description="The soundtrack made from the sound layers with a design or recipe")
-    layers: Annotated[list[Layer], Field(min_length=1, max_length=128)]
+    layers: Annotated[list[Layer], Field(min_length=1, max_length=160)]
     budget: Budget = Budget()
     preview: Preview = Preview()
 

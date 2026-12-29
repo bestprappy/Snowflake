@@ -249,13 +249,15 @@ class Renderer:
                     continue
                 m = self.build.meshes[ir["mesh"]]
                 scale = np.array([curves.lookup(ir["scale"], t, 3, c) for c in range(3)])
-                base_pos = base_pos + base_rot @ self.moved(ir, t)
+                rest, base_pos = base_pos, base_pos + base_rot @ self.moved(ir, t)
                 rot = base_rot @ rotation(0, curves.lookup(ir["spin"], t), 0)
                 verts = ((m.mesh.vertices + m.center) * scale) @ rot.T + base_pos
                 uvs = m.mesh.uvs
                 if "sweep" in ir:
                     shift = 1 - 2 * curves.lookup(ir["sweep"], t)
                     uvs = np.stack([np.clip(uvs[:, 0] + shift, 0, 1), uvs[:, 1]], 1)
+                if "window" in ir:
+                    uvs = self.through(ir, t, scale, verts, uvs, base_rot, rest, rot, base_pos)
                 opacity = curves.lookup(ir["opacity"], t)
                 yield (verts, uvs, m.mesh.faces, self.skin(ir, opacity), tint, opacity, gain, m.mesh.normals @ rot.T)
                 continue
@@ -286,6 +288,24 @@ class Renderer:
                     u1, v1 = u0 + 1 / tex.cols, v0 + 1 / tex.rows
                     yield (verts, np.array([[u0, v0], [u1, v0], [u1, v1], [u0, v1]]), np.array([[0, 1, 2], [0, 2, 3]]),
                            self.textures[ir["texture"]], tint, opacity, gain, None)
+
+    def through(self, ir, t, scale, verts, own, rest_turn, rest, turn, place) -> np.ndarray:
+        """Where the lines of sight through each vertex meet the picture behind a window. Mirrors `lookThrough` in Runtime.luau."""
+        w = ir["window"]
+        axes, at = (rest_turn, rest) if w["hold"] == "world" else (turn, place)
+        p, eye = (verts - at) @ axes, (self.eye - at) @ axes
+        hit = (p - eye) * (w["depth"] / np.maximum(np.abs(eye[1] - p[:, 1]), 0.01))[:, None]
+        if w["hold"] == "shape":  # its own coordinates, which follow the edges of the mesh
+            hit[:, [0, 2]] += (own - 0.5) * w["extent"] * scale[[0, 2]]
+        else:
+            hit += p
+        age, size = t * ir["life"], np.array(w["size"], float)
+        if w["hold"] == "shape":
+            size = size * np.maximum(scale[[0, 2]], 0.001)
+        c, s = math.cos(w["turn"] * age), math.sin(w["turn"] * age)
+        uv = np.stack([(hit[:, 0] * c - hit[:, 2] * s - w["drift"][0] * age) / size[0],
+                       (hit[:, 0] * s + hit[:, 2] * c - w["drift"][1] * age) / size[1]], 1) + 0.5
+        return uv - np.floor(uv[0])
 
     def facing(self, center: np.ndarray, width: float, height: float, angle: float, toward: float) -> np.ndarray:
         """The corners of a sprite that faces the camera."""
@@ -450,6 +470,7 @@ class Renderer:
         verts, uvs, faces, normals = self._clip(verts, uvs, faces, normals)
         p = self.project(verts)
         th, tw = tex[0].shape[:2]
+        repeats = uvs.min() < -1e-3 or uvs.max() > 1.001  # as seen through a window
         order = np.argsort(-p[faces, 2].mean(1))
         for f in faces[order]:
             a, b, c = p[f]
@@ -484,7 +505,7 @@ class Renderer:
             e1, e2 = uvs[f[1]] - uvs[f[0]], uvs[f[2]] - uvs[f[0]]
             texels = abs(e1[0] * e2[1] - e1[1] * e2[0]) * tw * th / abs(det)
             level = tex[min(max(round(math.log2(max(texels, 1e-9)) / 2), 0), len(tex) - 1)]
-            px = _sample(level, uv[:, 0] * level.shape[1] - 0.5, uv[:, 1] * level.shape[0] - 0.5)
+            px = _sample(level, uv[:, 0] * level.shape[1] - 0.5, uv[:, 1] * level.shape[0] - 0.5, repeats)
             shade = 1.0
             if normals is not None:
                 n = normals[f].mean(0)
@@ -568,8 +589,14 @@ def _mipmaps(tex: np.ndarray) -> list[np.ndarray]:
     return levels
 
 
-def _sample(tex: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+def _sample(tex: np.ndarray, x: np.ndarray, y: np.ndarray, repeats: bool = False) -> np.ndarray:
     h, w = tex.shape[:2]
+    if repeats:
+        xi, yi = np.floor(x).astype(np.int32), np.floor(y).astype(np.int32)
+        fx, fy = (x - xi)[:, None], (y - yi)[:, None]
+        x0, x1, y0, y1 = xi % w, (xi + 1) % w, yi % h, (yi + 1) % h
+        return ((tex[y0, x0] * (1 - fx) + tex[y0, x1] * fx) * (1 - fy)
+                + (tex[y1, x0] * (1 - fx) + tex[y1, x1] * fx) * fy).astype(np.float32)
     x, y = np.clip(x, 0, w - 1.001), np.clip(y, 0, h - 1.001)
     xi, yi = x.astype(np.int32), y.astype(np.int32)
     fx, fy = (x - xi)[:, None], (y - yi)[:, None]

@@ -41,10 +41,13 @@ class Mesh:
     def triangles(self) -> int:
         return len(self.faces)
 
+    def triangle_areas(self) -> np.ndarray:
+        a, b, c = (self.vertices[self.faces[:, i]] for i in range(3))
+        return np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2
+
     @property
     def area(self) -> float:
-        a, b, c = (self.vertices[self.faces[:, i]] for i in range(3))
-        return float(np.linalg.norm(np.cross(b - a, c - a), axis=1).sum() / 2)
+        return float(self.triangle_areas().sum())
 
     def centered(self) -> tuple[Mesh, np.ndarray]:
         """Mesh moved so its bounding box is centered, as a MeshPart expects, and the removed offset."""
@@ -121,6 +124,45 @@ def plane(width=4.0, height: float | None = None) -> Mesh:
     w, h = width / 2, (height or width) / 2
     return Mesh([[-w, 0, -h], [w, 0, -h], [w, 0, h], [-w, 0, h]],
                 [[0, 0], [1, 0], [1, 1], [0, 1]], [[0, 3, 2], [0, 2, 1]])
+
+
+def lens_half(x: np.ndarray) -> np.ndarray:
+    """Half the height of a lens at x, from -1 to 1, as two rows: above and below its middle line, at most about 0.8.
+
+    One side is fullest left of the middle and the other right of it, so that it looks cut and not drawn.
+    """
+    x = np.asarray(x, float)
+    return 0.80 * np.clip(1 - x**2, 0, 1) ** 1.2 * np.stack([1 - 0.22 * x, 1 + 0.22 * x])
+
+
+def lens(width=4.0, height=1.5, segments=32) -> Mesh:
+    """A flat opening with two pointed ends, facing up. Its texture lies on it as on a plane of the same size."""
+    x = -np.cos(np.linspace(0, np.pi, segments + 1))  # closer together at the ends, where it bends most
+    up, down = lens_half(x)
+    top = np.stack([x * width / 2, np.zeros_like(x), -up * height / 2], 1)
+    bottom = np.stack([x * width / 2, np.zeros_like(x), down * height / 2], 1)
+    vertices = np.concatenate([top, bottom])
+    i, n = np.arange(segments), segments + 1
+    faces = np.concatenate([np.stack([i, i + n, i + 1], 1), np.stack([i + 1, i + n, i + n + 1], 1)])
+    m = Mesh(vertices, np.stack([vertices[:, 0] / width + 0.5, vertices[:, 2] / height + 0.5], 1), faces)
+    used, faces = np.unique(m.faces[m.triangle_areas() > 1e-9], return_inverse=True)  # both ends are one point
+    return Mesh(m.vertices[used], m.uvs[used], faces.reshape(-1, 3))
+
+
+def quad(corners, segments: int = 8) -> Mesh:
+    """Any four-sided flat surface, facing up. The first two corners are the lower edge of its texture (left, right) and the
+    other two the upper one (right, left). It is divided from left to right, so that the texture follows both edges."""
+    a, b, c, d = np.array(corners, float)
+    t = np.linspace(0, 1, segments + 1)[:, None]
+    low, high = a + (b - a) * t, d + (c - d) * t
+    flat = np.concatenate([low, high])
+    n, i = segments + 1, np.arange(segments)
+    faces = np.concatenate([np.stack([i, i + 1, n + i + 1], 1), np.stack([i, n + i + 1, n + i], 1)])
+    (ax, az), (bx, bz), (cx, cz) = low[0], low[1], high[1]
+    if (bz - az) * (cx - ax) - (bx - ax) * (cz - az) < 0:  # so that it faces up
+        faces = faces[:, ::-1]
+    uvs = np.concatenate([np.hstack([t, np.ones_like(t)]), np.hstack([t, np.zeros_like(t)])])
+    return Mesh(np.stack([flat[:, 0], np.zeros(2 * n), flat[:, 1]], 1), uvs, faces)
 
 
 def crystal(radius=0.5, height=2.0, sides=5, shoulder=0.72, rng: np.random.Generator | None = None) -> Mesh:
@@ -567,6 +609,10 @@ def build(g: Geometry, seed: int, alpha: np.ndarray | None = None,
         return lash(r, h or r * 2, top, g.bulge, g.twist, g.width or 0.6, g.segments, rng), None
     if g.shape == "horn":
         return horn(r, h or r * 6, g.top_radius or 0.0, g.angle, g.segments, rng, rough=g.rough), None
+    if g.shape == "quad" and g.corners:
+        return quad(g.corners, g.segments), None
+    if g.shape == "lens":
+        return lens(g.width or r * 2, h or r * 0.6, g.segments), None
     if g.shape == "gear":
         return gear(r, h or r * 0.12, g.teeth, g.hole, g.spokes, g.segments), None
     if g.shape == "hand":

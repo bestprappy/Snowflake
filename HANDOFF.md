@@ -69,11 +69,26 @@ mesh, texture, cache and Roblox modules free of effect-specific code where that 
   turns the scene so that the sun stands at its left, and gives everything back at the end.
 - `python install.py Testing` installs it, without uploading or saving. `require(ReplicatedStorage.WorldCut).play({ pause = 14.6 })`
   holds one moment. `python texture_sheet.py` draws all textures with their use; the owner wants to see them with every effect.
-- The effect has 128 layers, the most the format allows. It uses more than half of the editable memory of a playtest, so two copies
+- **Offset world.** From the cut until it closes, the real floor is hidden locally and two halves with its material and squares take its
+  place: a wedge on its side and two blocks each, clipped by the plane through the eye and the upper edge of the cut. The half above, its
+  horizon and one target are displaced by the rows of `Tear.luau`, which `make_effect.py` also writes. Sky and clouds cannot slip:
+  Roblox has no way to bend the picture on the screen. EditableMesh sheets were tried for the floor and lost its squares.
+- **Depth.** The rifts and the cut are stacks of flat layers with `window` (see `Window` in `spec.py`): each frame the texture is put where
+  the lines of sight from the camera meet a surface some studs behind the opening. `hold: shape` makes walls that follow the edge, `drift`
+  and `turn` never end. Shapes `lens` and `quad` were made for it; textures `rim nebula shreds throat jaws smolder` too. It needs
+  "Allow Mesh / Image APIs", or the windows look flat. Stones in front of the opening are ordinary `shard` particles.
+- See-through parts are drawn in the order of their centers, so a layer over the vortex needs the same center (`maelstrom_walls`).
+- `play` has an option `stepped(time)`, called when the camera has its final place. RenderStepped connections have no reliable order.
+- Bloom of the place is off during the film: at low graphics levels it turned thin white edges into rows of blinking dots.
+- What is made ahead: textures, smoke, meshes and all paths. Computed live, because it depends on the camera: windows and the
+  offset floor. Measured in Studio on the owner's laptop on 2026-12-29: windows 0.35 ms on average and 1.5 ms at most per frame, the floor
+  0.1 and 0.4 ms, a whole step of the runtime 2.3 ms at most; about 60 frames per second for the whole film. Not measured on a phone.
+- The effect has 152 of at most 160 layers. It uses more than half of the editable memory of a playtest, so two copies
   cannot be loaded at once; the picker frees one effect before it loads the next.
 - Dark meshes in the sun turned gray: the sun's highlight on a plastic surface. A material with `metalness: 1, roughness: 0`,
   and `Lighting.EnvironmentSpecularScale = 0` during the film, keep them black.
-- Different from the reference: the claw is simpler, the flames in the wall are smaller, and the wall is a flat picture.
+- Different from the reference: the arm and claw are bluer and shaped differently, the slash has no hooks at its tips, and the clouds do
+  not slip along the cut. The owner has not judged the version of 13:30 (Bangkok) on 2026-12-29 yet.
 - The place on 2026-12-29: the old key scripts (`SnowflakePreview`, `FrostboundController`, `FighterDuelController`) are disabled, not
   deleted; the stage of the ice bow waits in `ReplicatedStorage.EffectStages`. The place was not saved by the AI.
 - To add an effect to the menu, add a line to `EffectList.luau`. A Snowflake module that is not listed appears by itself.

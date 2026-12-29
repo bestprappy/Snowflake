@@ -341,7 +341,7 @@ class Compiler:
         seed = self.seed(layer.name) if g.shape in ("crystal", "shard", "spikes", "bolt", "lash") else 0
         key: list[Any] = [g.model_dump(exclude_defaults=True), seed, *([margin] if any(margin) else [])]
         try:
-            if g.shape == "plane" and layer.representation != "mesh":
+            if g.shape == "plane" and layer.representation != "mesh" and not layer.window:
                 flat, report = mesh.contour(alpha, g.width or g.radius * 2, g.height, g.threshold, g.max_triangles)
                 saved = 1 - report.area_ratio
                 if layer.representation == "silhouette" or (saved >= 0.2 and report.coverage >= 0.995):
@@ -377,6 +377,12 @@ class Compiler:
             out["solid"] = True
         if tex_id in self.maps:
             out["maps"] = self.maps[tex_id]
+        if layer.window:
+            w, (wide, _, deep) = layer.window, np.ptp(m.vertices, axis=0)
+            size = w.size if isinstance(w.size, tuple) else (w.size, w.size) if w.size else (max(wide, 0.01), max(deep, 0.01))
+            out["window"] = {"depth": w.depth, "size": [round(float(s), 4) for s in size], "hold": w.hold,
+                             "extent": [round(float(wide), 4), round(float(deep), 4)],
+                             "drift": list(w.drift), "turn": round(math.radians(w.turn), 6)}
         if layer.copies > 1:
             return self.copied(layer, out)
         if glow and not halo:
