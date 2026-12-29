@@ -777,7 +777,6 @@ line_before()
 
 # On the ground the edge goes on where the picture shows the straight line of the cut, from wherever the camera is.
 kink = start_ + along * ((FLOOR - start_[1]) / along[1])  # where the cut meets the ground
-GL = 40.0
 
 
 def sight(t):
@@ -794,6 +793,8 @@ def heading(t):
 
 
 run = heading(13.2)
+nearest = view(BACK, 14.6)  # the strips on the ground end a little in front of the camera where it is closest, not behind it
+GL = float((kink - nearest.eye) @ nearest.fwd - 3.0) / float(run @ nearest.fwd)
 ground_turn = np.stack([run, [0, 1, 0], np.cross(run, [0, 1, 0])], 1)
 moments = sorted({o[0] for o in SMOOTH} | {12.8, 17.46})
 
