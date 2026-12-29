@@ -70,7 +70,7 @@ if __name__ == "__main__":
         command = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "{}x{}".format(*SIZE), "-r", str(fps), "-i", "-",
                    "-c:v", "libx264", "-crf", "17", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)]
         with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
-            with ProcessPoolExecutor(4, initializer=begin) as pool:
+            with ProcessPoolExecutor(2, initializer=begin) as pool:
                 for image in pool.map(picture, times, chunksize=4):
                     encoder.stdin.write(image.tobytes())
             encoder.stdin.close()

@@ -267,6 +267,25 @@ snowflake render finale --video --fps 30
 - `preview: { stage: meadow, arm: [...] }` gives `render` a colorful place and a figure that raises its arm. In the game,
   your own world and animation take their place.
 
+### Holes with a depth
+
+```
+snowflake new tear --template torn_portal
+```
+
+[`torn_portal`](src/snowflake_vfx/templates/torn_portal.sfx.yaml) tears the air open, breaks the floor and reaches for
+somebody. It is made of these pieces:
+
+- `shape: tube` draws thick lines along `strands`, and `shape: strip` draws them flat. All strands of a layer are one mesh.
+  `rough` makes them uneven, a radius for each point lets them end in a tip.
+- `shape: polygon` fills any `outline`. With `width` it is only a band along the inside of the edge.
+- `window: { depth: 6 }` shows the texture of a flat mesh as if it lay that far behind it. Several layers with different
+  depths make a room. `mask: outside` keeps only what lies outside the outline, such as the walls of a pit.
+- The textures `fibers`, `starfield`, `cloudbank` and `shaft`.
+- `preview: { target: [x, y, z] }` gives `render` a second figure, for effects that reach for somebody.
+
+A window needs `Allow Mesh / Image APIs`; without it, its picture lies flat on the surface.
+
 ### Join effects
 
 ```
