@@ -270,6 +270,8 @@ def scaled(layer: Any, k: float) -> Any:
         return layer
 
     def grow(v: Any) -> Any:
+        if isinstance(v, list):
+            return [grow(x) for x in v]
         return None if v is None else tuple(grow(x) for x in v) if isinstance(v, tuple) else v * k
 
     def track(keys: Any) -> Any:
@@ -282,7 +284,10 @@ def scaled(layer: Any, k: float) -> Any:
         change["strength"] = min(change["strength"], 5.0)
     if layer.type == "mesh":
         g = layer.geometry
-        change["geometry"] = g.model_copy(update={f: grow(getattr(g, f)) for f in ("radius", "width", "height", "top_radius", "bulge", "corners")})
+        fields = ("radius", "width", "height", "top_radius", "bulge", "corners", "outline", "path", "sections")
+        change["geometry"] = g.model_copy(update={f: grow(getattr(g, f)) for f in fields})
+        if g.strands:
+            change["geometry"].strands = tuple(s.model_copy(update={"path": grow(s.path), "radius": grow(s.radius)}) for s in g.strands)
     if getattr(layer, "window", None):
         change["window"] = layer.window.model_copy(update={f: grow(getattr(layer.window, f)) for f in ("depth", "size", "drift")})
     if getattr(layer, "orbit", None):

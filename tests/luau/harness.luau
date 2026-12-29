@@ -566,6 +566,28 @@ for _ = 1, 3 do
 end
 local paused = next(stepped) ~= nil
 held.stop()
+if request.interrupt then
+	-- Played again while it still runs, and both stopped halfway.
+	local first = effect:play(origin)
+	for step in stepped do
+		step(request.interrupt)
+	end
+	local second = effect:play(origin)
+	for step in stepped do
+		step(0.1)
+	end
+	local folders = 0
+	for child in services.Workspace._children do
+		folders += if child.ClassName == "Folder" then 1 else 0
+	end
+	assert(folders == 2, "two playbacks do not share their parts")
+	first.stop()
+	second.stop()
+	assert(not next(stepped), "a stopped effect still runs")
+	for child in services.Workspace._children do
+		assert(child.ClassName ~= "Folder", "a stopped effect left something behind")
+	end
+end
 local idle = #effect.idle
 effect:destroy()
 print(serde.encode("json", {

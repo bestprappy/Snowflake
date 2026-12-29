@@ -46,7 +46,7 @@ def _bend(image: np.ndarray, by: np.ndarray) -> np.ndarray:
 
 
 def combine(size: int, layers: list[dict[str, Any]], mask_kind: str, intensity: float, solid: bool, contrast: float,
-            steps: int | None, dissolve: float, edge: float) -> tuple[np.ndarray, np.ndarray]:
+            steps: int | None, dissolve: float, edge: float, outline=None) -> tuple[np.ndarray, np.ndarray]:
     u, v = grid(size, size)
     base = alpha = None
     for layer in layers:
@@ -77,7 +77,7 @@ def combine(size: int, layers: list[dict[str, Any]], mask_kind: str, intensity: 
                      "min": np.minimum(base, 1 - a + lit)}[how]
             base = base + (mixed - base) * k
         base = np.clip(base, 0, 1)
-    alpha = alpha * mask(mask_kind, u, v, np.random.default_rng([layers[0].get("seed", 0), 2]))
+    alpha = alpha * mask(mask_kind, u, v, np.random.default_rng([layers[0].get("seed", 0), 2]), outline)
     if contrast != 1:
         base = np.clip((base - 0.5) * contrast + 0.5, 0, 1)
     if dissolve:

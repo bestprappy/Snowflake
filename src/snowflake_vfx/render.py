@@ -132,8 +132,10 @@ class Renderer:
             img = np.asarray(Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8)), np.float32) / 255
         lift = curves.lookup(self.arm, story / self.build.effect.duration) if self.arm else 0.0
         trees = scenery() if self.meadow and not self.plate else []
-        actor = self.body(story) if self.body else figure(lift, self.plate)
-        for lo, hi, color, turn, pivot in [*trees, *actor]:
+        people = list(self.body(story) if self.body else figure(lift, self.plate))
+        if goal := self.build.effect.preview.target:
+            people += [(np.add(lo, goal) - [0, GROUND, 0], np.add(hi, goal) - [0, GROUND, 0], *look) for lo, hi, *look in figure(0)]
+        for lo, hi, color, turn, pivot in [*trees, *people]:
             self._box(img, shown, rays, np.array(lo, float), np.array(hi, float), color, turn, pivot)
         self.nearest = float(self.depth.min())
         for ir in self.worlds:

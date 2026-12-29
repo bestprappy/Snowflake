@@ -140,6 +140,35 @@ An uncached run took about 17 s with GPU startup versus 7 s CPU. Masks, palette 
 recipes stay on CPU. This is offline 2D simulation. Studio Play verified Forge playback and cleanup.
 No upload. Commit d0adf8e. Next benchmark larger batches after kernel warmup.
 
+## Torn portal (branch `torn-portal`)
+
+A torn opening with a night behind it, a pit in the floor and spikes that grab a target. It is a separate effect, not a
+part of the world cut. `examples/torn_portal/make_effect.py` writes the template; change that file, not the YAML.
+
+- `look.py` draws it with the camera of the approved offline test, `compare.py` measures how far two versions are apart
+  at PC and phone size, `texture_sheet.py` draws all its textures. Start one process alone first, so that the texture
+  cache is filled, and use two at most: more ran out of memory here.
+- Meshes come from `strands.py`, textures from `torn.py`. Everything is baked. While it plays, Roblox moves, scales and
+  fades parts, plus one exception: the 6 window layers recalculate 192 UV points per frame from the camera.
+- 4,487 triangles, 37 meshes (41 parts), 15 textures, 1.95 MiB of texture memory (0.49 on mobile quality), 8 see-through mesh
+  layers, at most 23 particles. These are counted from the build, not measured in Roblox.
+- Smaller textures were kept only where the picture hardly changed. A smaller rim texture, smaller pit walls and fewer
+  sides on tubes, spikes and horns changed it visibly and were undone.
+- It is 1.5 times the offline test, whose figures were too small, so the night lies 2.7, 9 and 24 studs behind the opening.
+- The spikes are 40 in 8 meshes, not 70. They go to a fixed place beside the caster; they do not follow a target.
+- The light on the floor and on characters is a live `PointLight`. There is no sound.
+- `window` is the code of branch `world-cut` (there f07f540), without its `stepped` option.
+- Merging with `world-cut` conflicts in 7 files. Keep both sides: both add names to the same lists in `spec.py` and
+  `textures.py`, files to `cache.py`, and fields to scale in `project.py`. In `compiler.py` keep `window_size`, which also
+  measures polygons. In `render.py` keep both its `plate` and `preview.target`. Git does not warn about one more: `symbols.py`
+  (from `main`) and `abyss.py` (from `world-cut`) both register a texture named `rift`, and the one imported last silently
+  replaces the other. Rename one, and its uses in the effects and `scene.py`.
+- Not made: versions by distance or device. It would need several baked variants per layer, a choice of variant in the
+  runtime with some slack so that it does not flicker, and measurements on real devices to set the limits.
+- Tests on 2026-12-29: 393 of 394 passed in one full run (`-n 2`). The other one, the wear script test, split its log at every
+  dash and so failed in any folder with a dash in its name; it passes since the test was corrected. `ruff check .` passes.
+- Next: look at it in Studio (sorting of the see-through layers, the shift of the windows) and run `snowflake profile`.
+
 ## State
 
 | Part | State |
@@ -148,6 +177,7 @@ No upload. Commit d0adf8e. Next benchmark larger batches after kernel warmup.
 | Live preview, automatic updates, profile, publish | Works; tried in Roblox Studio 0.751 |
 | Glow, beams, trails, sound, camera shake, loops, auras | Automatic tests pass; Studio check in progress |
 | Cinematics (0.10): `camera` and `world` layers, `stops`, `solid`, `gear`/`hand`/`numeral`, `render --video`; template `last_second` | Automatic tests pass, looks right in `snowflake render`. Seen in Studio with `examples/fighter_duel`: `camera`, `solid`, `gear`. Not checked there: `world`, `stops`, `hand`, `numeral` |
+| Torn portal (branch `torn-portal`): `window`, `tube`/`strip`/`polygon` meshes, mask `outside`, `preview.target`; template `torn_portal` | Automatic tests pass, looks right in `snowflake render`; **not yet seen in Studio** |
 | Materials, curve presets, `animation.move`, `compose` | Work in Studio, except for the faults below |
 | Auras from parts (0.8): `shell`, `bolt`, `lash` meshes, `copies`, `toward_camera`, particle `flipbook`, `recolor` | Automatic tests pass, looks right in `snowflake render`; **not yet seen in Studio** |
 | Simulations (0.9): `simulation` layers, 42 of them, `simulations`, `simulate` | Automatic tests pass, looks right in `snowflake render`; **not yet seen in Studio** |

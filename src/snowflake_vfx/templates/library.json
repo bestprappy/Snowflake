@@ -151,5 +151,31 @@
       "mesh",
       "particles"
     ]
+  },
+  "torn_portal": {
+    "cost": {
+      "images": 15,
+      "overdraw_risk": "medium",
+      "peak_particles": 23,
+      "texture_mib": 1.9,
+      "triangles": 4487
+    },
+    "description": "A thick torn gate into the night breaks the floor, grabs a target with spikes and is sewn shut",
+    "layers": 46,
+    "loop": false,
+    "recipe": "b1098ca0d532f17c",
+    "seconds": 7.6,
+    "tags": [
+      "portal",
+      "dark",
+      "summon",
+      "purple"
+    ],
+    "types": [
+      "light",
+      "mesh",
+      "particles",
+      "sprite"
+    ]
   }
 }
