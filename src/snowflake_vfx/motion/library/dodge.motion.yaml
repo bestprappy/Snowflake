@@ -1,0 +1,36 @@
+version: 1
+name: dodge
+description: A quick low dash backward out of reach
+duration: 0.7
+
+poses:
+  ready:
+    root: {move: [0, -0.16, 0], turn: [-6, 0, 0]}
+    joints: {Waist: [-6, 0, 0], Neck: [10, 0, 0], RightShoulder: [34, 0, 10], LeftShoulder: [34, 0, -10], RightElbow: [60, 0, 0], LeftElbow: [60, 0, 0]}
+    left_foot: {at: [-0.6, 0, -0.5], yaw: 6}
+    right_foot: {at: [0.6, 0, 0.5], yaw: -20}
+  push:
+    based_on: ready
+    root: {move: [0, -0.46, 0.05], turn: [-20, 0, 0]}
+    joints: {Waist: [-16, 0, 0], Neck: [30, 0, 0], RightShoulder: [58, 0, 16], LeftShoulder: [58, 0, -16], RightElbow: [80, 0, 0], LeftElbow: [80, 0, 0]}
+  fly:
+    root: {move: [-0.24, 0.12, 0.62], turn: [14, 0, 0]}
+    joints: {Waist: [-16, 0, 0], Neck: [6, 0, 0], RightShoulder: [60, 0, 34], LeftShoulder: [70, 0, -34], RightElbow: [30, 0, 0], LeftElbow: [30, 0, 0]}
+    left_foot: {at: [-0.6, 0.45, -0.35], yaw: 6, pitch: 12}
+    right_foot: {at: [0.75, 0.35, 0.65], yaw: -20}
+  land:
+    root: {move: [-0.24, -0.38, 0.35], turn: [-14, 0, 0]}
+    joints: {Waist: [-18, 0, 0], Neck: [26, 0, 0], RightShoulder: [22, 0, 24], LeftShoulder: [44, 0, -24], RightElbow: [40, 0, 0], LeftElbow: [70, 0, 0]}
+    left_foot: {at: [-0.65, 0, -0.55], yaw: 6}
+    right_foot: {at: [0.7, 0, 0.95], yaw: -24}
+
+keys:
+- {time: 0, pose: ready}
+- {time: 0.1, pose: push}
+- {time: 0.24, pose: fly}
+- {time: 0.38, pose: land, hold: 0.04}
+- {time: 0.7, pose: ready}
+
+markers:
+- {name: Start, time: 0.12}
+- {name: Land, time: 0.38}

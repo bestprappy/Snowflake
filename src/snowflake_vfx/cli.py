@@ -1641,6 +1641,18 @@ def doctor(json_out: JsonFlag = False):
         say(f"{'found  ' if value else 'missing'}  {name:<18}{value or purpose}")
 
 
+def _add_animation() -> None:
+    """Its commands use this module, so they can only be added when everything above exists."""
+    from .model.commands import app as model_app
+    from .motion.commands import app as animation_app
+
+    app.add_typer(animation_app, name="animation")
+    app.add_typer(model_app, name="model")
+
+
+_add_animation()
+
+
 def main() -> None:
     # Windows consoles may use a legacy code page that cannot print the check mark.
     for stream in (sys.stdout, sys.stderr):

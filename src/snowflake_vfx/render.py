@@ -38,8 +38,9 @@ def _axis_angle(axis: np.ndarray, angle: float) -> np.ndarray:
 
 
 class Renderer:
-    def __init__(self, build: Build, width=640, height=360, camera: str | None = None):
+    def __init__(self, build: Build, width=640, height=360, camera: str | None = None, body=None):
         self.build, self.w, self.h = build, width, height
+        self.body = body  # an animated character: gives the boxes of the figure at a time
         preview = build.effect.preview
         if preview.framing and camera is None:
             eye, target, fov, _ = FRAMING[preview.framing]
@@ -52,7 +53,7 @@ class Renderer:
         self.worlds = [ir for ir in build.layers if ir["kind"] == "world"]
         self.arm = curves.sample(preview.arm) if preview.arm else None
         self.meadow = preview.stage == "meadow"
-        self.live = bool(self.shots or self.worlds or self.arm)
+        self.live = bool(self.shots or self.worlds or self.arm or body)
         self.opaque = set()
         lit = {ir["texture"]: build.textures[ir["maps"]["normal"]].rgba for ir in build.layers
                if "normal" in ir.get("maps", ())}
@@ -123,7 +124,7 @@ class Renderer:
         else:
             img = np.asarray(Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8)), np.float32) / 255
         lift = curves.lookup(self.arm, story / self.build.effect.duration) if self.arm else 0.0
-        for lo, hi, color, turn, pivot in [*(scenery() if self.meadow else []), *figure(lift)]:
+        for lo, hi, color, turn, pivot in [*(scenery() if self.meadow else []), *(self.body(story) if self.body else figure(lift))]:
             self._box(img, shown, rays, np.array(lo, float), np.array(hi, float), color, turn, pivot)
         self.nearest = float(self.depth.min())
         for ir in self.worlds:
@@ -166,7 +167,7 @@ class Renderer:
         if turn is not None:
             normal = normal @ turn.T
         light = np.clip(normal @ np.array([0.3, 0.9, 0.3]), 0, None)
-        if self.meadow:
+        if self.meadow or self.body:
             img[y0:y1, x0:x1][there] = np.array(color) * (0.55 + 0.5 * light)[:, None]
         else:
             img[y0:y1, x0:x1][there] = np.array([1, 1.12, 1.45]) * np.floor(38 + 22 * light)[:, None] / 255

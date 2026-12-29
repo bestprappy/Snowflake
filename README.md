@@ -119,6 +119,7 @@ from sweeping slashes. Sprites and flipbooks up to 40 studs become real `Particl
 | `texture generate` | One procedural texture |
 | `mesh generate`, `mesh from-texture` | One mesh; or cut a mesh to a texture's silhouette |
 | `simulations`, `simulate` | 42 simulations: water, cloth, breaking things, explosions, growth and more |
+| `animation ...` | Animate R15 characters and check every frame; see [Animations](#animations) |
 | `mcp` | Serve these commands to AI agents as tools |
 | `schema`, `codes`, `doctor` | Effect format, error codes, installed tools |
 
@@ -275,6 +276,113 @@ snowflake compose finisher slash fire_burst@0.4:0,0,-8*1.5
 
 This writes `finisher.sfx.yaml`, which plays `fire_burst` after 0.4 seconds, 8 studs ahead and 1.5 times as large. It
 refers to the other files instead of copying them, so a change to `slash` also changes `finisher`.
+
+### Animations
+
+```
+snowflake animation generate sword_slash --rig R15
+snowflake animation bake sword_slash
+snowflake animation preview sword_slash --key F
+```
+
+The last command opens a place in Studio where F plays the animation on your character, with its sword and its effect.
+Nothing is uploaded: Studio can play an animation that is not on Roblox yet.
+
+`snowflake animation list` shows the movements to start from: `sword_slash`, `heavy_slash`, `punch`, `cast`, `dodge`, `idle`,
+`walk`, `run` and `jump`. The file in `animations/<name>.motion.yaml` holds key poses. In a pose you say where the hands are,
+where the blade points, where the feet stand and how the body turns; Snowflake finds the elbows, knees and hips.
+
+| Command | Purpose |
+| --- | --- |
+| `animation validate` | Look at every frame, and between frames where the weapon is fast |
+| `animation repair` | Move the poses a little until the checks find less; writes a new file and a before-and-after picture |
+| `animation render` | A sheet, one `--frame`, only the `--flagged` moments, or a `--video` |
+| `animation marker` | Add a marker, and start an effect at it with `--effect` |
+| `animation mirror`, `animation stretch` | Swap left and right (without a weapon); change the length |
+| `animation rig inspect --studio` | Measure your own R15 character, so that `--rig` can use its proportions |
+
+The checks look for a weapon or limbs inside the body, hands off the grip, joints that bend too far, parts under the ground,
+sliding feet, sudden jumps, loops that do not close, lost balance and an `Impact` marker that is not at the fastest moment.
+Boxes stand in for the body, so clothes and accessories are not checked.
+
+For your game, upload `<name>.rbxmx` (a `KeyframeSequence`) from Studio and write its id into the motion file as `asset:`.
+Without it, an animation plays only in Studio. Put `<name>.package.rbxmx` into `ReplicatedStorage`:
+
+```lua
+local motion = require(game.ReplicatedStorage.Snowflake.sword_slash)
+motion:hold(character) -- a simple sword, if you have none of your own
+local playing = motion:play(character)
+playing.track:GetMarkerReachedSignal("Impact"):Connect(dealDamage)
+```
+
+### Rigs for pets, guns, boxes, food and bosses
+
+Any model made of parts can move, without an upload. Select it in Studio, then:
+
+```
+snowflake animation rig presets                              # blob, biped, quadruped, flying, boss, gun, box, wheel, r6
+snowflake animation parts measure Pet_TacoFox
+snowflake animation rig propose Pet_TacoFox --type quadruped # guesses the bones; read the file and correct it
+snowflake animation rig check Pet_TacoFox
+snowflake animation rig render Pet_TacoFox                   # one colour for each bone
+snowflake animation parts pack foodrigs                      # many rigs and the movements they share, in one module
+```
+
+Each type has its own ready-made movements (`rig presets` lists them), such as `walk`, `attack`, `reload`, `open` or `defeat`.
+A library `animations/<name>.library.yaml` names the rigs and how heavy each kind moves. In a LocalScript:
+
+```lua
+local PartMotion = require(game.ReplicatedStorage.foodrigs)
+local moving = PartMotion:rig("Pet/TacoFox"):bind(model)
+moving:play("walk")
+moving:start()
+```
+
+It moves anchored parts, `Motor6D` joints and `Bone`s. Only the player's own screen changes: hitboxes and the server do not.
+The proposal is a guess from names, places and symmetry; look at the picture before you trust it. Motion capture does not exist.
+
+### Models
+
+```
+snowflake model create ring --from donut     # or without --from: one box to begin with
+snowflake model approve ring design
+snowflake model blockout ring                # plain boxes, to judge sizes
+snowflake model approve ring blockout
+snowflake model build ring                   # mesh, texture, checks, and a picture from every side
+snowflake model approve ring topology
+snowflake model export ring                  # .rbxmx that needs no upload, .glb, .obj, .png, simpler versions
+```
+
+`models/<name>.model.yaml` lists the components. Each has a shape (`box`, `sphere`, `capsule`, `cylinder`, `torus`, `lathe`,
+`extrude`, `sweep`, `loft`), operations (`extrude`, `inset`, `bevel`, `taper`, `twist`, `bend`, `bulge`, `jitter`, `paint`), and
+can be repeated with `array`, `mirror` or `scatter`. The same file always gives the same model. `--from` knows `donut`, `pizza`,
+`blaster` and `tentacle`.
+
+| Command | Purpose |
+| --- | --- |
+| `model validate` (or `inspect`) | Triangles, holes, crowded edges, inward faces, overlapping texture, thin parts, size, pivot, weights |
+| `model preview` | Textured, solid, wireframe and checker pictures; `--lods` for the simpler versions |
+| `model unwrap`, `model texture` | How the surface lies on the texture; the texture itself |
+| `model optimize` | Simplify to the budget, or to `--triangles`, with a picture before and after |
+| `model revise ring --set components.icing.color=blue` | Change a value; the old file goes to `models/history`. Comments in the file are lost |
+
+`mode: guided` waits for the approvals and takes one back when that stage changes. `automatic` and `manual` never wait.
+
+```lua
+local model, why = require(game.ReplicatedStorage.ring).build() -- build(2) is the first simpler version
+if model then model:PivotTo(place) model.Parent = workspace else useYourOwnParts(why) end
+```
+
+Meshes and texture are made once and shared by every copy. Without an upload this needs *Allow Mesh / Image APIs* in the game's
+security settings; otherwise `build` returns nil and the reason.
+
+With `bones:` in the file the mesh bends, on automatic weights: every point follows the nearest bones, at most four. That is good
+for tentacles, tails and simple limbs. Where two parts that touch belong to different limbs, `validate` says so (SF963); paint
+those weights by hand in another program.
+
+**What it does not do:** design a model from words (`create` writes a starting file; you or an AI agent fill it in), the anime
+and realistic styles, cutting shapes out of each other, a Blender backend, and exact collision (only box or hull). Components
+that cross keep the triangles inside each other. The simplest version, a quarter of the triangles, is for far away only.
 
 ### Materials
 

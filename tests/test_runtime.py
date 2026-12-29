@@ -134,12 +134,12 @@ def test_live_update_data_plays_the_same(ice, played, tmp_path):
 
 def test_editable_memory_stays_far_below_the_limit(played):
     # Regression: keeping every mesh editable used up a playtest's 80 MiB, so ice_combo did not load.
-    assert played["peakMiB"] < 40
+    # Pictures and meshes become static content one at a time, so there is never more than one new mesh and the sweeps.
+    assert played["peakMiB"] < 16
 
 
 def test_effect_still_plays_without_room_for_the_sweep(ice, tmp_path):
-    textures = sum(t.rgba.nbytes for t in ice.build.textures.values()) / 2**20
-    frames = play(ice, tmp_path, budgetMiB=textures + 10.5)["frames"]
+    frames = play(ice, tmp_path, budgetMiB=10.5)["frames"]
     assert sum(len(f["meshes"]) for f in frames) > 50
 
 
@@ -297,7 +297,7 @@ def test_wear_script_follows_the_attribute():
     run = subprocess.run([LUNE, "run", str(here / "luau/auras.luau"), str(script)], capture_output=True, text=True,
                          timeout=60, check=False)
     assert run.returncode == 0, run.stderr or run.stdout
-    steps = " ".join(line.replace(" ", "_") for line in json.loads(run.stdout)).split("-")
+    steps = " ".join("|" if line == "-" else line.replace(" ", "_") for line in json.loads(run.stdout)).split("|")
     ordered = [sorted(s.split()) for s in steps]
     assert ordered[1] == ["ana_wears_flame", "load_flame", "load_frost", "npc_wears_frost"]
     assert ordered[2] == []

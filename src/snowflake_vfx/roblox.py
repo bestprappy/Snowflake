@@ -67,7 +67,10 @@ def module(name: str, source: str, *children: Node) -> Node:
 def _value(kind: str, v: Any) -> str:
     if kind == "Vector3":
         return "".join(f"<{a}>{c:g}</{a}>" for a, c in zip("XYZ", v))
-    if kind == "CoordinateFrame":  # position only, no rotation
+    if kind == "CoordinateFrame":  # a position, or a position and the nine numbers of a rotation
+        if len(v) == 12:
+            keys = ("X", "Y", "Z", *(f"R{r}{c}" for r in range(3) for c in range(3)))
+            return "".join(f"<{k}>{float(x):.6g}</{k}>" for k, x in zip(keys, v))
         rows = "".join(f"<R{r}{c}>{int(r == c)}</R{r}{c}>" for r in range(3) for c in range(3))
         return "".join(f"<{a}>{c:g}</{a}>" for a, c in zip("XYZ", v)) + rows
     if kind == "Color3":
@@ -220,7 +223,10 @@ def preview_script(build: Build) -> str:
 
 def preview_place(build: Build, effect: Node) -> str:
     """A complete place: dark stage, bloom, a spawn point and a script that plays the effect on a key."""
-    script = preview_script(build)
+    return place(Node("Folder", "Snowflake", [], [effect]), preview_script(build))
+
+
+def place(contents: Node, script: str, clock: str = "00:00:00") -> str:
     solid = [("bool", "Anchored", True), ("bool", "Locked", True), ("token", "TopSurface", 0),
              ("token", "BottomSurface", 0)]
     floor = Node("Part", "Stage", [*solid, ("CoordinateFrame", "CFrame", (0, -8, 0)),
@@ -232,12 +238,12 @@ def preview_place(build: Build, effect: Node) -> str:
         ("int", "Duration", 0)])
     lighting = Node("Lighting", "Lighting", [
         ("Color3", "Ambient", (70, 80, 105)), ("Color3", "OutdoorAmbient", (70, 80, 105)),
-        ("float", "Brightness", 1.5), ("string", "TimeOfDay", "00:00:00"), ("bool", "GlobalShadows", True),
+        ("float", "Brightness", 1.5), ("string", "TimeOfDay", clock), ("bool", "GlobalShadows", True),
     ], [Node("BloomEffect", "Bloom", [("float", "Intensity", 0.6), ("float", "Size", 24), ("float", "Threshold", 1.1)])])
     return to_xml([
         Node("Workspace", "Workspace", [], [floor, spawn]),
         lighting,
-        Node("ReplicatedStorage", "ReplicatedStorage", [], [Node("Folder", "Snowflake", [], [effect])]),
+        Node("ReplicatedStorage", "ReplicatedStorage", [], [contents]),
         Node("StarterPlayer", "StarterPlayer", [], [Node("StarterPlayerScripts", "StarterPlayerScripts", [], [
             Node("LocalScript", "SnowflakePreview", [("ProtectedString", "Source", script)])])]),
     ])

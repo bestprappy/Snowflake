@@ -1,0 +1,81 @@
+# A toy blaster in groups, so that a gun rig can move the barrel, the slide, the tank and the trigger. It points to -z.
+version: 1
+name: blaster
+type: weapon
+style: stylized
+seed: 11
+mode: guided
+palette: { shell: "#3FA9F5", shell2: "#2B6FD6", accent: "#FFC93C", tip: "#FF8A1F", dark: "#2A2A45", goo: "#FF5FA8", white: "#FFFFFF" }
+size: 4.6
+pivot: center
+components:
+  - name: shell
+    shape: { kind: loft, sides: 12, sections: [{ z: -1.0, size: [0.72, 0.8], square: 0.35 }, { z: -0.7, size: [0.92, 1.0], square: 0.45 }, { z: 0.5, size: [0.98, 1.12], square: 0.5 }, { z: 1.0, size: [0.86, 0.96], square: 0.4 }, { z: 1.25, size: [0.52, 0.6], square: 0.2 }] }
+    ops: [{ op: bevel, width: 0.05, angle: 50 }]
+    color: shell
+  - name: belly
+    shape: { kind: box, size: [0.62, 0.3, 1.9] }
+    ops: [{ op: bevel, width: 0.09, segments: 2 }]
+    at: [0, -0.56, -0.15]
+    color: shell2
+  - name: grip
+    shape: { kind: extrude, depth: 0.46, outline: { shape: points, points: [[-0.3, 0.1], [0.32, 0.1], [0.62, -1.05], [0.5, -1.25], [0.02, -1.25], [-0.1, -1.1]] } }
+    ops: [{ op: bevel, width: 0.08, segments: 2 }]
+    turn: [0, -90, 0]
+    at: [0, -0.5, 0.5]
+    color: accent
+  - name: guard
+    shape: { kind: torus, radius: 0.27, tube: [0.05, 0.07], sides: 12, tube_sides: 6 }
+    turn: [0, 0, 90]
+    at: [0, -0.83, 0.06]
+    color: shell2
+  - name: trigger
+    group: Trigger
+    shape: { kind: box, size: [0.14, 0.34, 0.12] }
+    ops: [{ op: bend, amount: 25, axis: y }, { op: bevel, width: 0.03 }]
+    at: [0, -0.8, 0.06]
+    color: tip
+  - name: barrel
+    group: Barrel
+    shape: { kind: lathe, closed: true, sides: 14, profile: [[0.2, -0.6], [0.4, -0.6], [0.4, 0.55], [0.36, 0.62], [0.2, 0.62]] }
+    turn: [-90, 0, 0]
+    at: [0, 0.06, -1.5]
+    color: white
+  - name: tip
+    group: Barrel
+    shape: { kind: lathe, closed: true, sides: 14, profile: [[0.21, -0.2], [0.44, -0.2], [0.56, 0.0], [0.56, 0.22], [0.5, 0.3], [0.27, 0.3]] }
+    turn: [-90, 0, 0]
+    at: [0, 0.06, -2.2]
+    color: tip
+  - name: rings
+    group: Barrel
+    shape: { kind: torus, radius: 0.43, tube: [0.07, 0.07], sides: 14, tube_sides: 6 }
+    turn: [90, 0, 0]
+    at: [0, 0.06, -1.85]
+    array: { count: 3, step: [0, 0, 0.3] }
+    color: accent
+  - name: tank
+    group: Magazine
+    shape: { kind: sphere, size: [0.86, 0.86, 1.05], sides: 14, rings: 8 }
+    at: [0, 0.86, 0.3]
+    color: goo
+  - name: collar
+    group: Magazine
+    shape: { kind: cylinder, radius: 0.36, height: 0.2, top: 0.3, sides: 14 }
+    ops: [{ op: bevel, width: 0.04 }]
+    at: [0, 0.56, 0.3]
+    color: dark
+  - name: sight
+    shape: { kind: box, size: [0.16, 0.22, 0.36] }
+    ops: [{ op: taper, amount: 0.6, axis: y }, { op: bevel, width: 0.04 }]
+    at: [0, 0.58, -0.72]
+    color: accent
+  - name: bolts
+    shape: { kind: cylinder, radius: 0.15, height: 0.1, sides: 10 }
+    ops: [{ op: bevel, width: 0.03 }]
+    turn: [0, 0, -90]
+    at: [0.49, 0.02, -0.3]
+    mirror: x
+    array: { count: 2, step: [0, 0, 0.75] }
+    color: accent
+budget: { max_triangles: 2600, texture: 64 }

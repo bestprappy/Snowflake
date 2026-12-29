@@ -154,6 +154,9 @@ No upload. Commit d0adf8e. Next benchmark larger batches after kernel warmup.
 | Designed sounds (`sounds.py`): `design`/`recipe` layers, `mix`, `sound list/render/check/link`, sound in `render --video` | Automatic tests pass, also of the runtime under Lune. **Nobody has listened to it critically yet, and the soundtrack was never imported or played in Studio** |
 | MCP server (`server.py`, `snowflake mcp`) | Tested with a real client over stdio. `preview_in_studio` and `upload_plan` were not tried with a real Studio; no agent of the owner uses it yet |
 | Template library (`library.py`, `snowflake templates`) | Works; tested with folders and a local Git repository. No public collection of templates exists yet |
+| Snowflake Animation (`motion/`, `snowflake animation`) | Works in Studio. The sizes of the built-in block R15 are from memory, compare them with `animation rig inspect --studio` |
+| Rigs for anything (`motion/bones.py`, `moves.py`, `parts.py`, `PartMotion.luau`) | Works in Studio: 103 rigs of Food Blasters bind and play every movement. **The r6 type was not tried on a real R6 character**; no motion capture |
+| Snowflake Model (`model/`, `snowflake model`) | Works in Studio: donut, pizza, blaster, and a tentacle that bends on automatic weights. **Not made:** anime and realistic styles, boolean, Blender backend. No real phone was tried |
 | `aura breakdown` | Read-only design plans from reusable styles and parts or the Abyssal Cosmic brief. Reports planning targets and checks for review after rendering. |
 | `void_resonance` | Looping Abyssal Cosmic example with a procedural ground sigil, tendrils, mist, shards and a timed pulse. |
 | `cinder_crown`, `astral_rift`, `aureate_ascension` | Offline GIF previews. The first two use video-inspired masks and preview.framing for wide and portrait renders. The Heavenly study uses `docs/heavenly_aura_prompt.md`. |
@@ -169,15 +172,53 @@ No upload. Commit d0adf8e. Next benchmark larger batches after kernel warmup.
    them); the relief of materials (`NormalMap`) is hardly visible.
 4. The MCP server and the template library exist. Plugins and Houdini only after the owner says so.
 
-Snowflake Model (3D models) and Snowflake Animation (characters) are future products. **Do not build them yet.** Keep the
-mesh, texture, cache and Roblox modules free of effect-specific code where that costs nothing, so they can share them.
+Snowflake Animation and Snowflake Model have first versions (see below). On 2026-12-28 the owner asked for both.
+
+## Snowflake Model (`src/snowflake_vfx/model/`)
+
+```
+name.model.yaml -> spec.py -> builder.py  assemble (solid.py: shapes and operations) -> unwrap -> paint
+                -> checks.py  SF972 to SF982      -> simplify.py  simpler versions; texture coordinates stay
+                -> skin.py    bones and weights   -> preview.py   pictures without Studio
+                -> export.py  .obj .glb .png and a module -> runtime/Model.luau
+commands.py: the commands, and the approvals of guided mode (`models/<name>.approvals.json` holds a hash for each stage).
+```
+
+- `texture: palette` gives every colour one square, so it stays tiny; `baked` gives every piece its own place.
+- `EditableMesh:AddBone` needs `Virtual = false`. Leaving it out is an error; `true` makes a bone for faces only.
+- Editable memory in Studio is about 80 MB, and a resizable mesh takes 10 of it. So `Model.luau` and `Runtime.luau` turn each
+  picture and mesh into fixed content (`CreateDataModelContentAsync`) at once and free the editable one.
+- `tests/luau/model.luau` runs the generated module and is strict about both.
+
+## Snowflake Animation (`src/snowflake_vfx/motion/`)
+
+```
+name.motion.yaml -> spec.py -> evaluate.py  poses to curves; arms, legs and hips by inverse kinematics
+                 -> validate.py  every frame (SF911 to SF922)   -> repair.py  small changes until less is wrong
+                 -> export.py    KeyframeSequence, module, preview place -> runtime/Motion.luau, MotionPreview.client.luau
+draw.py draws it with the effects; generate.py and library/ hold the ready-made movements; commands.py the commands.
+```
+
+- The owner wants: native R15 first, no outside AI model; validation of every frame as a core feature, and a complete
+  second check after each correction; joints as `Motor6D` and `AnimationConstraint`; no fixed proportions.
+- A joint is `child = parent * C0 * Transform * C1^-1`; a `Pose` holds `Transform`. The test
+  `test_keyframes_rebuild_the_movement` puts the skeleton together from the file alone and compares it.
+- The hidden marker `Snowflake` starts effects (`effect 1`) and the trail; other markers are for the game.
+- `repair` stops after a number of versions (`--tries`), never after a time: the same file must give the same result on a slow
+  computer. It says so when it stopped before everything was tried.
+- After a change to `evaluate.py` or `validate.py`, all nine movements must still have no flagged frame (tested).
+- Known: walking at 12 studs/s and running at 24 or more give warnings. Hands have no fingers. Effects stay where the character
+  stood when they started. A dropped keyframe may differ by 3 degrees between two samples.
+- Not made: Blender, motion capture and text to motion, R6 and other skeletons, blending two animations into one file,
+  animation graphs, and `animation publish` (each upload needs the owner's yes).
+- Next: press F in the place "Testing AI Capabilities", compare the picture with `animation render`, measure a real avatar.
 
 ## Decisions to respect
 
 - The look of `ice_combo` is approved. Do not change its output. A dimmer version is on the branch `softer-glow`.
 - `last_second` follows a prompt of the owner: gold and bronze only for the clock, white-hot only for the hands and the
   strike, blue only when time breaks, and one climax that hits five times harder than anything before it.
-- The caster's own movement belongs to Snowflake Animation, which is not started. `preview.arm` only poses the figure that
+- The caster's own movement belongs to Snowflake Animation. `preview.arm` only poses the figure that
   `render` draws.
 - Glow is optional for each effect and layer, and off by default.
 - Uploads to Roblox are permanent and belong to the owner's account. Ask before every upload; `publish --dry-run` lists
@@ -253,6 +294,8 @@ code are skipped. CI runs on Linux and Windows for every push to `main`.
 ## Known limits
 
 - A player who has never loaded a published effect may see white shapes the first time. It was seen once, right after the upload.
+- `ParticleEmitter`, `Beam`, `Trail` and `Decal` have `TextureContent` and draw a picture made with `EditableImage`, once it is fixed
+  content (seen in a Studio playtest, not in a published game). `Runtime.luau` still draws meshes instead; real emitters would be cheaper.
 - Studio refuses scripts over 200,000 characters. Effect data longer than `roblox.CHUNK` therefore travels as zstd-packed
   JSON in `Data_1`, `Data_2`, ... (`{ packed = n }` in `Data`); live updates always do. Shorter data stays readable.
 - Tracks have 33 samples; layers over two seconds get up to 257 when 33 would blur them (`curves._rows`).

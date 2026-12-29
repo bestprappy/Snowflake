@@ -1,0 +1,37 @@
+# A slice of pizza: a rounded crust, melted cheese and pepperoni.
+version: 1
+name: pizza
+type: food
+style: stylized
+seed: 3
+mode: guided
+palette: { crust: "#D98B3A", base: "#EDB25E", cheese: "#FFD65C", sauce: "#E4472F", meat: "#D9382E", dark: "#A8231F", olive: "#4B8F3A" }
+size: 4
+components:
+  - name: base
+    shape: { kind: extrude, depth: 0.28, outline: { shape: slice, radius: 3, angle: 48, steps: 6 } }
+    ops: [{ op: bevel, width: 0.07 }]
+    turn: [90, 0, 0]
+    at: [0, 0.14, 0]
+    color: base
+  - name: cheese
+    shape: { kind: extrude, depth: 0.2, outline: { shape: slice, radius: 2.68, angle: 44, steps: 6 } }
+    ops: [{ op: bevel, width: 0.08 }]
+    turn: [90, 0, 0]
+    at: [0, 0.32, 0.12]
+    color: cheese
+  - name: crust
+    shape: { kind: sweep, outline: { shape: circle, radius: 0.3, steps: 9 }, path: [[-1.27, 0.26, 2.68], [-0.66, 0.26, 2.92], [0, 0.26, 3.0], [0.66, 0.26, 2.92], [1.27, 0.26, 2.68]], scale: [0.72, 1, 1.08, 1, 0.72] }
+    color: crust
+  - name: pepperoni
+    shape: { kind: cylinder, radius: 0.33, height: 0.12, sides: 12 }
+    ops: [{ op: bevel, width: 0.04 }, { op: paint, faces: sides, color: dark }]
+    color: meat
+    at: [0, 0.03, 0]
+    scatter: { target: cheese, count: 4, spacing: 0.74, up: 0.95 }
+  - name: olives
+    shape: { kind: torus, radius: 0.12, tube: [0.05, 0.05], sides: 8, tube_sides: 5 }
+    color: olive
+    at: [0, 0.03, 0]
+    scatter: { target: cheese, count: 5, spacing: 0.4, up: 0.95 }
+budget: { max_triangles: 1500, texture: 64 }

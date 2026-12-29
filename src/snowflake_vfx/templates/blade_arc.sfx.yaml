@@ -1,0 +1,33 @@
+# Only the light that a fast blade leaves behind. Made to go with a sword animation.
+version: 1
+name: blade_arc
+description: A clean arc of light for a sword swing, with a few sparks and no smoke
+tags: [slash, sword, arc]
+target: roblox
+seed: 9
+duration: 0.5
+glow: true
+
+palette:
+  primary: "#6FB7FF"
+  secondary: "#E6F6FF"
+
+layers:
+  - name: arc
+    type: mesh
+    geometry: {shape: arc, segments: 36, angle: 150}
+    texture: {generator: slash, resolution: 512}
+    timing: {start: 0, lifetime: 0.3}
+
+  - name: sparks
+    type: particles
+    count: 14
+    geometry: sprite
+    velocity: [10, 20]
+    gravity: 14
+    size: [0.08, 0.2]
+    lifetime: [0.18, 0.4]
+
+preview:
+  trigger: F
+  camera: third_person

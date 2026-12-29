@@ -197,6 +197,9 @@ function AssetService:CreateEditableMesh()
 end
 function AssetService:CreateDataModelContentAsync(content)
 	local source = content.object
+	if source.pixels then
+		return "Success", { opaque = { pixels = source.pixels } }
+	end
 	assert(#source.faces > 0 and not source.destroyed, "nothing to store")
 	return "Success", { opaque = { vertices = source.vertices, uvs = source.uvs, faces = source.faces } }
 end
@@ -251,7 +254,8 @@ function AssetService:CreateSurfaceAppearanceAsync(maps)
 	end
 	for _, map in { maps.ColorMap, maps.EmissiveMask, maps.NormalMap, maps.RoughnessMap, maps.MetalnessMap } do
 		-- Studio 0.751 refuses uploaded images here.
-		assert(map.object and map.object.pixels, "value should be an EditableImage Content")
+		local source = map.object or map.opaque
+		assert(source and source.pixels, "value should be Content of an EditableImage, or made from one")
 	end
 	return instance("SurfaceAppearance")
 end
