@@ -1,0 +1,56 @@
+# The sword and its scabbard. The middle of the handle and the mouth of the scabbard are the origins; both point along +Y.
+# WorldCut.luau gives it a model whose RightHand is the sword and whose UpperTorso is the scabbard.
+version: 1
+name: katana
+description: A katana in the right hand and its scabbard at the hip
+target: roblox
+loop: true
+duration: 2
+palette: {primary: '#B4C0C8', secondary: '#E2EAEE', core: '#FFFFFF', shadow: '#5C6872'}
+layers:
+- name: blade
+  type: mesh
+  attach: right_hand
+  solid: true
+  sweep: false
+  geometry: {shape: horn, radius: 0.17, top_radius: 0.05, height: 3.5, angle: 16, segments: 14, rough: 0}
+  texture: {generator: brass, resolution: 128, mask: none}
+  timing: {start: 0, lifetime: 2}
+  transform: {position: [0, 0.5, 0]}
+  brightness: 1
+  animation: {opacity: [[0, 1]], scale: [[0, [1, 1, 0.28]]]}
+- name: handle
+  type: mesh
+  attach: right_hand
+  solid: true
+  sweep: false
+  geometry: {shape: horn, radius: 0.14, top_radius: 0.13, height: 1.05, angle: 2, segments: 10, rough: 0.35}
+  texture: {generator: hide, resolution: 128, mask: none}
+  palette: {primary: '#14171C', secondary: '#262B33', core: '#2E343D', shadow: '#050608'}
+  timing: {start: 0, lifetime: 2}
+  transform: {position: [0, -0.55, 0]}
+  brightness: 1
+  animation: {opacity: [[0, 1]], scale: [[0, [1, 1, 0.8]]]}
+- name: guard
+  type: mesh
+  attach: right_hand
+  solid: true
+  sweep: false
+  geometry: {shape: gear, radius: 0.32, height: 0.08, teeth: 0}
+  texture: {generator: brass, resolution: 128, mask: none}
+  palette: {primary: '#6E5A1C', secondary: '#A8903A', core: '#E0CC78', shadow: '#2C2208'}
+  timing: {start: 0, lifetime: 2}
+  transform: {position: [0, 0.5, 0]}
+  brightness: 1
+  animation: {opacity: [[0, 1]], scale: [[0, [1, 1, 0.85]]]}
+- name: scabbard
+  type: mesh
+  attach: torso
+  solid: true
+  sweep: false
+  geometry: {shape: horn, radius: 0.20, top_radius: 0.14, height: 3.7, angle: 16, segments: 14, rough: 0}
+  texture: {generator: brass, resolution: 128, mask: none}
+  palette: {primary: '#0A1010', secondary: '#121A19', core: '#26302E', shadow: '#040707'}
+  timing: {start: 0, lifetime: 2}
+  brightness: 1
+  animation: {opacity: [[0, 1]], scale: [[0, [1, 1, 0.5]]]}

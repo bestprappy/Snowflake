@@ -3,7 +3,7 @@
 For whoever continues this work, human or AI. Update this file at the end of every work session: replace what is out of
 date instead of adding a log. Everything needed to continue is in this repository.
 
-Last updated: 2026-12-28, version 0.10.2.
+Last updated: 2026-12-29, version 0.10.2 (branch `world-cut`).
 
 ## What this is
 
@@ -27,6 +27,8 @@ guessing: `--json`, stable error codes, the same output for the same input. `REA
 | Template library (`library.py`, `snowflake templates`) | Works; tested with folders and a local Git repository. No public collection of templates exists yet |
 | `aura breakdown` | Read-only design plans from reusable styles and parts or the Abyssal Cosmic brief. Reports planning targets and checks for review after rendering. |
 | `examples/fighter_duel` | A 12 s fight made after a reference video of the owner (key 3 in the place "Testing AI Capabilities"). See below. **Only on the branch `fighter-combo`; the last changes are not yet seen in Studio.** |
+| `examples/world_cut` | A 19.6 s film made after a GIF of the owner: five rifts, one stroke that cuts the world open, claws. Seen in Studio from start to end, compared with the GIF at 118 moments. **Only on the branch `world-cut`**, which starts at `fighter-combo`. |
+| `examples/effect_picker` | The menu of the place "Testing AI Capabilities": choose an effect, F plays it. |
 | `void_resonance` | Looping Abyssal Cosmic example with a procedural ground sigil, tendrils, mist, shards and a timed pulse. |
 | `cinder_crown`, `astral_rift`, `aureate_ascension` | Offline GIF previews. The first two use video-inspired masks and preview.framing for wide and portrait renders. The Heavenly study uses `docs/heavenly_aura_prompt.md`. |
 
@@ -57,6 +59,25 @@ mesh, texture, cache and Roblox modules free of effect-specific code where that 
   such pictures with every animation.
 - Open: the wakes of the comets (`dash*_wake`) showed when frozen, but could not be seen in recordings of normal playback.
   They are now thinner, pointed and brighter; check them in a recording. Then check that keys 1 and 2 still work.
+
+## The world cut (`examples/world_cut`) and the effect picker
+
+- `make_effect.py` holds every time, place and colour and writes `effects/world_cut.sfx.yaml`; never edit that file by hand. Places
+  are given as pixels of the reference picture plus a distance, and turned into studs by the camera of that moment.
+- `effects/katana.sfx.yaml` is the sword and scabbard, a loop that hangs on an invisible model. `WorldCut.luau` poses the
+  swordsman and three targets (copies of `StarterPlayer.StarterCharacter`), moves that model, hides the player's own character,
+  turns the scene so that the sun stands at its left, and gives everything back at the end.
+- `python install.py Testing` installs it, without uploading or saving. `require(ReplicatedStorage.WorldCut).play({ pause = 14.6 })`
+  holds one moment. `python texture_sheet.py` draws all textures with their use; the owner wants to see them with every effect.
+- The effect has 128 layers, the most the format allows. It uses more than half of the editable memory of a playtest, so two copies
+  cannot be loaded at once; the picker frees one effect before it loads the next.
+- Dark meshes in the sun turned gray: the sun's highlight on a plastic surface. A material with `metalness: 1, roughness: 0`,
+  and `Lighting.EnvironmentSpecularScale = 0` during the film, keep them black.
+- Different from the reference: the claw is simpler, the flames in the wall are smaller, and the wall is a flat picture.
+- The place on 2026-12-29: the old key scripts (`SnowflakePreview`, `FrostboundController`, `FighterDuelController`) are disabled, not
+  deleted; the stage of the ice bow waits in `ReplicatedStorage.EffectStages`. The place was not saved by the AI.
+- To add an effect to the menu, add a line to `EffectList.luau`. A Snowflake module that is not listed appears by itself.
+- `test_wear_script_follows_the_attribute` fails in a folder with a `-` in its name, because it splits its output there.
 
 ## Decisions to respect
 
@@ -109,6 +130,9 @@ render.py draws the same layers without Studio. It must match Runtime.luau; test
 
 A new layer field goes into `spec.py`, `compiler.py`, `render.py` and `Runtime.luau`, with a test that compares the last two.
 If it is a length, add it to `LENGTHS` in `project.py`, or `compose` will not scale it.
+
+`abyss.py`: the textures of torn space (`rift`, `abyss`, `maelstrom`, `rend`, `hide`). A generator in a new file must be named in
+`cache.py`, or old pictures stay after a change.
 
 ## Development
 

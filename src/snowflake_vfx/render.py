@@ -51,7 +51,8 @@ class Renderer:
         self.shots = [ir for ir in build.layers if ir["kind"] == "camera"] if camera is None else []
         self.worlds = [ir for ir in build.layers if ir["kind"] == "world"]
         self.arm = curves.sample(preview.arm) if preview.arm else None
-        self.meadow = preview.stage == "meadow"
+        self.plate = preview.stage == "baseplate"
+        self.meadow = preview.stage != "grid"  # a stage in daylight
         self.live = bool(self.shots or self.worlds or self.arm)
         self.opaque = set()
         lit = {ir["texture"]: build.textures[ir["maps"]["normal"]].rgba for ir in build.layers
@@ -106,6 +107,12 @@ class Renderer:
             grass = np.array([0.27, 0.50, 0.19]) + patches[..., None] * np.array([0.035, 0.05, 0.02]) - 0.02 * line
             path = np.abs(gx + 2.5 * np.sin(gz * 0.06)) < 3.2
             grass = np.where(path[..., None], np.array([0.66, 0.56, 0.38]) + patches[..., None] * 0.03, grass)
+            if self.plate:
+                up = np.clip(rays[..., 1:2] / np.linalg.norm(rays, axis=-1, keepdims=True), 0, 1) ** 0.7
+                sky = np.array([0.62, 0.84, 0.88]) * (1 - up) + np.array([0.20, 0.55, 0.74]) * up
+                big = (np.abs(gx / 16 - np.round(gx / 16)) < 0.006) | (np.abs(gz / 16 - np.round(gz / 16)) < 0.006)
+                squares = (np.floor(gx / 16) + np.floor(gz / 16)) % 2
+                grass = np.array([0.40, 0.45, 0.54]) + squares[..., None] * 0.025 - 0.05 * big[..., None] - 0.02 * line
             fog = np.exp(-t / 420)[..., None]
             img = np.where(hit[..., None], sky + (grass - sky) * fog, sky)
         else:
@@ -123,7 +130,7 @@ class Renderer:
         else:
             img = np.asarray(Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8)), np.float32) / 255
         lift = curves.lookup(self.arm, story / self.build.effect.duration) if self.arm else 0.0
-        for lo, hi, color, turn, pivot in [*(scenery() if self.meadow else []), *figure(lift)]:
+        for lo, hi, color, turn, pivot in [*(scenery() if self.meadow and not self.plate else []), *figure(lift, self.plate)]:
             self._box(img, shown, rays, np.array(lo, float), np.array(hi, float), color, turn, pivot)
         self.nearest = float(self.depth.min())
         for ir in self.worlds:
@@ -515,9 +522,11 @@ def scenery() -> list[tuple]:
     return out
 
 
-def figure(lift: float) -> list[tuple]:
+def figure(lift: float, white: bool = False) -> list[tuple]:
     """The block figure that shows how large the effect is, with its right arm held up as far as `lift` says."""
     skin, shirt, legs = (0.93, 0.76, 0.60), (0.24, 0.26, 0.32), (0.16, 0.17, 0.22)
+    if white:
+        skin = shirt = legs = (0.90, 0.93, 0.94)
     turn = rotation(math.radians(158) * lift, 0, math.radians(-10) * lift) if lift else None
     pivot = np.array([1.5, 0.8, 0.0])
     return [((-1, -3, -.5), (0, -1, .5), legs, None, None), ((0, -3, -.5), (1, -1, .5), legs, None, None),

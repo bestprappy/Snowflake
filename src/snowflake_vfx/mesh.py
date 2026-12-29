@@ -415,6 +415,34 @@ def lash(radius: float, height: float, top_radius: float, bulge: float, twist: f
     return merge(parts)
 
 
+def horn(radius: float, length: float, top_radius: float, curl: float, segments: int, rng: np.random.Generator, sides: int = 8, rough: float = 1.0) -> Mesh:
+    """A closed claw or tentacle that starts at y = 0, grows up and curls toward +X. u runs around, v from the tip to the base."""
+    t = np.linspace(0, 1, segments + 1)
+    # It curls more toward its tip, as claws do. The middle line is the sum of small steps in the changing direction.
+    turn = np.radians(curl) * t**1.4
+    steps = np.stack([np.sin(turn), np.cos(turn), np.zeros_like(t)], 1) * length / segments
+    path = np.concatenate([[[0, 0, 0]], np.cumsum((steps[:-1] + steps[1:]) / 2, 0)])
+    knuckles = np.where(np.arange(segments + 1) % 3 == 1, 1.18, 0.94) * rng.uniform(0.9, 1.1, segments + 1)
+    thick = (top_radius + (radius - top_radius) * (1 - t**1.5)) * (1 + (knuckles - 1) * rough)
+    thick[-1] = max(top_radius, 0.004 * length)
+    out = np.stack([np.cos(turn), -np.sin(turn), np.zeros_like(t)], 1)  # away from the side it curls to
+    around = np.linspace(0, 2 * np.pi, sides + 1)
+    lumps = 1 + rng.uniform(-0.20, 0.20, (segments + 1, sides)) * rough
+    lumps = np.concatenate([lumps, lumps[:, :1]], 1)
+    ring = np.cos(around)[None, :, None] * out[:, None] + np.sin(around)[None, :, None] * np.array([0, 0, 1.0])
+    points = path[:, None] + ring * (thick[:, None] * lumps)[..., None]
+    u, v = np.meshgrid(np.linspace(0, 1, sides + 1), 1 - t)
+    i = np.arange((segments + 1) * (sides + 1)).reshape(segments + 1, sides + 1)
+    a, b, c, d = (k.ravel() for k in (i[:-1, :-1], i[1:, :-1], i[:-1, 1:], i[1:, 1:]))
+    faces = np.concatenate([np.stack([a, b, c], 1), np.stack([c, b, d], 1)])
+    points, uv = points.reshape(-1, 3), np.stack([u, v], -1).reshape(-1, 2)
+    for row, at, up in ((0, path[0], 1.0), (segments, path[-1], 0.0)):  # lids
+        lid = np.stack([np.full(sides, len(points)), i[row, :-1], i[row, 1:]], 1)
+        faces = np.concatenate([faces, lid if row == 0 else lid[:, ::-1]])
+        points, uv = np.concatenate([points, [at]]), np.concatenate([uv, [[0.5, up]]])
+    return Mesh(points, uv, faces)
+
+
 # --- Clockwork ---
 
 
@@ -537,6 +565,8 @@ def build(g: Geometry, seed: int, alpha: np.ndarray | None = None,
         return bolt(r, h or r * 2, top, g.twist, g.width or 0.4, max(6, g.segments // 2), rng), None
     if g.shape == "lash":
         return lash(r, h or r * 2, top, g.bulge, g.twist, g.width or 0.6, g.segments, rng), None
+    if g.shape == "horn":
+        return horn(r, h or r * 6, g.top_radius or 0.0, g.angle, g.segments, rng, rough=g.rough), None
     if g.shape == "gear":
         return gear(r, h or r * 0.12, g.teeth, g.hole, g.spokes, g.segments), None
     if g.shape == "hand":

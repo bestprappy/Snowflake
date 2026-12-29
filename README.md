@@ -264,6 +264,9 @@ snowflake render finale --video --fps 30
 - `stops: [{ at: 10.5, seconds: 0.7 }]` holds everything still, the camera too.
 - The shapes `gear`, `hand` and `numeral` with the textures `brass` and `dial`, and `solid: true` for things that hide what
   is behind them.
+- The shape `horn` is a claw that curls by `angle`; with `rough: 0` it is a smooth blade or handle. The textures `rift`, `abyss`,
+  `maelstrom`, `rend` and `hide` are for torn space and dark creatures.
+- `preview: { stage: baseplate }` draws an empty place in Studio around the effect.
 - `preview: { stage: meadow, arm: [...] }` gives `render` a colorful place and a figure that raises its arm. In the game,
   your own world and animation take their place.
 

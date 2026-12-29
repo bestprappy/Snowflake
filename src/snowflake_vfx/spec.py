@@ -91,10 +91,11 @@ TextureKind = Literal[
     "crystal", "frost", "snowflake", "gradient", "bolt", "wisp", "rune", "streak",
     "ring", "void", "swirl", "clock", "hologram", "bubble", "crescent", "jellyfish", "flames",
     "strokes", "lash", "liquid", "lava", "matte", "water", "leaf", "bark", "brass", "dial", "gleam",
+    "rift", "abyss", "maelstrom", "rend", "hide",
 ]
 MaskKind = Literal["auto", "none", "slash", "radial", "band"]
 ShapeKind = Literal["arc", "ring", "cone", "cylinder", "plane", "crystal", "shard", "spikes", "contour", "shell", "bolt",
-                    "lash", "gear", "hand", "numeral"]
+                    "lash", "gear", "hand", "numeral", "horn"]
 
 
 BodyPart = Literal["root", "head", "torso", "left_hand", "right_hand", "left_foot", "right_foot"]
@@ -188,13 +189,15 @@ class Animation(Strict):
 class Geometry(Strict):
     shape: ShapeKind = "plane"
     segments: Annotated[int, Field(ge=3, le=512)] = 32
-    angle: Annotated[float, Field(gt=0, le=360)] = 120.0
+    angle: Annotated[float, Field(gt=0, le=360)] = Field(120.0, description="Sweep of an arc, or how far a horn curls, in degrees")
     radius: Positive = 6.0
     width: Positive | None = Field(None, description="Radial width of an arc or ring; plane/contour width")
     height: float | None = Field(None, description="Height of a cone, crystal or spikes; bow of an arc; thickness of a "
                                  "gear, clock hand or numeral, which all lie flat")
     count: Annotated[int, Field(ge=1, le=64)] = Field(9, description="Number of crystals in spikes")
-    top_radius: NonNegative | None = Field(None, description="Radius at the top of a shell or bolt; as radius by default")
+    top_radius: NonNegative | None = Field(None, description="Radius at the top of a shell or bolt, as radius by default. "
+                                          "A horn is pointed by default")
+    rough: Annotated[float, Field(ge=0, le=1)] = Field(1.0, description="How uneven a horn is; 0 makes a smooth blade or handle")
     bulge: float = Field(0.0, description="How far the middle of a shell stands out")
     twist: float = Field(0.0, description="Degrees that the top of a shell or bolt is turned against its bottom")
     teeth: Annotated[int, Field(ge=0, le=96)] = Field(0, description="Teeth of a gear; 0 makes a plain disc or ring")
@@ -546,8 +549,9 @@ class Preview(Strict):
         None, description="Offline render framing for body-level or tall auras. An explicit camera overrides this.")
     trigger: Annotated[str, Field(pattern=r"^[A-Z]$"), AfterValidator(_check_trigger)] = "F"
     camera: Literal["third_person", "side", "front", "top"] = "third_person"
-    stage: Literal["grid", "meadow"] = Field("grid", description="What `render` puts around the effect. meadow has colors, "
-                                             "to see what a world layer does to them")
+    stage: Literal["grid", "meadow", "baseplate"] = Field(
+        "grid", description="What `render` puts around the effect. meadow has colors, to see what a world layer does to them. "
+        "baseplate looks like an empty place in Studio: a gray floor, a blue sky and a white figure")
     arm: ScalarTrack | None = Field(None, description="How far the figure in `render` holds up its right arm, over the whole "
                                     "effect. In the game, your own animation does that")
 
