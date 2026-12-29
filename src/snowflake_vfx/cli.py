@@ -239,6 +239,38 @@ def init(folder: Annotated[Path, typer.Argument(help="Folder to set up")] = Path
 
 
 @command(app)
+def critic(name: EffectName, project: Root = Path("."),
+           review: Annotated[Path | None, typer.Option(help="JSON observations and edits")] = None,
+           model: Annotated[str | None, typer.Option(help="Installed Ollama vision model on localhost")] = None,
+           fps: Annotated[int, typer.Option(min=1, max=50)] = 12,
+           jobs: Annotated[int, typer.Option(min=1, max=32)] = 4, json_out: JsonFlag = False):
+    """Render, inspect video frames and optionally test a bounded revision in a new review folder."""
+    from . import critic as review_tool
+
+    folder = review_tool.run(name, project, lambda n: compile_named(n, project, Quality.high),
+                             review, model, fps, jobs)
+    if json_out:
+        return emit({"status": "success", "report": str(folder / "report.json")})
+    say(f"Review: {folder}")
+
+
+@command(app)
+def scene(name: str, prompt: str, project: Root = Path("."),
+          draft: Annotated[bool, typer.Option("--draft", help="Skip reviewed black hole adjustments")] = False,
+          force: Force = False, json_out: JsonFlag = False):
+    """Turn a brief about a black hole, ice, fire or sword slash into a cinematic."""
+    import yaml
+
+    from .scene import plan
+
+    data = plan(name, prompt, draft=draft)
+    path = _write_effect(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), name, project, force)
+    if json_out:
+        return emit({"status": "success", "effect": name, "path": str(path), "layers": len(data["layers"])})
+    say(f"Created {path} with {len(data['layers'])} layers")
+
+
+@command(app)
 def new(name: Annotated[str, typer.Argument(help="Name of the effect")],
         template: Annotated[str, typer.Option("--template", "-t", help="Starting point; see `snowflake templates`")] = "slash",
         project: Root = Path("."), force: Annotated[bool, typer.Option("--force")] = False,

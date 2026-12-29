@@ -1,0 +1,1399 @@
+# The Last Second II: stops at 10.49 s of the story hold everything still, so what follows is seen 0.7 s later.
+version: 1
+name: last_second_v2
+description: 'Fractured brass edition: the caster stops time and a colossal clock is built around one second'
+tags: [cinematic, time, clock, explosion, sound]
+target: roblox
+seed: 12
+duration: 14.3
+stops: [{at: 10.49, seconds: 0.7}]
+palette: {primary: '#6E4718', secondary: '#B98A3A', core: '#E9CB86', shadow: '#140C05'}
+mix: {loudness: -14, phone: true}
+
+layers:
+
+  # --- The camera, one layer per shot ---
+  - name: shot_hand
+    type: camera
+    timing: {start: 0, lifetime: 2.0}
+    path: [[0, [5.5, 2, -10]], [0.575, [4, 1.9, -7.6], smooth], [1, [7, 4.6, -15], in_quad]]
+    look_at: [[0, [0, 0.5, 0]], [0.575, [1, 1.6, 0], smooth], [1, [0, -0.6, 0], smooth]]
+    view: [[0.0, 42], [0.575, 38, smooth], [1.0, 58, smooth]]
+  - name: shot_numerals
+    type: camera
+    timing: {start: 2.0, lifetime: 2.3}
+    path: [[0, [4, 0.2, 12]], [1, [-6, 1.3, 21], smooth]]
+    look_at: [[0, [0, 1, -8]], [1, [0, 6, -14], smooth]]
+    view: [[0, 52], [1, 54]]
+  - name: shot_wide
+    type: camera
+    timing: {start: 4.3, lifetime: 2.0}
+    path: [[0, [-6, 1.3, 21]], [0.7, [9, 2.5, 23], smooth], [1, [13, 3, 21], smooth]]
+    look_at: [[0, [0, 6, -14]], [1, [0, 9, -15], smooth]]
+    view: [[0, 54], [1, 57]]
+  - name: shot_hands
+    type: camera
+    timing: {start: 6.3, lifetime: 2.2}
+    path: [[0, [13, 3, 21]], [0.53, [-5, 2, 18], smooth], [1, [-16, 33, 34], in_quad]]
+    look_at: [[0, [0, 9, -15]], [0.6, [0, 9, -18], smooth], [1, [0, 1, -3], in_quad]]
+    view: [[0, 57], [0.6, 61], [1, 54]]
+  - name: shot_above
+    type: camera
+    timing: {start: 8.5, lifetime: 2.0}
+    path: [[0.0, [-16.0, 33.0, 34.0]], [0.55, [-1.0, 57.0, 9.0], smooth], [1.0, [0.0, 61.0, 4.0], out_quad]]
+    look_at: [[0.0, [0.0, 1.0, -3.0]], [0.55, [0.0, 0.0, -1.0], smooth], [1.0, [0.0, 0.0, -0.2]]]
+    view: [[0.0, 54], [1.0, 57]]
+  - name: shot_strike
+    type: camera
+    timing: {start: 10.5, lifetime: 1.45}
+    path: [[0.0, [8.5, -0.2, 16.5]], [1.0, [12.5, 2.4, 24.0], out_quad]]
+    look_at: [[0.0, [-0.5, 10.0, -19.0]], [1.0, [-0.5, 6.0, -19.0]]]
+    view: [[0.0, 68], [0.1103, 74, in_quad], [1.0, 65, out_quad]]
+  - name: shot_break
+    type: camera
+    timing: {start: 11.95, lifetime: 1.05}
+    path: [[0, [12, 2, 24]], [1, [-5, 2.5, 19], out_quad]]
+    look_at: [[0, [0, 7, -19]], [1, [0, 3, -10]]]
+    view: [[0.0, 58], [1.0, 52]]
+  - name: shot_after
+    type: camera
+    timing: {start: 13.0, lifetime: 1.3}
+    path: [[0, [-5, 2.5, 19]], [1, [3, 1.4, 10], smooth]]
+    look_at: [[0, [0, 3, -10]], [1, [0, 1, -4]]]
+    view: [[0, 52], [1, 46]]
+
+  # --- The world loses its color ---
+  - name: drained
+    type: world
+    color: '#331619'
+    timing: {start: 1.2, lifetime: 12.0}
+    amount: [[0, 0], [0.0625, 0.96, smooth], [0.91, 0.96], [1, 0, smooth]]
+
+  # --- 0 to 2 s: the first tick, in dull gold ---
+  - name: caught
+    type: simulation
+    simulation: absorb
+    settings: {radius: 2.2, count: 60, size: 0.13, turns: 0.8, seconds: 0.9, loop: false}
+    lifetime: 0.95
+    start: 0.25
+    transform: {position: [1.75, 2.55, -0.75]}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    texture: {generator: spark, resolution: 64}
+    brightness: 1.6
+  - name: tick_light
+    type: light
+    color: '#D6A748'
+    range: 9
+    brightness: 1.6
+    timing: {start: 1.15, lifetime: 0.55}
+    transform: {position: [1.75, 2.5, -1]}
+  - name: tick_ring
+    type: mesh
+    geometry: {shape: ring, radius: 60, width: 11, segments: 96}
+    texture: {generator: shockwave, resolution: 256}
+    timing: {start: 1.2, lifetime: 1.1}
+    transform: {position: [0, -2.9, 0]}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.6
+    animation: {scale: [[0, 0.02], [1, 1.4, in_quad]], opacity: [[0, 0.9], [0.7, 0.6], [1, 0]]}
+  - name: tick_flare
+    type: sprite
+    texture: {generator: flare, resolution: 128}
+    size: 3.2
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 2.5
+    timing: {start: 1.14, lifetime: 0.36}
+    transform: {position: [1.75, 2.5, -0.85]}
+    animation: {opacity: [[0, 0], [0.2, 0.9], [1, 0]], scale: [[0, 0.3], [0.3, 1], [1, 0.5]]}
+  - name: drain_wave
+    type: mesh
+    geometry: {shape: ring, radius: 60, width: 60, segments: 64}
+    texture: {generator: matte, resolution: 64, mask: none}
+    timing: {start: 1.2, lifetime: 1.1}
+    transform: {position: [0, -2.94, 0]}
+    palette: {primary: '#1A1007', secondary: '#1F140A', core: '#241809', shadow: '#120B05'}
+    brightness: 0.6
+    animation: {scale: [[0, 0.02], [1, 1.4, in_quad]], opacity: [[0, 0.93], [0.75, 0.9], [1, 0]]}
+  - name: caster_light
+    type: light
+    color: '#E0B050'
+    range: 10
+    brightness: 2.2
+    timing: {start: 1.6, lifetime: 9.0}
+    transform: {position: [2.2, 3.4, -3.5]}
+    animation: {opacity: [[0, 0], [0.08, 1], [1, 1]]}
+  - name: caster_back_light
+    type: light
+    color: '#FFF7E3'
+    range: 9
+    brightness: 5
+    timing: {start: 1.8, lifetime: 8.8}
+    transform: {position: [-2.5, 3.0, 4]}
+    animation: {opacity: [[0, 0], [0.08, 1], [1, 1]]}
+
+  # --- 2 to 6 s: the clock is built ---
+  # The upright escapement and its broken bands, moving independently of the floor dial.
+  - name: cinder_clouds
+    type: mesh
+    geometry: {height: 66, shape: plane, width: 168}
+    texture: {generator: ember_sky, resolution: 512}
+    transform: {position: [0, 17, -54], rotation: [90, 0, 0]}
+    timing: {lifetime: 11.89, start: 1.23}
+    animation: {move: [[0, [-15, 0, 0]], [1, [14, 0, 0]]], opacity: [[0, 0], [0.08, 1], [0.36, 0.86], [0.56, 0.44], [0.75, 0.25], [0.9, 0.88], [1, 0]]}
+    brightness: 1.45
+    palette: {core: '#FFF4B3', primary: '#922E0E', secondary: '#FF9333', shadow: '#090410'}
+    representation: mesh
+  - name: rising_basalt
+    type: particles
+    geometry: shard
+    texture: {generator: brass, resolution: 128}
+    count: 74
+    area: ring
+    spawn_radius: 26
+    start: 1.56
+    emit_duration: 2.4
+    velocity: [2, 6]
+    gravity: 0.44
+    spread: 25
+    size: [0.3, 1.85]
+    lifetime: [4.5, 7]
+    palette: {core: '#FFF4B3', primary: '#922E0E', secondary: '#FF9333', shadow: '#090410'}
+    brightness: 0.55
+    transform: {position: [0, -2, -17]}
+    animation: {opacity: [[0, 0], [0.08, 1], [0.78, 1], [1, 0]]}
+  - name: zenith_0_0
+    type: mesh
+    geometry: {angle: 83, height: 0.35, radius: 16, segments: 32, shape: arc, width: 2.45}
+    texture: {generator: rim_metal, resolution: 256, scale: 0.63}
+    transform: {position: [0, 16, -27], rotation: [83, 0, 0]}
+    timing: {lifetime: 8.61, start: 3.76}
+    animation: {move: [[0, [-21.2, -2, -23.97]], [0.1103, [0, 0, 0], out_quad], [0.8711, [0, 0, 0]], [1, [-21.2, 22, -23.97], in_quad]], opacity: [[0, 0], [0.1103, 1], [0.8711, 1], [1, 0]], spin: [[0, -43.5], [0.1103, 41.5, out_quad], [0.7816, 103.5, smooth], [0.8711, 106.5], [1, 178.5, in_quad]]}
+    brightness: 3.3
+    palette: {core: '#FFF3AD', primary: '#B14A0F', secondary: '#FFAE24', shadow: '#210E0A'}
+    sweep: false
+    glow: {size: 0.09, strength: 0.46}
+  - name: fault_0
+    type: mesh
+    geometry: {angle: 83, height: 0.35, radius: 16, segments: 32, shape: arc, width: 2.45}
+    texture: {generator: rim_metal, resolution: 256}
+    transform: {position: [0, 16, -26.86], rotation: [83, 0, 0]}
+    timing: {lifetime: 1.11, start: 11.26}
+    animation: {move: [[0, [0, 0, 0]], [1, [-21.2, 22, -23.97], in_quad]], opacity: [[0, 0], [0.09, 1], [0.52, 0.96], [1, 0]], spin: [[0, 106.5], [1, 178.5, in_quad]]}
+    brightness: 4.8
+    palette: {core: '#DDFAFF', primary: '#0E3592', secondary: '#19AFFF', shadow: '#020419'}
+    sweep: false
+  - name: zenith_0_1
+    type: mesh
+    geometry: {angle: 55, height: 0.35, radius: 16, segments: 32, shape: arc, width: 2.45}
+    texture: {generator: rim_metal, resolution: 256, scale: 0.42}
+    transform: {position: [0, 16, -27], rotation: [83, 0, 0]}
+    timing: {lifetime: 8.48, start: 3.98}
+    animation: {move: [[0, [-28.79, 0, 13.98]], [0.112, [0, 0, 0], out_quad], [0.8585, [0, 0, 0]], [1, [-28.79, 22, 13.98], in_quad]], opacity: [[0, 0], [0.112, 1], [0.8585, 1], [1, 0]], spin: [[0, 30.900000000000006], [0.112, 115.9, out_quad], [0.7677, 177.9, smooth], [0.8585, 180.9], [1, 252.9, in_quad]]}
+    brightness: 3.3
+    palette: {core: '#FFF3AD', primary: '#B14A0F', secondary: '#FFAE24', shadow: '#210E0A'}
+    sweep: false
+    glow: {size: 0.09, strength: 0.46}
+  - name: fault_1
+    type: mesh
+    geometry: {angle: 55, height: 0.35, radius: 16, segments: 32, shape: arc, width: 2.45}
+    texture: {generator: rim_metal, resolution: 256}
+    transform: {position: [0, 16, -26.86], rotation: [83, 0, 0]}
+    timing: {lifetime: 1.2, start: 11.26}
+    animation: {move: [[0, [0, 0, 0]], [1, [-28.79, 22, 13.98], in_quad]], opacity: [[0, 0], [0.09, 1], [0.52, 0.96], [1, 0]], spin: [[0, 180.9], [1, 252.9, in_quad]]}
+    brightness: 4.8
+    palette: {core: '#DDFAFF', primary: '#0E3592', secondary: '#19AFFF', shadow: '#020419'}
+    sweep: false
+  - name: zenith_0_2
+    type: mesh
+    geometry: {angle: 96, height: 0.35, radius: 16, segments: 32, shape: arc, width: 2.45}
+    texture: {generator: rim_metal, resolution: 256, scale: 0.73}
+    transform: {position: [0, 16, -27], rotation: [83, 0, 0]}
+    timing: {lifetime: 8.35, start: 4.2}
+    animation: {move: [[0, [9.25, 2, 30.63]], [0.1138, [0, 0, 0], out_quad], [0.8455, [0, 0, 0]], [1, [9.25, 22, 30.63], in_quad]], opacity: [[0, 0], [0.1138, 1], [0.8455, 1], [1, 0]], spin: [[0, 111.80000000000001], [0.1138, 196.8, out_quad], [0.7533, 258.8, smooth], [0.8455, 261.8], [1, 333.8, in_quad]]}
+    brightness: 3.3
+    palette: {core: '#FFF3AD', primary: '#B14A0F', secondary: '#FFAE24', shadow: '#210E0A'}
+    sweep: false
+    glow: {size: 0.09, strength: 0.46}
+  - name: fault_2
+    type: mesh
+    geometry: {angle: 96, height: 0.35, radius: 16, segments: 32, shape: arc, width: 2.45}
+    texture: {generator: rim_metal, resolution: 256}
+    transform: {position: [0, 16, -26.86], rotation: [83, 0, 0]}
+    timing: {lifetime: 1.29, start: 11.26}
+    animation: {move: [[0, [0, 0, 0]], [1, [9.25, 22, 30.63], in_quad]], opacity: [[0, 0], [0.09, 1], [0.52, 0.96], [1, 0]], spin: [[0, 261.8], [1, 333.8, in_quad]]}
+    brightness: 4.8
+    palette: {core: '#DDFAFF', primary: '#0E3592', secondary: '#19AFFF', shadow: '#020419'}
+    sweep: false
+  - name: zenith_0_3
+    type: mesh
+    geometry: {angle: 41, height: 0.35, radius: 16, segments: 32, shape: arc, width: 2.45}
+    texture: {generator: rim_metal, resolution: 256, scale: 0.31}
+    transform: {position: [0, 16, -27], rotation: [83, 0, 0]}
+    timing: {lifetime: 8.22, start: 4.42}
+    animation: {move: [[0, [32.0, 4, -0.39]], [0.1156, [0, 0, 0], out_quad], [0.8321, [0, 0, 0]], [1, [32.0, 22, -0.39], in_quad]], opacity: [[0, 0], [0.1156, 1], [0.8321, 1], [1, 0]], spin: [[0, 185.70000000000005], [0.1156, 270.70000000000005, out_quad], [0.7384, 332.70000000000005, smooth], [0.8321, 335.70000000000005], [1, 407.70000000000005, in_quad]]}
+    brightness: 3.3
+    palette: {core: '#FFF3AD', primary: '#B14A0F', secondary: '#FFAE24', shadow: '#210E0A'}
+    sweep: false
+    glow: {size: 0.09, strength: 0.46}
+  - name: fault_3
+    type: mesh
+    geometry: {angle: 41, height: 0.35, radius: 16, segments: 32, shape: arc, width: 2.45}
+    texture: {generator: rim_metal, resolution: 256}
+    transform: {position: [0, 16, -26.86], rotation: [83, 0, 0]}
+    timing: {lifetime: 1.38, start: 11.26}
+    animation: {move: [[0, [0, 0, 0]], [1, [32.0, 22, -0.39], in_quad]], opacity: [[0, 0], [0.09, 1], [0.52, 0.96], [1, 0]], spin: [[0, 335.70000000000005], [1, 407.70000000000005, in_quad]]}
+    brightness: 4.8
+    palette: {core: '#DDFAFF', primary: '#0E3592', secondary: '#19AFFF', shadow: '#020419'}
+    sweep: false
+  - name: zenith_0_4
+    type: mesh
+    geometry: {angle: 58, height: 0.35, radius: 16, segments: 32, shape: arc, width: 2.45}
+    texture: {generator: rim_metal, resolution: 256, scale: 0.44}
+    transform: {position: [0, 16, -27], rotation: [83, 0, 0]}
+    timing: {lifetime: 8.09, start: 4.64}
+    animation: {move: [[0, [18.08, 6, -26.4]], [0.1174, [0, 0, 0], out_quad], [0.8183, [0, 0, 0]], [1, [18.08, 22, -26.4], in_quad]], opacity: [[0, 0], [0.1174, 1], [0.8183, 1], [1, 0]], spin: [[0, 240.60000000000002], [0.1174, 325.6, out_quad], [0.7231, 387.6, smooth], [0.8183, 390.6], [1, 462.6, in_quad]]}
+    brightness: 3.3
+    palette: {core: '#FFF3AD', primary: '#B14A0F', secondary: '#FFAE24', shadow: '#210E0A'}
+    sweep: false
+    glow: {size: 0.09, strength: 0.46}
+  - name: fault_4
+    type: mesh
+    geometry: {angle: 58, height: 0.35, radius: 16, segments: 32, shape: arc, width: 2.45}
+    texture: {generator: rim_metal, resolution: 256}
+    transform: {position: [0, 16, -26.86], rotation: [83, 0, 0]}
+    timing: {lifetime: 1.47, start: 11.26}
+    animation: {move: [[0, [0, 0, 0]], [1, [18.08, 22, -26.4], in_quad]], opacity: [[0, 0], [0.09, 1], [0.52, 0.96], [1, 0]], spin: [[0, 390.6], [1, 462.6, in_quad]]}
+    brightness: 4.8
+    palette: {core: '#DDFAFF', primary: '#0E3592', secondary: '#19AFFF', shadow: '#020419'}
+    sweep: false
+  - name: zenith_1_0
+    type: mesh
+    geometry: {angle: 102, height: 0.35, radius: 12.6, segments: 32, shape: arc, width: 1.2}
+    texture: {generator: rim_metal, resolution: 256, scale: 0.61}
+    transform: {position: [0, 16, -26], rotation: [101, 0, 0]}
+    timing: {lifetime: 8.11, start: 4.26}
+    animation: {move: [[0, [-31.76, -2, -3.9]], [0.1171, [0, 0, 0], out_quad], [0.8631, [0, 0, 0]], [1, [-31.76, 22, -3.9], in_quad]], opacity: [[0, 0], [0.1171, 1], [0.8631, 1], [1, 0]], spin: [[0, 168.0], [0.1171, 83.0, out_quad], [0.7682, 21.0, smooth], [0.8631, 18.0], [1, -54.0, in_quad]]}
+    brightness: 2.65
+    palette: {core: '#FFF3AD', primary: '#B14A0F', secondary: '#FFAE24', shadow: '#210E0A'}
+    sweep: false
+    glow: {size: 0.09, strength: 0.46}
+  - name: zenith_1_1
+    type: mesh
+    geometry: {angle: 74, height: 0.35, radius: 12.6, segments: 32, shape: arc, width: 1.2}
+    texture: {generator: rim_metal, resolution: 256, scale: 0.44}
+    transform: {position: [0, 16, -26], rotation: [101, 0, 0]}
+    timing: {lifetime: 7.98, start: 4.48}
+    animation: {move: [[0, [3.16, 0, 31.84]], [0.119, [0, 0, 0], out_quad], [0.8496, [0, 0, 0]], [1, [3.16, 22, 31.84], in_quad]], opacity: [[0, 0], [0.119, 1], [0.8496, 1], [1, 0]], spin: [[0, 270.6666666666667], [0.119, 185.66666666666669, out_quad], [0.7531, 123.66666666666669, smooth], [0.8496, 120.66666666666669], [1, 48.666666666666686, in_quad]]}
+    brightness: 2.65
+    palette: {core: '#FFF3AD', primary: '#B14A0F', secondary: '#FFAE24', shadow: '#210E0A'}
+    sweep: false
+    glow: {size: 0.09, strength: 0.46}
+  - name: zenith_1_2
+    type: mesh
+    geometry: {angle: 140, height: 0.35, radius: 12.6, segments: 32, shape: arc, width: 1.2}
+    texture: {generator: rim_metal, resolution: 256, scale: 0.84}
+    transform: {position: [0, 16, -26], rotation: [101, 0, 0]}
+    timing: {lifetime: 7.85, start: 4.7}
+    animation: {move: [[0, [25.44, 2, -19.41]], [0.121, [0, 0, 0], out_quad], [0.8357, [0, 0, 0]], [1, [25.44, 22, -19.41], in_quad]], opacity: [[0, 0], [0.121, 1], [0.8357, 1], [1, 0]], spin: [[0, 392.33333333333337], [0.121, 307.33333333333337, out_quad], [0.7376, 245.33333333333337, smooth], [0.8357, 242.33333333333337], [1, 170.33333333333337, in_quad]]}
+    brightness: 2.65
+    palette: {core: '#FFF3AD', primary: '#B14A0F', secondary: '#FFAE24', shadow: '#210E0A'}
+    sweep: false
+    glow: {size: 0.09, strength: 0.46}
+  - name: zenith_2_0
+    type: mesh
+    geometry: {angle: 117, height: 0.35, radius: 19.3, segments: 32, shape: arc, width: 0.62}
+    texture: {generator: rim_metal, resolution: 256, scale: 1.08}
+    transform: {position: [0, 16, -28], rotation: [72, 0, 0]}
+    timing: {lifetime: 7.61, start: 4.76}
+    animation: {move: [[0, [-26.99, -2, 17.19]], [0.1248, [0, 0, 0], out_quad], [0.8541, [0, 0, 0]], [1, [-26.99, 22, 17.19], in_quad]], opacity: [[0, 0], [0.1248, 1], [0.8541, 1], [1, 0]], spin: [[0, 37.5], [0.1248, 122.5, out_quad], [0.753, 184.5, smooth], [0.8541, 187.5], [1, 259.5, in_quad]]}
+    brightness: 2.65
+    palette: {core: '#FFF3AD', primary: '#B14A0F', secondary: '#FFAE24', shadow: '#210E0A'}
+    sweep: false
+    glow: {size: 0.09, strength: 0.46}
+  - name: zenith_2_1
+    type: mesh
+    geometry: {angle: 58, height: 0.35, radius: 19.3, segments: 32, shape: arc, width: 0.62}
+    texture: {generator: rim_metal, resolution: 256, scale: 0.53}
+    transform: {position: [0, 16, -28], rotation: [72, 0, 0]}
+    timing: {lifetime: 7.48, start: 4.98}
+    animation: {move: [[0, [26.11, 0, 18.51]], [0.127, [0, 0, 0], out_quad], [0.8396, [0, 0, 0]], [1, [26.11, 22, 18.51], in_quad]], opacity: [[0, 0], [0.127, 1], [0.8396, 1], [1, 0]], spin: [[0, 149.66666666666666], [0.127, 234.66666666666666, out_quad], [0.7366, 296.66666666666663, smooth], [0.8396, 299.66666666666663], [1, 371.66666666666663, in_quad]]}
+    brightness: 2.65
+    palette: {core: '#FFF3AD', primary: '#B14A0F', secondary: '#FFAE24', shadow: '#210E0A'}
+    sweep: false
+    glow: {size: 0.09, strength: 0.46}
+  - name: zenith_2_2
+    type: mesh
+    geometry: {angle: 111, height: 0.35, radius: 19.3, segments: 32, shape: arc, width: 0.62}
+    texture: {generator: rim_metal, resolution: 256, scale: 1.02}
+    transform: {position: [0, 16, -28], rotation: [72, 0, 0]}
+    timing: {lifetime: 7.35, start: 5.2}
+    animation: {move: [[0, [8.91, 2, -30.73]], [0.1293, [0, 0, 0], out_quad], [0.8245, [0, 0, 0]], [1, [8.91, 22, -30.73], in_quad]], opacity: [[0, 0], [0.1293, 1], [0.8245, 1], [1, 0]], spin: [[0, 258.8333333333333], [0.1293, 343.8333333333333, out_quad], [0.7197, 405.8333333333333, smooth], [0.8245, 408.8333333333333], [1, 480.8333333333333, in_quad]]}
+    brightness: 2.65
+    palette: {core: '#FFF3AD', primary: '#B14A0F', secondary: '#FFAE24', shadow: '#210E0A'}
+    sweep: false
+    glow: {size: 0.09, strength: 0.46}
+  - name: escapement_0
+    type: mesh
+    geometry: {height: 0.85, hole: 0.23, radius: 9, shape: gear, spokes: 5, teeth: 24}
+    texture: {generator: brass, resolution: 256}
+    transform: {position: [0, 16, -30], rotation: [90, 0, 0]}
+    timing: {lifetime: 9.22, start: 3.1}
+    animation: {move: [[0, [0, -12, -16]], [0.17, [0, 0, 0], out_quad], [0.89, [0, 0, 0]], [1, [0, 0, 15], in_quad]], scale: [[0, 0.03], [0.17, 1, out_quad], [0.9, 1], [1, 0.06, in_quad]], spin: [[0, 0], [1, 240]]}
+    brightness: 1.96
+    palette: {core: '#FFF3AD', primary: '#B14A0F', secondary: '#FFAE24', shadow: '#210E0A'}
+    solid: true
+  - name: escapement_1
+    type: mesh
+    geometry: {height: 0.85, hole: 0.23, radius: 4.5, shape: gear, spokes: 6, teeth: 16}
+    texture: {generator: brass, resolution: 256}
+    transform: {position: [-7, 18, -29], rotation: [90, 0, 0]}
+    timing: {lifetime: 8.88, start: 3.44}
+    animation: {move: [[0, [-14, -12, -16]], [0.17, [0, 0, 0], out_quad], [0.89, [0, 0, 0]], [1, [-7, 0, 15], in_quad]], scale: [[0, 0.03], [0.17, 1, out_quad], [0.9, 1], [1, 0.06, in_quad]], spin: [[0, 0], [1, -325]]}
+    brightness: 1.96
+    palette: {core: '#FFF3AD', primary: '#B14A0F', secondary: '#FFAE24', shadow: '#210E0A'}
+    solid: true
+  - name: escapement_2
+    type: mesh
+    geometry: {height: 0.85, hole: 0.23, radius: 3.8, shape: gear, spokes: 7, teeth: 12}
+    texture: {generator: brass, resolution: 256}
+    transform: {position: [5.5, 12, -28], rotation: [103, 0, 0]}
+    timing: {lifetime: 8.54, start: 3.78}
+    animation: {move: [[0, [11.0, -12, -16]], [0.17, [0, 0, 0], out_quad], [0.89, [0, 0, 0]], [1, [5.5, 0, 15], in_quad]], scale: [[0, 0.03], [0.17, 1, out_quad], [0.9, 1], [1, 0.06, in_quad]], spin: [[0, 0], [1, 410]]}
+    brightness: 1.96
+    palette: {core: '#FFF3AD', primary: '#B14A0F', secondary: '#FFAE24', shadow: '#210E0A'}
+    solid: true
+  - name: regulator
+    type: mesh
+    geometry: {height: 0.65, radius: 14.6, shape: hand, width: 1.4}
+    texture: {generator: brass, resolution: 256}
+    transform: {position: [0, 16, -23], rotation: [90, 0, 0]}
+    timing: {lifetime: 5.83, start: 5.52}
+    animation: {scale: [[0, 0.02], [0.15, 1, out_quad], [0.9, 1], [1, 0.01]], spin: [[0, -84], [0.18, 38, out_quad], [0.84, 360, in_quad], [1, 360]]}
+    brightness: 3.6
+    palette: {core: '#FFF3AD', primary: '#B14A0F', secondary: '#FFAE24', shadow: '#210E0A'}
+    solid: true
+  - name: pendulum_ash
+    type: particles
+    texture: {generator: spark, resolution: 64}
+    count: 94
+    area: disc
+    spawn_radius: 2.5
+    start: 12.2
+    emit_duration: 1.06
+    velocity: [2, 7]
+    gravity: 3
+    spread: 37
+    size: [0.07, 0.3]
+    lifetime: [0.51, 1.15]
+    palette: {core: '#FFF3AD', primary: '#B14A0F', secondary: '#FFAE24', shadow: '#210E0A'}
+    brightness: 3.8
+    transform: {position: [0, 0.3, -4]}
+  - name: meridian_9
+    type: mesh
+    geometry: {height: 0.55, number: 9, radius: 3.9, shape: numeral}
+    texture: {generator: brass, resolution: 256}
+    transform: {position: [-12, 16, -24], rotation: [90, 0, 0]}
+    timing: {lifetime: 7.18, start: 4.75}
+    animation: {move: [[0, [-8.399999999999999, 2, -11]], [0.1, [0, 0, 0], out_quad], [0.89, [0, 0, 0]], [1, [-12, 4, 9], in_quad]], scale: [[0, 0.06], [0.1, 1, out_quad], [0.91, 1], [1, 0.08, in_quad]]}
+    brightness: 3.5
+    palette: {core: '#FFF3AD', primary: '#B14A0F', secondary: '#FFAE24', shadow: '#210E0A'}
+    solid: true
+  - name: meridian_3
+    type: mesh
+    geometry: {height: 0.55, number: 3, radius: 3.9, shape: numeral}
+    texture: {generator: brass, resolution: 256}
+    transform: {position: [12, 16, -24], rotation: [90, 0, 0]}
+    timing: {lifetime: 6.93, start: 5.0}
+    animation: {move: [[0, [8.399999999999999, 2, -11]], [0.1, [0, 0, 0], out_quad], [0.89, [0, 0, 0]], [1, [12, 4, 9], in_quad]], scale: [[0, 0.06], [0.1, 1, out_quad], [0.91, 1], [1, 0.08, in_quad]]}
+    brightness: 3.5
+    palette: {core: '#FFF3AD', primary: '#B14A0F', secondary: '#FFAE24', shadow: '#210E0A'}
+    solid: true
+  - name: meridian_12
+    type: mesh
+    geometry: {height: 0.55, number: 12, radius: 3.9, shape: numeral}
+    texture: {generator: brass, resolution: 256}
+    transform: {position: [0, 28, -24], rotation: [90, 0, 0]}
+    timing: {lifetime: 6.68, start: 5.25}
+    animation: {move: [[0, [0.0, 2, -11]], [0.1, [0, 0, 0], out_quad], [0.89, [0, 0, 0]], [1, [0, 4, 9], in_quad]], scale: [[0, 0.06], [0.1, 1, out_quad], [0.91, 1], [1, 0.08, in_quad]]}
+    brightness: 3.5
+    palette: {core: '#FFF3AD', primary: '#B14A0F', secondary: '#FFAE24', shadow: '#210E0A'}
+    solid: true
+  - name: winding_key
+    type: mesh
+    geometry: {height: 0.4, radius: 18, shape: hand, width: 2.15}
+    texture: {generator: brass, resolution: 256}
+    transform: {position: [0, -2.63, 0], rotation: [0, 0, 0]}
+    timing: {lifetime: 1.59, start: 1.08}
+    animation: {scale: [[0, 0.01], [0.16, 1, out_quad], [0.81, 1], [1, 0.01, in_quad]], spin: [[0, -15], [0.1, 5], [0.86, 342, smooth], [1, 390, out_quad]]}
+    brightness: 2.65
+    palette: {core: '#FFF3AD', primary: '#B14A0F', secondary: '#FFAE24', shadow: '#210E0A'}
+    solid: true
+  - name: dial_inner
+    type: mesh
+    geometry: {shape: gear, radius: 10, hole: 0, height: 0.5, segments: 72, teeth: 0}
+    texture: {generator: dial, resolution: 512, mask: none}
+    solid: true
+    timing: {start: 2.0, lifetime: 8.66}
+    transform: {position: [0, -2.6, 0]}
+    palette: {primary: '#6E4718', secondary: '#B98A3A', core: '#E9CB86', shadow: '#140C05'}
+    brightness: 1.5
+    animation: {opacity: [[0, 1]], move: [[0.0, [0.0, -2.2, 0.0]], [0.1155, [0.0, 0.0, 0.0], out_quad]], spin: [[0.0, -70], [0.1617, 0, out_quad]]}
+  - name: dial_middle
+    type: mesh
+    geometry: {shape: gear, radius: 20.4, hole: 0.505, height: 0.5, segments: 72, teeth: 0}
+    texture: {generator: dial, resolution: 512, mask: none}
+    solid: true
+    timing: {start: 2.4, lifetime: 8.26}
+    transform: {position: [0, -2.6700000000000004, 0]}
+    palette: {primary: '#6E4718', secondary: '#B98A3A', core: '#E9CB86', shadow: '#140C05'}
+    brightness: 1.5
+    animation: {opacity: [[0, 1]], move: [[0.0, [0.0, -2.2, 0.0]], [0.1211, [0.0, 0.0, 0.0], out_quad]], spin: [[0.0, 80], [0.1695, 0, out_quad]]}
+  - name: dial_outer
+    type: mesh
+    geometry: {shape: gear, radius: 30, hole: 0.69, height: 0.5, segments: 72, teeth: 60}
+    texture: {generator: dial, resolution: 1024, mask: none}
+    solid: true
+    timing: {start: 2.85, lifetime: 7.81}
+    transform: {position: [0, -2.72, 0]}
+    palette: {primary: '#6E4718', secondary: '#B98A3A', core: '#E9CB86', shadow: '#140C05'}
+    brightness: 1.5
+    animation: {opacity: [[0, 1]], move: [[0.0, [0.0, -2.2, 0.0]], [0.128, [0.0, 0.0, 0.0], out_quad]], spin: [[0.0, -70], [0.1793, 0, out_quad]]}
+  - name: numeral_1
+    type: mesh
+    geometry: {shape: numeral, number: 1, radius: 6.4, height: 1.0}
+    texture: {generator: brass, resolution: 256, mask: none, scale: 0.5}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.95
+    transform: {position: [12.8, 0.05, -22.17], rotation: [52.054, -19.546, 23.222]}
+    solid: true
+    timing: {start: 3.25, lifetime: 7.41}
+    animation: {opacity: [[0, 1]], move: [[0.0, [0.0, -6.022, 6.688]], [0.0405, [0.0, 0.535, -0.595], out_quad], [0.0607, [0.0, 0.0, 0.0], smooth]]}
+  - name: numeral_1_flies
+    type: mesh
+    geometry: {shape: numeral, number: 1, radius: 6.4, height: 1.0}
+    texture: {generator: brass, resolution: 256, mask: none, scale: 0.5}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.15
+    transform: {position: [12.8, 0.05, -22.17], rotation: [52.054, -19.546, 23.222]}
+    timing: {start: 10.66, lifetime: 1.74}
+    animation: {opacity: [[0, 1], [0.6, 1], [1, 0]], scale: [[0, 1], [1, 0.6]], spin: [[0, 0], [1, -160]], move: [[0.0, [0.0, 0.0, 0.0]], [0.3103, [0.0, -2.522, -21.11], out_quad], [1.0, [0.0, -21.998, -14.425], in_quad]]}
+  - name: numeral_2
+    type: mesh
+    geometry: {shape: numeral, number: 2, radius: 6.4, height: 1.0}
+    texture: {generator: brass, resolution: 256, mask: none, scale: 0.5}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.95
+    transform: {position: [22.17, 0.05, -12.8], rotation: [65.763, -35.414, 52.156]}
+    solid: true
+    timing: {start: 3.45, lifetime: 7.21}
+    animation: {opacity: [[0, 1]], move: [[0.0, [0.0, -6.022, 6.688]], [0.0416, [0.0, 0.535, -0.595], out_quad], [0.0624, [0.0, 0.0, 0.0], smooth]]}
+  - name: numeral_2_flies
+    type: mesh
+    geometry: {shape: numeral, number: 2, radius: 6.4, height: 1.0}
+    texture: {generator: brass, resolution: 256, mask: none, scale: 0.5}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.15
+    transform: {position: [22.17, 0.05, -12.8], rotation: [65.763, -35.414, 52.156]}
+    timing: {start: 10.66, lifetime: 1.74}
+    animation: {opacity: [[0, 1], [0.6, 1], [1, 0]], scale: [[0, 1], [1, 0.6]], spin: [[0, 0], [1, 160]], move: [[0.0, [0.0, 0.0, 0.0]], [0.3103, [0.0, -0.515, -23.34], out_quad], [1.0, [0.0, -21.998, -14.425], in_quad]]}
+  - name: numeral_3
+    type: mesh
+    geometry: {shape: numeral, number: 3, radius: 6.4, height: 1.0}
+    texture: {generator: brass, resolution: 256, mask: none, scale: 0.5}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.95
+    transform: {position: [25.6, 0.05, 0.0], rotation: [90.0, -42.0, 90.0]}
+    solid: true
+    timing: {start: 3.65, lifetime: 7.01}
+    animation: {opacity: [[0, 1]], move: [[0.0, [0.0, -6.022, 6.688]], [0.0428, [0.0, 0.535, -0.595], out_quad], [0.0642, [0.0, 0.0, 0.0], smooth]]}
+  - name: numeral_3_flies
+    type: mesh
+    geometry: {shape: numeral, number: 3, radius: 6.4, height: 1.0}
+    texture: {generator: brass, resolution: 256, mask: none, scale: 0.5}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.15
+    transform: {position: [25.6, 0.05, 0.0], rotation: [90.0, -42.0, 90.0]}
+    timing: {start: 10.66, lifetime: 1.74}
+    animation: {opacity: [[0, 1], [0.6, 1], [1, 0]], scale: [[0, 1], [1, 0.6]], spin: [[0, 0], [1, -160]], move: [[0.0, [0.0, 0.0, 0.0]], [0.3103, [0.0, -4.53, -18.881], out_quad], [1.0, [0.0, -21.998, -14.425], in_quad]]}
+  - name: numeral_4
+    type: mesh
+    geometry: {shape: numeral, number: 4, radius: 6.4, height: 1.0}
+    texture: {generator: brass, resolution: 256, mask: none, scale: 0.5}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.95
+    transform: {position: [22.17, 0.05, 12.8], rotation: [114.237, -35.414, 127.844]}
+    solid: true
+    timing: {start: 3.85, lifetime: 6.81}
+    animation: {opacity: [[0, 1]], move: [[0.0, [0.0, -6.022, 6.688]], [0.0441, [0.0, 0.535, -0.595], out_quad], [0.0661, [0.0, 0.0, 0.0], smooth]]}
+  - name: numeral_4_flies
+    type: mesh
+    geometry: {shape: numeral, number: 4, radius: 6.4, height: 1.0}
+    texture: {generator: brass, resolution: 256, mask: none, scale: 0.5}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.15
+    transform: {position: [22.17, 0.05, 12.8], rotation: [114.237, -35.414, 127.844]}
+    timing: {start: 10.66, lifetime: 1.74}
+    animation: {opacity: [[0, 1], [0.6, 1], [1, 0]], scale: [[0, 1], [1, 0.6]], spin: [[0, 0], [1, 160]], move: [[0.0, [0.0, 0.0, 0.0]], [0.3103, [0.0, -2.522, -21.11], out_quad], [1.0, [0.0, -21.998, -14.425], in_quad]]}
+  - name: numeral_5
+    type: mesh
+    geometry: {shape: numeral, number: 5, radius: 6.4, height: 1.0}
+    texture: {generator: brass, resolution: 256, mask: none, scale: 0.5}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.95
+    transform: {position: [12.8, 0.05, 22.17], rotation: [127.946, -19.546, 156.778]}
+    solid: true
+    timing: {start: 4.05, lifetime: 6.61}
+    animation: {opacity: [[0, 1]], move: [[0.0, [0.0, -6.022, 6.688]], [0.0454, [0.0, 0.535, -0.595], out_quad], [0.0681, [0.0, 0.0, 0.0], smooth]]}
+  - name: numeral_5_flies
+    type: mesh
+    geometry: {shape: numeral, number: 5, radius: 6.4, height: 1.0}
+    texture: {generator: brass, resolution: 256, mask: none, scale: 0.5}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.15
+    transform: {position: [12.8, 0.05, 22.17], rotation: [127.946, -19.546, 156.778]}
+    timing: {start: 10.66, lifetime: 1.74}
+    animation: {opacity: [[0, 1], [0.6, 1], [1, 0]], scale: [[0, 1], [1, 0.6]], spin: [[0, 0], [1, -160]], move: [[0.0, [0.0, 0.0, 0.0]], [0.3103, [0.0, -0.515, -23.34], out_quad], [1.0, [0.0, -21.998, -14.425], in_quad]]}
+  - name: numeral_6
+    type: mesh
+    geometry: {shape: numeral, number: 6, radius: 6.4, height: 1.0}
+    texture: {generator: brass, resolution: 256, mask: none, scale: 0.5}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.95
+    transform: {position: [0.0, 0.05, 25.6], rotation: [132.0, 0.0, 180.0]}
+    solid: true
+    timing: {start: 4.25, lifetime: 6.41}
+    animation: {opacity: [[0, 1]], move: [[0.0, [0.0, -6.022, 6.688]], [0.0468, [0.0, 0.535, -0.595], out_quad], [0.0702, [0.0, 0.0, 0.0], smooth]]}
+  - name: numeral_6_flies
+    type: mesh
+    geometry: {shape: numeral, number: 6, radius: 6.4, height: 1.0}
+    texture: {generator: brass, resolution: 256, mask: none, scale: 0.5}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.15
+    transform: {position: [0.0, 0.05, 25.6], rotation: [132.0, 0.0, 180.0]}
+    timing: {start: 10.66, lifetime: 1.74}
+    animation: {opacity: [[0, 1], [0.6, 1], [1, 0]], scale: [[0, 1], [1, 0.6]], spin: [[0, 0], [1, 160]], move: [[0.0, [0.0, 0.0, 0.0]], [0.3103, [0.0, -4.53, -18.881], out_quad], [1.0, [0.0, -21.998, -14.425], in_quad]]}
+  - name: numeral_7
+    type: mesh
+    geometry: {shape: numeral, number: 7, radius: 6.4, height: 1.0}
+    texture: {generator: brass, resolution: 256, mask: none, scale: 0.5}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.95
+    transform: {position: [-12.8, 0.05, 22.17], rotation: [127.946, 19.546, -156.778]}
+    solid: true
+    timing: {start: 4.45, lifetime: 6.21}
+    animation: {opacity: [[0, 1]], move: [[0.0, [0.0, -6.022, 6.688]], [0.0483, [0.0, 0.535, -0.595], out_quad], [0.0725, [0.0, 0.0, 0.0], smooth]]}
+  - name: numeral_7_flies
+    type: mesh
+    geometry: {shape: numeral, number: 7, radius: 6.4, height: 1.0}
+    texture: {generator: brass, resolution: 256, mask: none, scale: 0.5}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.15
+    transform: {position: [-12.8, 0.05, 22.17], rotation: [127.946, 19.546, -156.778]}
+    timing: {start: 10.66, lifetime: 1.74}
+    animation: {opacity: [[0, 1], [0.6, 1], [1, 0]], scale: [[0, 1], [1, 0.6]], spin: [[0, 0], [1, -160]], move: [[0.0, [0.0, 0.0, 0.0]], [0.3103, [0.0, -2.522, -21.11], out_quad], [1.0, [0.0, -21.998, -14.425], in_quad]]}
+  - name: numeral_8
+    type: mesh
+    geometry: {shape: numeral, number: 8, radius: 6.4, height: 1.0}
+    texture: {generator: brass, resolution: 256, mask: none, scale: 0.5}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.95
+    transform: {position: [-22.17, 0.05, 12.8], rotation: [114.237, 35.414, -127.844]}
+    solid: true
+    timing: {start: 4.65, lifetime: 6.01}
+    animation: {opacity: [[0, 1]], move: [[0.0, [0.0, -6.022, 6.688]], [0.0499, [0.0, 0.535, -0.595], out_quad], [0.0749, [0.0, 0.0, 0.0], smooth]]}
+  - name: numeral_8_flies
+    type: mesh
+    geometry: {shape: numeral, number: 8, radius: 6.4, height: 1.0}
+    texture: {generator: brass, resolution: 256, mask: none, scale: 0.5}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.15
+    transform: {position: [-22.17, 0.05, 12.8], rotation: [114.237, 35.414, -127.844]}
+    timing: {start: 10.66, lifetime: 1.74}
+    animation: {opacity: [[0, 1], [0.6, 1], [1, 0]], scale: [[0, 1], [1, 0.6]], spin: [[0, 0], [1, 160]], move: [[0.0, [0.0, 0.0, 0.0]], [0.3103, [0.0, -0.515, -23.34], out_quad], [1.0, [0.0, -21.998, -14.425], in_quad]]}
+  - name: numeral_9
+    type: mesh
+    geometry: {shape: numeral, number: 9, radius: 6.4, height: 1.0}
+    texture: {generator: brass, resolution: 256, mask: none, scale: 0.5}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.95
+    transform: {position: [-25.6, 0.05, 0.0], rotation: [90.0, 42.0, -90.0]}
+    solid: true
+    timing: {start: 4.85, lifetime: 5.81}
+    animation: {opacity: [[0, 1]], move: [[0.0, [0.0, -6.022, 6.688]], [0.0516, [0.0, 0.535, -0.595], out_quad], [0.0775, [0.0, 0.0, 0.0], smooth]]}
+  - name: numeral_9_flies
+    type: mesh
+    geometry: {shape: numeral, number: 9, radius: 6.4, height: 1.0}
+    texture: {generator: brass, resolution: 256, mask: none, scale: 0.5}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.15
+    transform: {position: [-25.6, 0.05, 0.0], rotation: [90.0, 42.0, -90.0]}
+    timing: {start: 10.66, lifetime: 1.74}
+    animation: {opacity: [[0, 1], [0.6, 1], [1, 0]], scale: [[0, 1], [1, 0.6]], spin: [[0, 0], [1, -160]], move: [[0.0, [0.0, 0.0, 0.0]], [0.3103, [0.0, -4.53, -18.881], out_quad], [1.0, [0.0, -21.998, -14.425], in_quad]]}
+  - name: numeral_10
+    type: mesh
+    geometry: {shape: numeral, number: 10, radius: 6.4, height: 1.0}
+    texture: {generator: brass, resolution: 256, mask: none, scale: 0.5}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.95
+    transform: {position: [-22.17, 0.05, -12.8], rotation: [65.763, 35.414, -52.156]}
+    solid: true
+    timing: {start: 5.05, lifetime: 5.61}
+    animation: {opacity: [[0, 1]], move: [[0.0, [0.0, -6.022, 6.688]], [0.0535, [0.0, 0.535, -0.595], out_quad], [0.0802, [0.0, 0.0, 0.0], smooth]]}
+  - name: numeral_10_flies
+    type: mesh
+    geometry: {shape: numeral, number: 10, radius: 6.4, height: 1.0}
+    texture: {generator: brass, resolution: 256, mask: none, scale: 0.5}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.15
+    transform: {position: [-22.17, 0.05, -12.8], rotation: [65.763, 35.414, -52.156]}
+    timing: {start: 10.66, lifetime: 1.74}
+    animation: {opacity: [[0, 1], [0.6, 1], [1, 0]], scale: [[0, 1], [1, 0.6]], spin: [[0, 0], [1, 160]], move: [[0.0, [0.0, 0.0, 0.0]], [0.3103, [0.0, -2.522, -21.11], out_quad], [1.0, [0.0, -21.998, -14.425], in_quad]]}
+  - name: numeral_11
+    type: mesh
+    geometry: {shape: numeral, number: 11, radius: 6.4, height: 1.0}
+    texture: {generator: brass, resolution: 256, mask: none, scale: 0.5}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.95
+    transform: {position: [-12.8, 0.05, -22.17], rotation: [52.054, 19.546, -23.222]}
+    solid: true
+    timing: {start: 5.25, lifetime: 5.41}
+    animation: {opacity: [[0, 1]], move: [[0.0, [0.0, -6.022, 6.688]], [0.0555, [0.0, 0.535, -0.595], out_quad], [0.0832, [0.0, 0.0, 0.0], smooth]]}
+  - name: numeral_11_flies
+    type: mesh
+    geometry: {shape: numeral, number: 11, radius: 6.4, height: 1.0}
+    texture: {generator: brass, resolution: 256, mask: none, scale: 0.5}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.15
+    transform: {position: [-12.8, 0.05, -22.17], rotation: [52.054, 19.546, -23.222]}
+    timing: {start: 10.66, lifetime: 1.74}
+    animation: {opacity: [[0, 1], [0.6, 1], [1, 0]], scale: [[0, 1], [1, 0.6]], spin: [[0, 0], [1, -160]], move: [[0.0, [0.0, 0.0, 0.0]], [0.3103, [0.0, -0.515, -23.34], out_quad], [1.0, [0.0, -21.998, -14.425], in_quad]]}
+  - name: numeral_12
+    type: mesh
+    geometry: {shape: numeral, number: 12, radius: 7.6, height: 1.0}
+    texture: {generator: brass, resolution: 256, mask: none, scale: 0.5}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.95
+    transform: {position: [0.0, 0.05, -25.6], rotation: [48.0, 0.0, 0.0]}
+    solid: true
+    timing: {start: 3.05, lifetime: 7.61}
+    animation: {opacity: [[0, 1]], move: [[0.0, [0.0, -6.022, 6.688]], [0.0394, [0.0, 0.535, -0.595], out_quad], [0.0591, [0.0, 0.0, 0.0], smooth]]}
+  - name: numeral_12_flies
+    type: mesh
+    geometry: {shape: numeral, number: 12, radius: 7.6, height: 1.0}
+    texture: {generator: brass, resolution: 256, mask: none, scale: 0.5}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.15
+    transform: {position: [0.0, 0.05, -25.6], rotation: [48.0, 0.0, 0.0]}
+    timing: {start: 10.66, lifetime: 1.74}
+    animation: {opacity: [[0, 1], [0.6, 1], [1, 0]], scale: [[0, 1], [1, 0.6]], spin: [[0, 0], [1, 160]], move: [[0.0, [0.0, 0.0, 0.0]], [0.3103, [0.0, -4.53, -18.881], out_quad], [1.0, [0.0, -21.998, -14.425], in_quad]]}
+
+  # --- Gears around it ---
+  - name: gear_2
+    type: mesh
+    geometry: {shape: gear, radius: 13, teeth: 20, hole: 0.13, spokes: 5, height: 1.43, segments: 48}
+    texture: {generator: brass, resolution: 512, mask: none}
+    solid: true
+    palette: {primary: '#5A3A18', secondary: '#9C7231', core: '#E9CB86', shadow: '#140C05'}
+    brightness: 0.94
+    timing: {start: 3.0, lifetime: 10.0}
+    transform: {position: [28.866, 2.46, -44.45], rotation: [90.0, 0.0, 33.0]}
+    animation: {opacity: [[0, 1]], spin: [[0.0, 0], [0.33, -81.23076923076924, linear], [0.55, -247.38461538461542, linear], [0.75, -690.4615384615386, in_quad], [0.756, -692.3076923076924], [1.0, 694.1538461538462, out_quad]], move: [[0.0, [0.0, 0.0, 20.8]], [0.11, [0.0, 0.0, 0.0], out_quad], [0.83, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 22.1], in_quad]]}
+  - name: gear_3
+    type: mesh
+    geometry: {shape: gear, radius: 15, teeth: 24, hole: 0.13, spokes: 5, height: 1.65, segments: 48}
+    texture: {generator: brass, resolution: 512, mask: none}
+    solid: true
+    palette: {primary: '#6E4718', secondary: '#B98A3A', core: '#E9CB86', shadow: '#140C05'}
+    brightness: 0.94
+    timing: {start: 3.1, lifetime: 9.9}
+    transform: {position: [-30.565, 3.3, -42.069], rotation: [90.0, 0.0, -36.0]}
+    animation: {opacity: [[0, 1]], spin: [[0.0, 0], [0.3232, 68.26666666666667, linear], [0.5455, 212.26666666666665, linear], [0.7475, 596.2666666666667, in_quad], [0.7535, 597.8666666666667], [1.0, -603.7333333333333, out_quad]], move: [[0.0, [0.0, 0.0, 24.0]], [0.1111, [0.0, 0.0, 0.0], out_quad], [0.8283, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 25.5], in_quad]]}
+  - name: gear_4
+    type: mesh
+    geometry: {shape: gear, radius: 17, teeth: 26, hole: 0.13, spokes: 6, height: 1.87, segments: 48}
+    texture: {generator: brass, resolution: 512, mask: none}
+    solid: true
+    palette: {primary: '#5A3A18', secondary: '#9C7231', core: '#E9CB86', shadow: '#140C05'}
+    brightness: 0.94
+    timing: {start: 3.4, lifetime: 9.6}
+    transform: {position: [50.864, 4.14, -10.811], rotation: [90.0, 0.0, 78.0]}
+    animation: {opacity: [[0, 1]], spin: [[0.0, 0], [0.3021, -54.58823529411765, linear], [0.5312, -181.64705882352942, linear], [0.7396, -520.4705882352941, in_quad], [0.7458, -521.8823529411765], [1.0, 538.3529411764706, out_quad]], move: [[0.0, [0.0, 0.0, 27.2]], [0.1146, [0.0, 0.0, 0.0], out_quad], [0.8229, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 28.9], in_quad]]}
+  - name: gear_5
+    type: mesh
+    geometry: {shape: gear, radius: 12, teeth: 18, hole: 0.13, spokes: 4, height: 1.32, segments: 48}
+    texture: {generator: brass, resolution: 512, mask: none}
+    solid: true
+    palette: {primary: '#6E4718', secondary: '#B98A3A', core: '#E9CB86', shadow: '#140C05'}
+    brightness: 0.94
+    timing: {start: 3.5, lifetime: 9.5}
+    transform: {position: [-50.504, 2.04, -7.098], rotation: [90.0, 0.0, -82.0]}
+    animation: {opacity: [[0, 1]], spin: [[0.0, 0], [0.2947, 74.66666666666667, linear], [0.5263, 254.66666666666669, linear], [0.7368, 734.6666666666666, in_quad], [0.7432, 736.6666666666666], [1.0, -765.3333333333334, out_quad]], move: [[0.0, [0.0, 0.0, 19.2]], [0.1158, [0.0, 0.0, 0.0], out_quad], [0.8211, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 20.4], in_quad]]}
+  - name: broken_1_0
+    type: mesh
+    geometry: {shape: arc, radius: 43.0, width: 3.6, angle: 128, segments: 48, height: 0.0}
+    texture: {generator: rim_metal, scale: 0.82, resolution: 256, mask: none}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.65
+    timing: {start: 4.5, lifetime: 5.4}
+    transform:
+      position: [0, 11, 0]
+      rotation: [17, 0, 8]
+    animation:
+      opacity:
+      - [0, 1]
+      scale:
+      - [0.0, 0.05]
+      - [0.1667, 1, out_quad]
+      - [0.7407, 1]
+      - [1.0, 1.48, in_quad]
+      spin:
+      - [0.0, 64.0]
+      - [1.0, 174.0, in_quad]
+    sweep: false
+    glow: {strength: 0.35, size: 0.06}
+  - name: broken_1_1
+    type: mesh
+    geometry: {shape: arc, radius: 43.65, width: 1.65, angle: 44, segments: 48, height: 0.2}
+    texture: {generator: rim_metal, scale: 0.66, resolution: 256, mask: none}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.65
+    timing: {start: 4.5, lifetime: 5.4}
+    transform:
+      position: [0, 11, 0]
+      rotation: [17, 0, 8]
+    animation:
+      opacity:
+      - [0, 1]
+      scale:
+      - [0.0, 0.05]
+      - [0.1667, 1, out_quad]
+      - [0.7407, 1]
+      - [1.0, 1.48, in_quad]
+      spin:
+      - [0.0, 165.0]
+      - [1.0, 275.0, in_quad]
+    sweep: false
+    glow: {strength: 0.35, size: 0.06}
+  - name: broken_1_2
+    type: mesh
+    geometry: {shape: arc, radius: 44.3, width: 2.6, angle: 105, segments: 48, height: 0.4}
+    texture: {generator: rim_metal, scale: 1.19, resolution: 256, mask: none}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.65
+    timing: {start: 4.5, lifetime: 5.4}
+    transform:
+      position: [0, 11, 0]
+      rotation: [17, 0, 8]
+    animation:
+      opacity:
+      - [0, 1]
+      scale:
+      - [0.0, 0.05]
+      - [0.1667, 1, out_quad]
+      - [0.7407, 1]
+      - [1.0, 1.48, in_quad]
+      spin:
+      - [0.0, 259.5]
+      - [1.0, 369.5, in_quad]
+    sweep: false
+    glow: {strength: 0.35, size: 0.06}
+  - name: broken_1_3
+    type: mesh
+    geometry: {shape: arc, radius: 44.95, width: 4.1, angle: 22, segments: 48, height: 0.6000000000000001}
+    texture: {generator: rim_metal, scale: 1.06, resolution: 256, mask: none}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.65
+    timing: {start: 4.5, lifetime: 5.4}
+    transform:
+      position: [0, 11, 0]
+      rotation: [17, 0, 8]
+    animation:
+      opacity:
+      - [0, 1]
+      scale:
+      - [0.0, 0.05]
+      - [0.1667, 1, out_quad]
+      - [0.7407, 1]
+      - [1.0, 1.48, in_quad]
+      spin:
+      - [0.0, 339.0]
+      - [1.0, 449.0, in_quad]
+    sweep: false
+    glow: {strength: 0.35, size: 0.06}
+  - name: broken_2_0
+    type: mesh
+    geometry: {shape: arc, radius: 47.0, width: 2.5, angle: 64, segments: 48, height: 0.0}
+    texture: {generator: rim_metal, scale: 1.36, resolution: 256, mask: none}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.65
+    timing: {start: 4.8, lifetime: 5.1}
+    transform:
+      position: [0, 11, 0]
+      rotation: [-14, 0, -15]
+    animation:
+      opacity:
+      - [0, 1]
+      scale:
+      - [0.0, 0.05]
+      - [0.1765, 1, out_quad]
+      - [0.7255, 1]
+      - [1.0, 1.48, in_quad]
+      spin:
+      - [0.0, 52.0]
+      - [1.0, -58.0, in_quad]
+    sweep: false
+    glow: {strength: 0.35, size: 0.06}
+  - name: broken_2_1
+    type: mesh
+    geometry: {shape: arc, radius: 47.65, width: 3.2, angle: 102, segments: 48, height: 0.2}
+    texture: {generator: rim_metal, scale: 1.14, resolution: 256, mask: none}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.65
+    timing: {start: 4.8, lifetime: 5.1}
+    transform:
+      position: [0, 11, 0]
+      rotation: [-14, 0, -15]
+    animation:
+      opacity:
+      - [0, 1]
+      scale:
+      - [0.0, 0.05]
+      - [0.1765, 1, out_quad]
+      - [0.7255, 1]
+      - [1.0, 1.48, in_quad]
+      spin:
+      - [0.0, 151.0]
+      - [1.0, 41.0, in_quad]
+    sweep: false
+    glow: {strength: 0.35, size: 0.06}
+  - name: broken_2_2
+    type: mesh
+    geometry: {shape: arc, radius: 48.3, width: 1.9, angle: 119, segments: 48, height: 0.4}
+    texture: {generator: rim_metal, scale: 0.94, resolution: 256, mask: none}
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.65
+    timing: {start: 4.8, lifetime: 5.1}
+    transform:
+      position: [0, 11, 0]
+      rotation: [-14, 0, -15]
+    animation:
+      opacity:
+      - [0, 1]
+      scale:
+      - [0.0, 0.05]
+      - [0.1765, 1, out_quad]
+      - [0.7255, 1]
+      - [1.0, 1.48, in_quad]
+      spin:
+      - [0.0, 282.5]
+      - [1.0, 172.5, in_quad]
+    sweep: false
+    glow: {strength: 0.35, size: 0.06}
+  # --- 6 to 10.5 s: the hands, the only white-hot thing before the strike ---
+  - name: hour_hand
+    type: mesh
+    geometry: {shape: hand, radius: 14.5, width: 2.6, height: 0.35}
+    texture: {generator: matte, resolution: 64, mask: none}
+    solid: true
+    palette: {primary: '#FFE7AE', secondary: '#FFF5DA', core: '#FFFFFF', shadow: '#FFD98A'}
+    brightness: 2.7
+    timing: {start: 6.3, lifetime: 4.65}
+    transform: {position: [0, 4.2, 0]}
+    animation: {opacity: [[0, 1]], scale: [[0.0, 0.02], [0.0968, 1, out_quad]], spin: [[0.0, -285], [0.4731, -300, smooth], [0.9032, -356.5, smooth], [0.9161, -360, in_quad], [1.0, -360]]}
+  - name: hour_hand_heat
+    type: mesh
+    geometry: {shape: plane, width: 11.700000000000001, height: 31.174999999999997}
+    texture: {generator: gleam, resolution: 256}
+    representation: mesh
+    palette: {primary: '#FFB02E', secondary: '#FFE29A', core: '#FFFFFF', shadow: '#8A4A08'}
+    brightness: 1.3
+    timing: {start: 6.3, lifetime: 4.65}
+    transform: {position: [0, 4.25, 0]}
+    animation: {opacity: [[0, 0.75]], scale: [[0.0, 0.02], [0.0968, 1, out_quad]], spin: [[0.0, -285], [0.4731, -300, smooth], [0.9032, -356.5, smooth], [0.9161, -360, in_quad], [1.0, -360]]}
+  - name: minute_hand
+    type: mesh
+    geometry: {shape: hand, radius: 22.5, width: 2.0, height: 0.35}
+    texture: {generator: matte, resolution: 64, mask: none}
+    solid: true
+    palette: {primary: '#FFE7AE', secondary: '#FFF5DA', core: '#FFFFFF', shadow: '#FFD98A'}
+    brightness: 2.7
+    timing: {start: 6.5, lifetime: 4.45}
+    transform: {position: [0, 4.7, 0]}
+    animation: {opacity: [[0, 1]], scale: [[0.0, 0.02], [0.1011, 1, out_quad]], spin: [[0.0, -264], [0.4494, -420, in_quad], [0.8989, -1434, smooth], [0.9124, -1440, in_quad], [1.0, -1440]]}
+  - name: minute_hand_heat
+    type: mesh
+    geometry: {shape: plane, width: 9.0, height: 48.375}
+    texture: {generator: gleam, resolution: 256}
+    representation: mesh
+    palette: {primary: '#FFB02E', secondary: '#FFE29A', core: '#FFFFFF', shadow: '#8A4A08'}
+    brightness: 1.3
+    timing: {start: 6.5, lifetime: 4.45}
+    transform: {position: [0, 4.75, 0]}
+    animation: {opacity: [[0, 0.75]], scale: [[0.0, 0.02], [0.1011, 1, out_quad]], spin: [[0.0, -264], [0.4494, -420, in_quad], [0.8989, -1434, smooth], [0.9124, -1440, in_quad], [1.0, -1440]]}
+  - name: second_hand
+    type: mesh
+    geometry: {shape: hand, radius: 24.5, width: 0.55, height: 0.35}
+    texture: {generator: matte, resolution: 64, mask: none}
+    solid: true
+    palette: {primary: '#FFE7AE', secondary: '#FFF5DA', core: '#FFFFFF', shadow: '#FFD98A'}
+    brightness: 2.7
+    timing: {start: 6.7, lifetime: 4.25}
+    transform: {position: [0, 5.15, 0]}
+    animation: {opacity: [[0, 1]], scale: [[0.0, 0.02], [0.1059, 1, out_quad]], spin: [[0, -180], [0.05906, -180], [0.07341, -192, "in_quad"], [0.17153, -192], [0.18588, -204, "in_quad"], [0.27271, -204], [0.28706, -216, "in_quad"], [0.36447, -216], [0.37882, -228, "in_quad"], [0.44682, -228], [0.46118, -240, "in_quad"], [0.51976, -240], [0.53412, -252, "in_quad"], [0.58565, -252], [0.6, -264, "in_quad"], [0.64447, -264], [0.65882, -276, "in_quad"], [0.69624, -276], [0.71059, -288, "in_quad"], [0.74329, -288], [0.75765, -300, "in_quad"], [0.78329, -300], [0.79765, -312, "in_quad"], [0.81859, -312], [0.83294, -324, "in_quad"], [0.84682, -324], [0.86118, -336, "in_quad"], [0.87271, -336], [0.88706, -354, "in_quad"], [0.8988, -354], [0.9106, -360, "in_quad"], [1, -360]]}
+  - name: second_hand_heat
+    type: mesh
+    geometry: {shape: plane, width: 2.475, height: 52.675}
+    texture: {generator: gleam, resolution: 256}
+    representation: mesh
+    palette: {primary: '#FFB02E', secondary: '#FFE29A', core: '#FFFFFF', shadow: '#8A4A08'}
+    brightness: 1.3
+    timing: {start: 6.7, lifetime: 4.25}
+    transform: {position: [0, 5.2, 0]}
+    animation: {opacity: [[0, 0.75]], scale: [[0.0, 0.02], [0.1059, 1, out_quad]], spin: [[0, -180], [0.05906, -180], [0.07341, -192, "in_quad"], [0.17153, -192], [0.18588, -204, "in_quad"], [0.27271, -204], [0.28706, -216, "in_quad"], [0.36447, -216], [0.37882, -228, "in_quad"], [0.44682, -228], [0.46118, -240, "in_quad"], [0.51976, -240], [0.53412, -252, "in_quad"], [0.58565, -252], [0.6, -264, "in_quad"], [0.64447, -264], [0.65882, -276, "in_quad"], [0.69624, -276], [0.71059, -288, "in_quad"], [0.74329, -288], [0.75765, -300, "in_quad"], [0.78329, -300], [0.79765, -312, "in_quad"], [0.81859, -312], [0.83294, -324, "in_quad"], [0.84682, -324], [0.86118, -336, "in_quad"], [0.87271, -336], [0.88706, -354, "in_quad"], [0.8988, -354], [0.9106, -360, "in_quad"], [1, -360]]}
+  - name: hands_light
+    type: light
+    color: '#FFC766'
+    range: 26
+    brightness: 1.3
+    timing: {start: 6.4, lifetime: 4.2}
+    transform: {position: [0, 3.5, 0]}
+    animation: {opacity: [[0, 0], [0.12, 1], [1, 1]]}
+  - name: caster_bounce
+    type: light
+    color: '#EFF4FF'
+    range: 8
+    brightness: 8
+    timing: {start: 1.23, lifetime: 11.83}
+    transform: {position: [0, 1, 1.4]}
+    animation: {opacity: [[0, 0], [0.06, 1], [0.8, 0.86], [0.94, 1], [1, 0]]}
+  - name: pivot_flare
+    type: sprite
+    texture: {generator: flare, resolution: 256}
+    size: 6
+    palette: {primary: '#FFB02E', secondary: '#FFE29A', core: '#FFFFFF', shadow: '#8A4A08'}
+    brightness: 3
+    timing: {start: 6.3, lifetime: 4.3}
+    transform: {position: [0, 5, 0]}
+    animation: {opacity: [[0, 0], [0.06, 1], [0.2, 0.55], [1, 0.7]]}
+  - name: motes
+    type: particles
+    texture: {generator: glow, resolution: 64}
+    count: 70
+    area: column
+    area_height: 16
+    spawn_radius: 26
+    transform: {position: [0, -2, 0]}
+    velocity: [0.2, 0.7]
+    spread: 60
+    size: [0.12, 0.3]
+    lifetime: [2.5, 4]
+    start: 3
+    emit_duration: 5.6
+    palette: {primary: '#9A6A22', secondary: '#D6A748', core: '#F2D898', shadow: '#2A1A08'}
+    brightness: 1.4
+    spin: 0
+
+  # --- 11.2 s: the strike ---
+  - name: great_hand
+    type: mesh
+    palette: {primary: '#FFE7AE', secondary: '#FFF5DA', core: '#FFFFFF', shadow: '#FFD98A'}
+    geometry: {shape: hand, radius: 62, width: 8.5, height: 1.6}
+    texture: {generator: matte, resolution: 64, mask: none}
+    solid: true
+    brightness: 9.0
+    timing: {start: 10.5, lifetime: 1.6}
+    transform: {position: [0, 59, -17], rotation: [-90, 0, 0]}
+    animation: {opacity: [[0, 1], [0.55, 1], [1, 0]], scale: [[0, 1], [0.45, 1], [1, [0.15, 1, 1], in_quad]], move: [[0.0, [0.0, 0.0, 120.0]], [0.1, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 0.0]]]}
+  - name: great_hand_heat
+    type: mesh
+    palette: {primary: '#FFB02E', secondary: '#FFE29A', core: '#FFFFFF', shadow: '#8A4A08'}
+    geometry: {shape: plane, width: 36, height: 150}
+    texture: {generator: gleam, resolution: 512}
+    representation: mesh
+    brightness: 5.0
+    timing: {start: 10.5, lifetime: 1.6}
+    transform: {position: [0, 59, -17], rotation: [-90, 0, 0]}
+    animation: {opacity: [[0, 1], [0.55, 1], [1, 0]], scale: [[0, 1], [0.45, 1], [1, [0.15, 1, 1], in_quad]], move: [[0.0, [0.0, 0.0, 120.0]], [0.1, [0.0, 0.0, 0.0]], [1.0, [0.0, 0.0, 0.0]]]}
+  - name: white_out
+    type: sprite
+    texture: {generator: glow, resolution: 128}
+    size: 81
+    palette: {primary: '#FFB02E', secondary: '#FFE29A', core: '#FFFFFF', shadow: '#8A4A08'}
+    brightness: 8
+    timing: {start: 10.66, lifetime: 0.34}
+    transform: {position: [0, 8, -17]}
+    animation: {opacity: [[0, 1], [0.25, 1], [1, 0, out_quad]]}
+  - name: strike_flare
+    type: sprite
+    texture: {generator: flare, resolution: 256}
+    size: 60
+    palette: {primary: '#FFB02E', secondary: '#FFE29A', core: '#FFFFFF', shadow: '#8A4A08'}
+    brightness: 8
+    timing: {start: 10.66, lifetime: 0.7}
+    transform: {position: [0, 0, -17]}
+    animation: {opacity: [[0, 1], [1, 0, out_quad]], scale: [[0, 0.6], [0.2, 1.2], [1, 0.7]]}
+  - name: blast
+    type: flipbook
+    simulation: explosion
+    frames: 25
+    resolution: 200
+    timing: {start: 10.66, lifetime: 1.15}
+    size: 52
+    palette: {primary: '#D98F2E', secondary: '#FFD98C', core: '#FFFFFF', shadow: '#4A2A0A'}
+    brightness: 2.4
+    transform: {position: [0, 8, -17]}
+    settings: {rise: 1.4}
+  - name: front
+    type: simulation
+    simulation: shockwave
+    settings: {ragged: 1.4}
+    size: 92
+    start: 10.66
+    lifetime: 0.75
+    palette: {primary: '#FFB02E', secondary: '#FFE29A', core: '#FFFFFF', shadow: '#8A4A08'}
+    brightness: 6
+    transform: {position: [0, -2.2, -17]}
+  - name: front_two
+    type: simulation
+    simulation: shockwave
+    settings: {ragged: 0.6}
+    size: 66
+    start: 10.78
+    lifetime: 0.8
+    palette: {primary: '#FFB02E', secondary: '#FFE29A', core: '#FFFFFF', shadow: '#8A4A08'}
+    brightness: 4
+    transform: {position: [0, -1.6, -17]}
+  - name: slabs
+    type: simulation
+    simulation: ground_break
+    settings: {radius: 17, thickness: 0.9, pieces: 64, force: 20, hole: 5, outward: 0.6, seconds: 2, gravity: 48}
+    start: 10.66
+    lifetime: 2.0
+    hold: 0.2
+    texture: {generator: dial, resolution: 1024, mask: none}
+    palette: {primary: '#6E4718', secondary: '#B98A3A', core: '#E9CB86', shadow: '#140C05'}
+    brightness: 1.3
+    transform: {position: [0, -2.6, -21]}
+    animation: {opacity: [[0, 1], [0.75, 1], [1, 0]]}
+  # Ground shock lifts a slow dust shelf under the much faster metal fragments.
+  - name: dust_shelf
+    type: particles
+    texture: {generator: smoke, resolution: 128}
+    area: ring
+    spawn_radius: 10
+    count: 28
+    start: 10.72
+    emit_duration: 0.38
+    velocity: [4, 10]
+    gravity: 3
+    spread: 40
+    size: [4, 8]
+    lifetime: [0.8, 1.9]
+    palette: {primary: '#6B472B', secondary: '#BA8444', core: '#EFC589', shadow: '#281A13'}
+    transform: {position: [0, -2.4, -17]}
+    animation: {opacity: [[0, 0], [0.18, 0.54], [1, 0]], scale: [[0, 0.28], [1, 1.75, out_quad]]}
+  - name: obsidian_chips
+    type: particles
+    geometry: shard
+    count: 42
+    start: 10.69
+    emit_duration: 0.17
+    velocity: [13, 38]
+    spread: 67
+    gravity: 48
+    drag: 0.55
+    size: [0.3, 1.1]
+    lifetime: [0.45, 1.3]
+    palette: {primary: '#35251F', secondary: '#8C5824', core: '#DC973F', shadow: '#160F0A'}
+    transform: {position: [0, -2, -17]}
+  - name: sparks
+    type: particles
+    texture: {generator: spark, resolution: 64}
+    count: 240
+    start: 10.66
+    emit_duration: 0.08
+    velocity: [25, 75]
+    direction: [0, 1, 0]
+    spread: 88
+    gravity: 55
+    drag: 0.8
+    size: [0.5, 1.6]
+    lifetime: [0.7, 1.7]
+    palette: {primary: '#FFB02E', secondary: '#FFE29A', core: '#FFFFFF', shadow: '#8A4A08'}
+    brightness: 8
+    transform: {position: [0, -2.6, -17]}
+  - name: strike_light
+    type: light
+    color: '#FFE2A0'
+    range: 60
+    brightness: 10
+    timing: {start: 10.66, lifetime: 1.1}
+    transform: {position: [0, 4, -15]}
+    animation: {opacity: [[0, 1], [0.2, 0.8], [1, 0]]}
+  - name: strike_shake
+    type: camera_shake
+    strength: 3.2
+    rotation: 5.5
+    frequency: 17
+    range: 200
+    timing: {start: 10.66, lifetime: 1.3}
+
+  # --- Time breaks: the only blue ---
+  - name: fracture
+    type: simulation
+    simulation: crack
+    settings: {branches: 13, width: 1.1}
+    size: 59
+    start: 11.200000000000001
+    lifetime: 0.4
+    hold: 1.12
+    palette: {primary: '#2F7BFF', secondary: '#9FD0FF', core: '#F2FAFF', shadow: '#06183A'}
+    brightness: 5
+    transform: {position: [0, -2.3, -14]}
+    animation: {opacity: [[0, 1], [0.6, 0.9], [1, 0]]}
+  - name: blue_flash
+    type: sprite
+    texture: {generator: flare, resolution: 256}
+    size: 70
+    palette: {primary: '#2F7BFF', secondary: '#9FD0FF', core: '#F2FAFF', shadow: '#06183A'}
+    brightness: 6
+    timing: {start: 11.3, lifetime: 0.5}
+    transform: {position: [0, 8, -20]}
+    animation: {opacity: [[0, 0.9], [1, 0, out_quad]]}
+  - name: blue_light
+    type: light
+    color: '#5C9DFF'
+    range: 60
+    brightness: 6
+    timing: {start: 11.3, lifetime: 1.65}
+    transform: {position: [0, 8, -12]}
+    animation: {opacity: [[0, 1], [0.3, 0.7], [1, 0]]}
+  - name: blue_dust
+    type: particles
+    texture: {generator: glow, resolution: 64}
+    count: 170
+    area: column
+    area_height: 22
+    spawn_radius: 24
+    start: 11.35
+    emit_duration: 1.15
+    velocity: [0.4, 2]
+    spread: 180
+    gravity: 2.2
+    size: [0.1, 0.38]
+    lifetime: [1.15, 1.8]
+    palette: {primary: '#2F7BFF', secondary: '#9FD0FF', core: '#F2FAFF', shadow: '#06183A'}
+    brightness: 5
+    transform: {position: [0, -2.5, -2]}
+    spin: 0
+  - name: last_shards
+    type: particles
+    geometry: shard
+    texture: {generator: crystal, resolution: 128}
+    count: 22
+    area: disc
+    spawn_radius: 9
+    start: 12.35
+    emit_duration: 0.6
+    velocity: [0.2, 1]
+    gravity: 3.2
+    size: [0.12, 0.45]
+    lifetime: [1.05, 1.35]
+    palette: {primary: '#2F7BFF', secondary: '#9FD0FF', core: '#F2FAFF', shadow: '#06183A'}
+    brightness: 2.5
+    transform: {position: [0, 5, -1]}
+
+  # --- Sounds: one soundtrack, made by Snowflake. Start is always the moment of the hit ---
+  - name: ordinary_air
+    type: sound
+    recipe: [{generator: wind, seconds: 2.4, pitch: 620, brightness: 0.35, weight: 0.2, fade_out: 0.5}]
+    start: 0.6
+    volume: 0.15
+  - name: gathering
+    type: sound
+    recipe:
+      - {generator: riser, seconds: 0.9, pitch: 260, brightness: 0.2, weight: 0.2, gain: -8}
+      - {generator: shimmer, at: -0.75, seconds: 0.8, reverse: true, gain: -14}
+    start: 1.12
+    volume: 0.16
+  - name: first_tick
+    type: sound
+    recipe:
+      - {generator: tick, at: -0.05, pitch: 2140, weight: 0.25, gain: -12}
+      - {generator: body, pitch: 103, seconds: 0.68, weight: 0.9, gain: -3}
+      - {generator: bell, pitch: 381, seconds: 1.1, brightness: 0.3, gain: -9}
+      - {generator: tick, pitch: 760, weight: 1, brightness: 0.1, high_cut: 3200}
+      - {generator: metal, pitch: 210, weight: 0.6, brightness: 0, seconds: 0.5, gain: -9, high_cut: 2200}
+    start: 1.17
+    volume: 0.32
+    room: 0.12
+    fallback: {sound: ping, volume: 0.5, pitch: 0.5}
+  - name: air_sucked_away
+    type: sound
+    recipe:
+      - {generator: whoosh, seconds: 1.5, pitch: 420, brightness: 0.3, weight: 0.8, reverse: true, high_cut: 5200}
+      - {generator: sub, seconds: 1.6, pitch: 40, gain: -7}
+    start: 1.5
+    volume: 0.26
+    width: 1.3
+    fallback: {sound: bass, volume: 0.5, pitch: 0.5}
+  - name: stopped_world
+    type: sound
+    recipe:
+      - {generator: hum, seconds: 9, pitch: 55, weight: 0.9, brightness: 0.05}
+      - {generator: rumble, seconds: 8, weight: 0.2, brightness: 0, gain: -10}
+    start: 3.4
+    volume: 0.085
+  - name: dials_lock
+    type: sound
+    design: gear_lock
+    start: 2.0
+    times: [0, 0.4, 0.85]
+    volume: 0.26
+    variation: 0.6
+    room: 0.18
+    room_seconds: 2.6
+  - name: numerals_lock
+    type: sound
+    recipe:
+      - {generator: tick, pitch: 1150, weight: 0.9, brightness: 0.25}
+      - {generator: metal, pitch: 330, weight: 0.5, brightness: 0.15, seconds: 0.45, gain: -7}
+    start: 3.05
+    repeats: 12
+    every: 0.2
+    volume: 0.17
+    variation: 0.5
+    room: 0.14
+    room_seconds: 2.6
+    fallback: {sound: snap, volume: 0.25, pitch: 0.7}
+  - name: gears_lock
+    type: sound
+    recipe:
+      - {generator: metal, pitch: 98, weight: 1, brightness: 0.2, seconds: 1.3}
+      - {generator: body, pitch: 52, weight: 0.7, gain: -5}
+      - {generator: tick, at: 0.05, pitch: 620, weight: 0.8, gain: -10}
+    start: 3.7
+    times: [0, 0.36, 0.45, 0.72, 0.81, 1.07, 1.16, 1.43]
+    volume: 0.27
+    variation: 1
+    room: 0.2
+    room_seconds: 2.6
+  - name: great_rings
+    type: sound
+    design: heavy_swing
+    start: 4.95
+    times: [0, 0.3]
+    volume: 0.2
+    pitch: 0.62
+    room: 0.2
+  - name: hands_appear
+    type: sound
+    recipe:
+      - {generator: whoosh, seconds: 0.4, pitch: 700}
+      - {generator: bell, seconds: 1.6, pitch: 392, gain: -12, high_cut: 4000}
+    start: 6.42
+    times: [0, 0.2, 0.4]
+    volume: 0.13
+    variation: 0.4
+    room: 0.2
+  - name: second_ticks
+    type: sound
+    recipe:
+      - {generator: tick, at: -0.042, pitch: 2370, weight: 0.18, brightness: 0.66, gain: -10}
+      - {generator: tick, pitch: 1320, weight: 0.92, brightness: 0.44}
+      - {generator: body, pitch: 102, weight: 0.74, seconds: 0.54, gain: -3}
+      - {generator: metal, pitch: 335, weight: 0.64, brightness: 0.26, seconds: 0.53, gain: -5}
+      - {generator: bell, pitch: 434, brightness: 0.32, seconds: 0.85, gain: -11}
+      - {generator: tick, at: 0.033, pitch: 845, weight: 0.6, gain: -14}
+    start: 7.012
+    times: [0.0, 0.908, 1.648, 2.238, 2.708, 3.078, 3.348]
+    pitch: 1
+    volume: 0.212
+    variation: 0.2
+    room: 0.14
+    room_seconds: 1.7
+  - name: second_tocks
+    type: sound
+    recipe:
+      - {generator: tick, at: -0.042, pitch: 2370, weight: 0.18, brightness: 0.66, gain: -10}
+      - {generator: tick, pitch: 1320, weight: 0.92, brightness: 0.44}
+      - {generator: body, pitch: 102, weight: 0.74, seconds: 0.54, gain: -3}
+      - {generator: metal, pitch: 335, weight: 0.64, brightness: 0.26, seconds: 0.53, gain: -5}
+      - {generator: bell, pitch: 434, brightness: 0.32, seconds: 0.85, gain: -11}
+      - {generator: tick, at: 0.033, pitch: 845, weight: 0.6, gain: -14}
+    start: 7.49
+    times: [0.0, 0.82, 1.48, 2.01, 2.43, 2.75, 2.98]
+    pitch: 0.84
+    volume: 0.186
+    variation: 0.2
+    room: 0.14
+    room_seconds: 1.7
+  - name: tension
+    type: sound
+    recipe:
+      - {generator: riser, seconds: 3.6, pitch: 82, brightness: 0.45, weight: 0.9}
+      - {generator: rumble, at: -2.4, seconds: 2.9, gain: -10, weight: 0.6}
+    start: 10.47
+    volume: 0.36
+    width: 1.3
+  # The stop from 10.49 on is complete silence.
+  - name: the_hand_falls
+    type: sound
+    recipe: [{generator: whoosh, seconds: 0.26, pitch: 380, weight: 1, brightness: 0.2}]
+    start: 10.645
+    volume: 0.16
+  - name: strike
+    type: sound
+    recipe:
+      - {generator: metal, at: 0.034, pitch: 740, brightness: 0.67, weight: 0.37, seconds: 0.55, gain: -6}
+      - {generator: debris, at: 0.11, pitch: 1120, gain: -9, seconds: 0.88}
+      - {generator: crack, weight: 1, brightness: 0.7, seconds: 0.4, gain: -1}
+      - {generator: body, pitch: 46, weight: 1, seconds: 0.9, drive: 0.5}
+      - {generator: body, pitch: 150, weight: 1, brightness: 0.9, seconds: 0.7, drive: 0.8, gain: -4}
+      - {generator: sub, pitch: 33, seconds: 2.4, weight: 1, brightness: 0.4}
+      - {generator: bell, pitch: 98, seconds: 3.4, weight: 0.8, brightness: 0.7, gain: -2}
+      - {generator: metal, pitch: 110, seconds: 1.8, weight: 0.8, brightness: 0.75, gain: 0}
+      - {generator: fire, at: 0.0, seconds: 1.0, pitch: 520, weight: 0.7, gain: -2}
+      - {generator: rumble, at: 0.06, seconds: 1.9, weight: 0.8, gain: -8}
+      - {generator: debris, at: 0.2, seconds: 2.4, weight: 0.9, gain: -14}
+    start: 10.66
+    volume: 0.85
+    room: 0.13
+    room_seconds: 2.4
+    duck: 0.9
+    duck_seconds: 0.5
+    fallback: {sound: boom, volume: 3, pitch: 0.6}
+  - name: time_breaks
+    type: sound
+    design: glass_break
+    start: 11.3
+    times: [0, 0.1, 0.16]
+    volume: 0.25
+    variation: 0.8
+    width: 1.4
+    room: 0.25
+    room_seconds: 2.2
+    fallback: {sound: snap, volume: 1.5, pitch: 1.6}
+  - name: cold_dust
+    type: sound
+    recipe:
+      - {generator: shimmer, seconds: 2.4, pitch: 1568, brightness: 0.8}
+      - {generator: glass, at: 0.3, seconds: 1.8, pitch: 4400, gain: -8, low_cut: 1500}
+    start: 11.55
+    volume: 0.085
+    width: 1.5
+    room: 0.3
+  - name: air_returns
+    type: sound
+    recipe: [{generator: wind, seconds: 2.6, pitch: 640, brightness: 0.35, weight: 0.2}]
+    start: 13.1
+    volume: 0.21
+  - name: time_goes_on
+    type: sound
+    recipe: [{generator: tick, pitch: 1050, weight: 0.7, brightness: 0.3}]
+    start: 13.25
+    times: [0, 0.6]
+    volume: 0.13
+    room: 0.1
+
+preview: {trigger: F, camera: third_person, stage: meadow, arm: [[0.0, 0], [0.0175, 0], [0.0664, 1, smooth], [0.9126, 1], [0.9685, 0, smooth], [1.0, 0]]}

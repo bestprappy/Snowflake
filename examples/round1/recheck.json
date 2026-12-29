@@ -1,0 +1,13 @@
+{
+  "shape": "3.13s: outer orbit clips top border. Pull back.",
+  "detail": "2.27s: wider arcs keep a visible gap, preserve them.",
+  "atmosphere": "4.47s: daylight competes with the fading star.",
+  "color": "1.33s: path is too warm compared with the cooler sky.",
+  "timing": "4.47s: finish the tail sooner.",
+  "character": "2.67s: caster now distinct. Keep the lifted shadows.",
+  "actions": [
+    "frame_orbit",
+    "cool_fill",
+    "short_tail"
+  ]
+}

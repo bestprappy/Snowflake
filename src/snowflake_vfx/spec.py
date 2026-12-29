@@ -90,7 +90,7 @@ TextureKind = Literal[
     "ice_crack", "voronoi", "noise", "slash", "shockwave", "glow", "flare", "spark", "smoke",
     "crystal", "frost", "snowflake", "gradient", "bolt", "wisp", "rune", "streak",
     "ring", "void", "swirl", "clock", "hologram", "bubble", "crescent", "jellyfish", "flames",
-    "strokes", "lash", "liquid", "lava", "matte", "water", "leaf", "bark", "brass", "dial", "gleam",
+    "strokes", "lash", "liquid", "lava", "matte", "water", "leaf", "bark", "brass", "dial", "gleam", "rim_metal", "ember_sky", "rift",
 ]
 MaskKind = Literal["auto", "none", "slash", "radial", "band"]
 ShapeKind = Literal["arc", "ring", "cone", "cylinder", "plane", "crystal", "shard", "spikes", "contour", "shell", "bolt",
@@ -553,6 +553,7 @@ class Preview(Strict):
 
 
 class Mix(Strict):
+    phone: bool = Field(False, description="Lift speech-band detail and master for small speakers")
     loudness: Annotated[float, Field(ge=-40, le=-8)] = Field(-18.0, description="Of the whole soundtrack, in LUFS. It may stay "
                                                              "quieter to keep the difference between quiet and loud")
     stops: Literal["silent", "ring"] = Field("silent", description="What is heard while everything stands still")

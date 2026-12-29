@@ -18,6 +18,7 @@ import numpy as np
 
 RATE = 48_000
 CODE = 1  # raise when a generator or the mixer sounds different, so that old imports are noticed
+PHONE_CODE = 4  # opt-in phone master, keep existing soundtrack recipes intact
 CEILING = 10 ** (-1 / 20)
 
 
@@ -622,10 +623,37 @@ def soundtrack(score: dict[str, Any], cache=None) -> np.ndarray:
     if score["silent_stops"]:
         for s in stops:
             begin = real_time(stops, s["at"])
-            quiet *= _gate(len(quiet), begin, begin + s["seconds"], min(0.05, s["seconds"] / 3), loop=loop)
+            if score.get("phone"):
+                # Keep both fades outside the hold so even reverb is silent throughout it.
+                quiet *= _gate(len(quiet), begin - 0.005, begin + s["seconds"] + 0.005,
+                               0.005, opening=0.005, loop=loop)
+            else:
+                quiet *= _gate(len(quiet), begin, begin + s["seconds"], min(0.05, s["seconds"] / 3), loop=loop)
+    if score.get("phone"):
+        # Boost mid-band attack before silence gates. A single stereo gain preserves panning.
+        if loop:
+            out = np.tile(out, (3, 1))
+        out = filtered(out, "high", 79)
+        out += 0.82 * filtered(out, "band", 1450, q=0.62)
+        if loop:
+            out = out[length : 2 * length]
     out = out * quiet[:, None]
     if not len(score["layers"]) or not np.abs(out).max():
         return out
+    if score.get("phone"):
+        target = score["loudness"]
+        gain = 10 ** ((target - loudness(out)) / 20)
+        # Round only the peaks before lookahead limiting. Otherwise a single sharp crack
+        # pushes down the whole impact for the full limiter release.
+        for _ in range(6):
+            result = 0.84 * np.tanh(out * gain / 0.84)
+            error = target - loudness(result)
+            if abs(error) <= 0.13:
+                break
+            gain *= 10 ** (min(error * 1.9, 6) / 20)
+        if loop:
+            return limited(np.tile(result, (3, 1)))[length : 2 * length]
+        return ends(limited(result), 0, min(0.25, score["seconds"] / 8))
     # Bring it to the wanted loudness, but let the limiter take away three decibels at most.
     gain = 10 ** ((score["loudness"] - loudness(out)) / 20)
     out = out * min(gain, CEILING * 10 ** (3 / 20) / np.abs(out).max())

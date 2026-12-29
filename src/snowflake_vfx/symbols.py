@@ -360,6 +360,50 @@ def gen_bark(u, v, rng, s):
 
 
 @generator
+def gen_rift(u, v, rng, s):
+    """A tapered fissure with warped mineral veins and a thin, incandescent cut."""
+    fault = fbm(u, v, _cells(7, s), 2, rng, 5)
+    flow = fbm(u + 0.1 * fault, v, _cells(16, s), 4, rng, 4)
+    width = np.sin(np.pi * u) ** 0.78
+    y = (v - 0.5) / (0.36 * width + 0.001) + 0.20 * fault
+    distance = 1 - np.abs(y)
+    rim = np.exp(-np.abs(distance) * 24)
+    vein = np.sin(11 * y + 6 * fault + 2.8 * flow)
+    fire = np.exp(-((vein / 0.19) ** 2)) * (0.28 + 0.34 * flow)
+    light = rim + fire + 0.08 + 0.16 * flow + 0.16 * np.abs(y)
+    return np.clip(light, 0, 1), smoothstep(-0.06, 0.01, distance)
+
+
+@generator
+def gen_ember_sky(u, v, rng, s):
+    """Wind-sheared storm bank. The horizon glows through gaps in the low clouds."""
+    bank = fbm(u, v, _cells(9, s), 5, rng, 5)
+    curl = fbm(u + bank * 0.06, v + bank * 0.14, _cells(21, s), 11, rng, 5)
+    distance = abs(v - 0.77 - bank * 0.09)
+    heat = np.exp(-distance * 4.8)
+    light = heat * (0.52 + 0.65 * curl) + 0.13 * bank + 0.08 * curl
+    fade = smoothstep(0, 0.09, np.minimum(u, 1 - u)) * smoothstep(0, 0.15, np.minimum(v, 1 - v))
+    return np.clip(light, 0, 1), fade
+
+
+@generator
+def gen_rim_metal(u, v, rng, s):
+    """Dark hammered strip with hot bevels and recessed, broken graduations."""
+    grain = fbm(u, v, _cells(45, s), 4, rng, 3)
+    edge = np.minimum(v, 1 - v)
+    bevel = np.exp(-((edge - 0.075) / 0.045) ** 2)
+    glint = 0.5 + 0.5 * np.sin(13 * u + 7 * grain)
+    marks = _line((u * _cells(36, s)) % 1 - 0.5, 0.042)
+    marks *= smoothstep(0.14, 0.17, v) * (1 - smoothstep(0.36, 0.39, v))
+    light = 0.12 + 0.16 * grain + bevel * (0.64 + 0.26 * glint) + marks * 0.54
+    # Separate shear cuts at the ends, with narrow incandescent lips along the breaks.
+    left, right = [np.interp(v, np.linspace(0, 1, 13), rng.uniform(0.002, 0.046, 13)) for _ in range(2)]
+    cut = np.minimum(u - left, 1 - u - right)
+    light += 0.80 * np.exp(-((cut - 0.005) / 0.005) ** 2)
+    return np.clip(light, 0, 1), smoothstep(0, 0.004, cut)
+
+
+@generator
 def gen_brass(u, v, rng, s):
     # Turned and polished metal: light gathers in a few rays from the middle, across fine circular scratches.
     r, th = _polar(u, v)

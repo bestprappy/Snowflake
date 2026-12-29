@@ -1,0 +1,14 @@
+{
+  "shape": "1.39s: rim sits on the head. Leave air under the disk.",
+  "detail": "2.50s: far arc thins to a hairline, widen the broken paths.",
+  "atmosphere": "1.94s: distant planes disappear under the world drain.",
+  "color": "3.06s: the ink sky needs a cooler fill on the caster.",
+  "timing": "4.17s: the flare is already small. Give the peak a longer shoulder.",
+  "character": "2.50s: separate the violet-black torso from the background with a front key.",
+  "actions": [
+    "lift_shadows",
+    "separate_horizon",
+    "vary_orbits",
+    "hold_peak"
+  ]
+}

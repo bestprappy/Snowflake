@@ -689,6 +689,9 @@ class Compiler:
             self.build.score = {"code": sounds.CODE, "seconds": round(e.seconds, 6), "loop": e.loop,
                                 "stops": [s.model_dump() for s in sorted(e.stops, key=lambda s: s.at)],
                                 "loudness": e.mix.loudness, "silent_stops": e.mix.stops == "silent", "layers": []}
+            if e.mix.phone:
+                self.build.score["phone"] = True
+                self.build.score["code"] = sounds.PHONE_CODE
         last = max(layer.hits)
         if last > e.duration + 1e-6:
             self.warn("SF101", f"Sound '{layer.name}' hits at {last:.2f}s, after the effect's {e.duration:.2f}s duration",

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snowflake · The Last Second II</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a0b10;color:#ece9e0;font:16px/1.65 "Segoe UI",Tahoma,sans-serif}
+main{max-width:1040px;margin:auto;padding:28px 5vw 80px}header,section{margin-top:35px}
+h1,h2{font:normal clamp(32px,5vw,64px)/1.1 Georgia,serif;margin:12px 0}
+h2{font-size:clamp(28px,4vw,44px)}p{max-width:75ch;color:#c2c3cd}
+small{letter-spacing:.16em;font:bold 12px monospace;color:#ffc677}
+nav{border-bottom:1px solid #34313c;padding:0 0 16px;display:flex;flex-wrap:wrap;gap:18px}
+a{color:#ffc677;text-decoration:none}a:hover{text-decoration:underline}
+video,img{width:100%;height:auto;display:block;background:#12131a}
+video{aspect-ratio:16/9;margin:18px 0 10px}details{border-bottom:1px solid #34313c}
+summary{cursor:pointer;padding:14px 0;color:#ffd494}
+section{padding-top:32px}footer{padding-top:40px;color:#a5a5b6}
+</style>
+<main>
+<nav><b>SNOWFLAKE</b><a href="#clock">นาฬิกา</a><a href="#gravity">หลุมดำ</a><a href="#seam">รอยฟัน</a><a href="README.md">วิธีสร้างซ้ำ</a></nav>
+<header id="clock">
+<small>01 &nbsp; / &nbsp; BRASS &nbsp; · &nbsp; 15 S</small>
+<h1>The Last Second II</h1>
+<p>ฟังจังหวะติ๊กสลับต๊อกที่เร่งพร้อมเข็มนาฬิกา เสียงทั้งหมดหยุดที่ 10.49 วินาที ก่อนเข็มยักษ์ฟาดลงพื้นที่ 11.36 วินาที</p>
+<video controls playsinline preload="metadata" src="build/last_second_v2/final/last_second_v2.mp4"></video>
+<a href="build/last_second_v2/final/last_second_v2.wav">ฟังไฟล์ WAV</a> &nbsp; · &nbsp; <a href="effects/last_second_v2.sfx.yaml">เปิดไฟล์เอฟเฟกต์</a>
+<details open><summary>ซ้ายเป็นร่างแรกของ V2 ขวาเป็นภาพล่าสุด</summary>
+<p>เพิ่มกลไกแนวตั้งให้เห็นหน้าปัดจากมุมต่ำ แยกตัวละครออกจากฉากด้วยไฟ และเปลี่ยนแผ่นสีฟ้าที่บังภาพเป็นรอยแตกตามแนวโลหะ</p>
+<img src="gallery/clock_comparison.jpg" alt="นาฬิกาก่อนและหลังแก้สี่ช่วงเวลา"></details>
+<details><summary>ดูทั้ง 12 ช็อต</summary><img src="gallery/clock.jpg" alt="ลำดับภาพนาฬิกา"></details>
+<details><summary>ดูเท็กซ์เจอร์ 48 ภาพ</summary><img src="gallery/last_second_v2_textures.jpg" alt="เท็กซ์เจอร์ทั้งหมดของนาฬิกา"></details>
+</header>
+<section id="gravity">
+<small>02 &nbsp; / &nbsp; GRAVITY &nbsp; · &nbsp; 5 S</small>
+<h2>Eventide</h2>
+<p>สร้างจาก “A violet black hole opens above the caster and collapses.” แล้วตรวจภาพสองรอบ</p>
+<video controls playsinline preload="metadata" src="build/eventide/render/eventide.mp4"></video>
+<details><summary>รอบแรก เพิ่มแสงตัวละครและยกวงแหวนขึ้น</summary><img src="gallery/pass_1.jpg" alt="ผลตรวจครั้งแรก"><a href="review.json">อ่านเหตุผลแต่ละข้อ</a></details>
+<details><summary>รอบสอง เก็บขอบวงให้ครบและลดแสงค้าง</summary><img src="gallery/pass_2.jpg" alt="ผลตรวจครั้งที่สอง"><a href="recheck.json">อ่านเหตุผลแต่ละข้อ</a></details>
+<details><summary>ดูเท็กซ์เจอร์ทุกรุ่น</summary><img src="gallery/singularity_textures.jpg" alt="ต้นฉบับ"><img src="gallery/singularity_r1_textures.jpg" alt="รอบแรก"><img src="gallery/eventide_textures.jpg" alt="รอบสอง"></details>
+</section>
+<section id="seam">
+<small>03 &nbsp; / &nbsp; RIFT &nbsp; · &nbsp; 3 S</small>
+<h2>Sky Seam</h2>
+<p>รอยฟันสามแนวอยู่คนละระยะ แต่ละรอยมีลายด้านในของตัวเอง เริ่มด้วยเส้นบางแล้วค่อยเปิดออก</p>
+<video controls playsinline preload="metadata" src="build/sky_seam/render/sky_seam.mp4"></video>
+<details><summary>ก่อนและหลังเพิ่มไฟตัวละคร</summary><img src="gallery/sky_comparison.jpg" alt="ภาพเปรียบเทียบแสง"></details>
+<details><summary>ดูเท็กซ์เจอร์ 5 ภาพ</summary><img src="gallery/sky_seam_textures.jpg" alt="เท็กซ์เจอร์รอยฟ้า"></details>
+</section>
+<footer>ภาพจำลองจาก Snowflake บนเครื่องนี้ ยังไม่ได้ทดสอบใน Roblox Studio หากเปิดจากเครื่องอื่น ให้สร้างวิดีโอตาม README ก่อน</footer>
+</main>
+</html>
