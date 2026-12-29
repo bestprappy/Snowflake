@@ -93,6 +93,14 @@ def derive_seed(*parts: Any) -> int:
     return zlib.crc32("/".join(map(str, parts)).encode())
 
 
+def emission(brightness: float) -> float:
+    """Self-illumination for a layer's brightness. 2.0 shows a texture in its own colors.
+
+    Studio multiplies the texture by this value, so using brightness directly burned everything to white.
+    """
+    return round(0.5 + 0.25 * brightness, 3) if brightness else 0.0
+
+
 FADE = [(0, 0), (0.1, 1), (0.6, 1), (1, 0)]
 FLASH = [(0, 0), (0.15, 1), (1, 0, "in_quad")]
 SWEEP = [(0, 0), (0.45, 0.47, "out_quad"), (1, 0.60)]
@@ -187,6 +195,8 @@ class Compiler:
         seed = spec.seed if spec.seed is not None else self.seed(spec.generator)
         params = {"kind": spec.generator, "size": size, "seed": seed, "palette": self.palette.model_dump(),
                   "scale": spec.scale, "intensity": spec.intensity, "mask_kind": mask}
+        if self.effect.softer_glow and spec.generator == "slash":
+            params["soft_tip"] = True
         if accelerator.device() is not None and spec.generator in accelerator.TEXTURES:
             params["cuda"] = True
             self.decide(name, "CUDA texture", spec.generator)
@@ -302,6 +312,8 @@ class Compiler:
             "color": [int(c) for c in np.round(textures.hex_rgb(layer.color or "#FFFFFF") * 255)],
             "brightness": layer.brightness,
         }
+        if self.effect.softer_glow and kind != "light":
+            out.update(brightness=emission(layer.brightness), softer_glow=True)
         if layer.attach != "root":
             out |= {"attach": layer.attach, "attach_offset": list(BODY[layer.attach])}
         if not layer.follow:

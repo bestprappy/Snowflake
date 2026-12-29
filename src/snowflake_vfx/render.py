@@ -230,7 +230,7 @@ class Renderer:
             if ir["kind"] in ("light", "sound", "shake", "camera", "world"):
                 continue
             tint = np.array(ir["color"], np.float32) / 255
-            gain = max(ir["brightness"], 0.2)
+            gain = max(ir["brightness"], 0.4 if effect.softer_glow else 0.2)
             base_rot, base_pos = rotation(*ir["rotation"]), np.array(ir["position"], float)
             base_pos = base_pos + ir.get("attach_offset", (0, 0, 0))
             if ir["kind"] in ("beam", "trail"):
@@ -487,7 +487,7 @@ class Renderer:
                 n = normals[f].mean(0)
                 shade = 0.62 + 0.38 * abs(float(n @ (0.35, 0.80, 0.48))) / max(float(np.linalg.norm(n)), 1e-6)
             alpha = px[:, 3:] * opacity
-            glow = shade * (0.55 + 0.30 * gain)
+            glow = shade * (gain if self.build.effect.softer_glow else 0.55 + 0.30 * gain)
             region = img[y0:y1, x0:x1]
             region[inside] = region[inside] * (1 - alpha) + px[:, :3] * opacity * tint * glow
 

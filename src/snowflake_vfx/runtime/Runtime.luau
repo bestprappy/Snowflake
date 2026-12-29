@@ -283,7 +283,7 @@ function Runtime:_makeBillboard(layer)
 	local gui = Instance.new("BillboardGui")
 	gui.Adornee = anchor
 	gui.LightInfluence = 0
-	gui.Brightness = math.max(1, layer.brightness)
+	gui.Brightness = if layer.softer_glow then layer.brightness else math.max(1, layer.brightness)
 	gui.ClipsDescendants = false
 	gui.StudsOffset = Vector3.new(0, 0, layer.toward or 0)
 	gui.Enabled = false

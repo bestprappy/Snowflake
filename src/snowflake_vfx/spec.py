@@ -580,6 +580,7 @@ class Chain(Strict):
 
 
 class Effect(Strict):
+    softer_glow: bool = Field(False, description="Reduce emission and soften the leading edge of slash textures")
     chain: Chain | None = None
     version: Literal[1]
     name: Name

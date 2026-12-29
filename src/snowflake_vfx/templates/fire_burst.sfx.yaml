@@ -1,6 +1,7 @@
 # An explosion: flash, shock ring, fire and embers.
 version: 1
 name: fire_burst
+softer_glow: true
 description: An explosion with a flash, a shock ring, fire and embers
 tags: [fire, explosion, impact]
 target: roblox
@@ -26,8 +27,8 @@ layers:
     type: light
     transform: { position: [0, 1, -8] }
     timing: { start: 0.0, lifetime: 0.6 }
-    range: 30
-    brightness: 8
+    range: 24
+    brightness: 1.6
 
   - name: shock_ring
     type: mesh
