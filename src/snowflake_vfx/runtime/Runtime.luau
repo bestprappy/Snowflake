@@ -170,7 +170,7 @@ end
 
 -- A copy whose texture coordinates can be edited. It has a fixed size, so it only takes the room it needs.
 -- Returns nil when the device has no memory left or the game does not allow Mesh / Image APIs.
-local function editableCopy(content)
+local function editableCopy(content, places: boolean?)
 	local ok, editable = pcall(function()
 		return AssetService:CreateEditableMeshAsync(content, { FixedSize = true })
 	end)
@@ -179,6 +179,19 @@ local function editableCopy(content)
 	end
 	-- The copy has its own ids, so read the coordinates back instead of assuming an order.
 	local uvs = {}
+	if places then -- a window needs to know where each coordinate lies
+		local known = {}
+		for _, face in editable:GetFaces() do
+			local vertices = editable:GetFaceVertices(face)
+			for i, id in editable:GetFaceUVs(face) do
+				if not known[id] then
+					known[id] = true
+					table.insert(uvs, { id = id, at = editable:GetPosition(vertices[i]), value = editable:GetUV(id) })
+				end
+			end
+		end
+		return editable, uvs
+	end
 	for _, id in editable:GetUVs() do
 		table.insert(uvs, { id = id, value = editable:GetUV(id) })
 	end
@@ -427,9 +440,9 @@ function Runtime:_makeRig()
 		local slot: any = { layer = layer }
 		if layer.kind == "mesh" then
 			local content = self.meshes[layer.mesh]
-			if layer.sweep or layer.surface then
-				-- A sweep edits texture coordinates, so it cannot share its mesh with other playbacks.
-				slot.editable, slot.uvs = editableCopy(content)
+			if layer.sweep or layer.surface or layer.window then
+				-- It edits texture coordinates, so it cannot share its mesh with other playbacks.
+				slot.editable, slot.uvs = editableCopy(content, layer.window ~= nil)
 				if slot.editable then
 					table.insert(self.editables, slot.editable)
 					if layer.surface then
@@ -595,9 +608,17 @@ local function updateMesh(rig, slot, info, t: number, dim: number)
 		opacity *= math.min(1, t / 0.2)
 	end
 	local pitch = if layer.pitch then sampleTrack(layer.pitch, t, 1, 0) else 0
-	slot.part.CFrame = frame * CFrame.new(moved(layer, if layer.hop and rig.targets then 0 else t)) * CFrame.Angles(pitch, spin, 0) * CFrame.new(center * scale)
-	setTransparency(slot.part, opacity)
-	if slot.vertices then
+	local rest = frame
+	frame = rest * CFrame.new(moved(layer, if layer.hop and rig.targets then 0 else t)) * CFrame.Angles(pitch, spin, 0)
+	slot.part.CFrame = frame * CFrame.new(center * scale)
+	if layer.solid and opacity >= 0.999 then
+		slot.part.Transparency = 0 -- anything more is drawn with the see-through things, and hides those behind its middle
+	else
+		setTransparency(slot.part, opacity)
+	end
+	if layer.window and slot.editable then
+		slot.seen = { rest = rest, frame = frame, center = center, scale = scale, age = t * layer.life } -- for lookThrough
+	elseif slot.vertices then
 		updateFabric(slot, layer.surface, t)
 	elseif slot.editable then
 		local shift = 1 - 2 * sampleTrack(layer.sweep, t, 1, 0)
@@ -607,6 +628,40 @@ local function updateMesh(rig, slot, info, t: number, dim: number)
 		end
 	end
 	slot.part.Parent = rig.folder
+end
+
+-- Puts the texture of a window where the lines of sight from the camera meet it, so that it seems to lie behind the surface.
+-- On a flat surface this is exact, because it only moves and stretches the picture. Needs the final camera of the frame.
+local function lookThrough(slot, eye: Vector3)
+	local seen, window = slot.seen, slot.layer.window
+	slot.seen = nil
+	local frame = seen.frame
+	local base = if window.hold == "world" then seen.rest else frame
+	local from = base:PointToObjectSpace(eye)
+	local sizeX, sizeZ = window.size[1], window.size[2]
+	local shape = window.hold == "shape"
+	if shape then
+		sizeX, sizeZ = sizeX * math.max(seen.scale.X, 0.001), sizeZ * math.max(seen.scale.Z, 0.001)
+	end
+	local c, s = math.cos(window.turn * seen.age), math.sin(window.turn * seen.age)
+	local driftX, driftZ = window.drift[1] * seen.age, window.drift[2] * seen.age
+	local wholeU, wholeV
+	for _, uv in slot.uvs do
+		local p = (uv.at + seen.center) * seen.scale
+		if window.hold == "world" then
+			p = base:PointToObjectSpace(frame * p)
+		end
+		local hit = (p - from) * (window.depth / math.max(math.abs(from.Y - p.Y), 0.01))
+		if shape then -- its own coordinates, which follow the edges of the mesh
+			hit += Vector3.new((uv.value.X - 0.5) * window.extent[1], 0, (uv.value.Y - 0.5) * window.extent[2]) * seen.scale
+		else
+			hit += p
+		end
+		local u = (hit.X * c - hit.Z * s - driftX) / sizeX + 0.5
+		local v = (hit.X * s + hit.Z * c - driftZ) / sizeZ + 0.5
+		wholeU, wholeV = wholeU or math.floor(u), wholeV or math.floor(v)
+		slot.editable:SetUV(uv.id, Vector2.new(u - wholeU, v - wholeV))
+	end
 end
 
 local function updateParticles(data, rig, slot, time: number, dim: number)
@@ -1115,6 +1170,12 @@ function Runtime:_update(rig, time: number, speed: number?, dim: number, ending:
 		end
 	end
 	self:_film(rig)
+	local camera = Workspace.CurrentCamera
+	for _, slot in rig.slots do
+		if slot.seen and camera then
+			lookThrough(slot, camera.CFrame.Position)
+		end
+	end
 end
 
 -- Build the first rig ahead of time. Yields.
@@ -1142,8 +1203,9 @@ end
 -- Play at a CFrame, where -Z is forward and the origin is the character's root, or on a character, model or part
 -- that the effect then follows. Returns { stop, setSpeed }. A looping effect plays until stop is called;
 -- stop(seconds) fades it out. `camera = false` leaves the camera alone. `time` starts partway through and `pause` holds the effect at a moment.
+-- `stepped` is called with the time after every frame, when the camera has its final place.
 -- ParticleEmitters cannot start partway through, so use `pause` to look at one moment of a published effect.
-function Runtime:play(target: CFrame | Instance, options: { speed: number?, time: number?, pause: number?, targets: { BasePart }?, camera: boolean? }?)
+function Runtime:play(target: CFrame | Instance, options: { speed: number?, time: number?, pause: number?, targets: { BasePart }?, camera: boolean?, stepped: ((number) -> ())? }?)
 	assert(RunService:IsClient(), "Snowflake effects play on the client; call this from a LocalScript")
 	local start = targetFrame(target)
 	assert(start, "Snowflake cannot play on something that is not in the Workspace")
@@ -1204,6 +1266,9 @@ function Runtime:play(target: CFrame | Instance, options: { speed: number?, time
 			self:_update(rig, now, if now == shown then 0 else speed, dim, fade ~= nil)
 			updateTrack(rig, time, speed, dim)
 			shown = now
+			if options and options.stepped then
+				options.stepped(time)
+			end
 		end
 	end)
 	self.active[handle] = true

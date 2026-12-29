@@ -44,6 +44,7 @@ def test_a_drained_world_keeps_the_light_of_effects(film):
 
 @pytest.mark.parametrize("shape", [
     {"shape": "gear", "teeth": 20, "hole": 0.2, "spokes": 5}, {"shape": "gear", "hole": 0.7}, {"shape": "gear"},
+    {"shape": "horn", "radius": 1, "height": 6, "angle": 150}, {"shape": "horn", "radius": 1, "height": 6, "rough": 0},
     {"shape": "hand", "radius": 9}, *({"shape": "numeral", "number": n} for n in (4, 9, 12))])
 def test_clockwork_is_closed_and_faces_outward(shape):
     m, _ = mesh.build(Geometry(**shape), 0)

@@ -52,7 +52,8 @@ class Renderer:
         self.shots = [ir for ir in build.layers if ir["kind"] == "camera"] if camera is None else []
         self.worlds = [ir for ir in build.layers if ir["kind"] == "world"]
         self.arm = curves.sample(preview.arm) if preview.arm else None
-        self.meadow = preview.stage == "meadow"
+        self.plate = preview.stage == "baseplate"
+        self.meadow = preview.stage != "grid"  # a stage in daylight
         self.live = bool(self.shots or self.worlds or self.arm or body)
         self.opaque = set()
         lit = {ir["texture"]: build.textures[ir["maps"]["normal"]].rgba for ir in build.layers
@@ -107,6 +108,12 @@ class Renderer:
             grass = np.array([0.27, 0.50, 0.19]) + patches[..., None] * np.array([0.035, 0.05, 0.02]) - 0.02 * line
             path = np.abs(gx + 2.5 * np.sin(gz * 0.06)) < 3.2
             grass = np.where(path[..., None], np.array([0.66, 0.56, 0.38]) + patches[..., None] * 0.03, grass)
+            if self.plate:
+                up = np.clip(rays[..., 1:2] / np.linalg.norm(rays, axis=-1, keepdims=True), 0, 1) ** 0.7
+                sky = np.array([0.62, 0.84, 0.88]) * (1 - up) + np.array([0.20, 0.55, 0.74]) * up
+                big = (np.abs(gx / 16 - np.round(gx / 16)) < 0.006) | (np.abs(gz / 16 - np.round(gz / 16)) < 0.006)
+                squares = (np.floor(gx / 16) + np.floor(gz / 16)) % 2
+                grass = np.array([0.40, 0.45, 0.54]) + squares[..., None] * 0.025 - 0.05 * big[..., None] - 0.02 * line
             fog = np.exp(-t / 420)[..., None]
             img = np.where(hit[..., None], sky + (grass - sky) * fog, sky)
         else:
@@ -124,7 +131,9 @@ class Renderer:
         else:
             img = np.asarray(Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8)), np.float32) / 255
         lift = curves.lookup(self.arm, story / self.build.effect.duration) if self.arm else 0.0
-        for lo, hi, color, turn, pivot in [*(scenery() if self.meadow else []), *(self.body(story) if self.body else figure(lift))]:
+        trees = scenery() if self.meadow and not self.plate else []
+        actor = self.body(story) if self.body else figure(lift, self.plate)
+        for lo, hi, color, turn, pivot in [*trees, *actor]:
             self._box(img, shown, rays, np.array(lo, float), np.array(hi, float), color, turn, pivot)
         self.nearest = float(self.depth.min())
         for ir in self.worlds:
@@ -243,7 +252,7 @@ class Renderer:
                     continue
                 m = self.build.meshes[ir["mesh"]]
                 scale = np.array([curves.lookup(ir["scale"], t, 3, c) for c in range(3)])
-                base_pos = base_pos + base_rot @ self.moved(ir, t)
+                rest, base_pos = base_pos, base_pos + base_rot @ self.moved(ir, t)
                 rot = base_rot @ rotation(curves.lookup(ir["pitch"], t) if "pitch" in ir else 0, curves.lookup(ir["spin"], t), 0)
                 points, uvs = m.mesh.vertices + m.center, m.mesh.uvs
                 if "surface" in ir:
@@ -254,6 +263,8 @@ class Renderer:
                 if "sweep" in ir:
                     shift = 1 - 2 * curves.lookup(ir["sweep"], t)
                     uvs = np.stack([np.clip(uvs[:, 0] + shift, 0, 1), uvs[:, 1]], 1)
+                if "window" in ir:
+                    uvs = self.through(ir, t, scale, verts, uvs, base_rot, rest, rot, base_pos)
                 opacity = curves.lookup(ir["opacity"], t)
                 yield (verts, uvs, m.mesh.faces, self.skin(ir, opacity), tint, opacity, gain, m.mesh.normals @ rot.T)
                 continue
@@ -284,6 +295,24 @@ class Renderer:
                     u1, v1 = u0 + 1 / tex.cols, v0 + 1 / tex.rows
                     yield (verts, np.array([[u0, v0], [u1, v0], [u1, v1], [u0, v1]]), np.array([[0, 1, 2], [0, 2, 3]]),
                            self.textures[ir["texture"]], tint, opacity, gain, None)
+
+    def through(self, ir, t, scale, verts, own, rest_turn, rest, turn, place) -> np.ndarray:
+        """Where the lines of sight through each vertex meet the picture behind a window. Mirrors `lookThrough` in Runtime.luau."""
+        w = ir["window"]
+        axes, at = (rest_turn, rest) if w["hold"] == "world" else (turn, place)
+        p, eye = (verts - at) @ axes, (self.eye - at) @ axes
+        hit = (p - eye) * (w["depth"] / np.maximum(np.abs(eye[1] - p[:, 1]), 0.01))[:, None]
+        if w["hold"] == "shape":  # its own coordinates, which follow the edges of the mesh
+            hit[:, [0, 2]] += (own - 0.5) * w["extent"] * scale[[0, 2]]
+        else:
+            hit += p
+        age, size = t * ir["life"], np.array(w["size"], float)
+        if w["hold"] == "shape":
+            size = size * np.maximum(scale[[0, 2]], 0.001)
+        c, s = math.cos(w["turn"] * age), math.sin(w["turn"] * age)
+        uv = np.stack([(hit[:, 0] * c - hit[:, 2] * s - w["drift"][0] * age) / size[0],
+                       (hit[:, 0] * s + hit[:, 2] * c - w["drift"][1] * age) / size[1]], 1) + 0.5
+        return uv - np.floor(uv[0])
 
     def facing(self, center: np.ndarray, width: float, height: float, angle: float, toward: float) -> np.ndarray:
         """The corners of a sprite that faces the camera."""
@@ -448,6 +477,7 @@ class Renderer:
         verts, uvs, faces, normals = self._clip(verts, uvs, faces, normals)
         p = self.project(verts)
         th, tw = tex[0].shape[:2]
+        repeats = uvs.min() < -1e-3 or uvs.max() > 1.001  # as seen through a window
         order = np.argsort(-p[faces, 2].mean(1))
         for f in faces[order]:
             a, b, c = p[f]
@@ -482,7 +512,7 @@ class Renderer:
             e1, e2 = uvs[f[1]] - uvs[f[0]], uvs[f[2]] - uvs[f[0]]
             texels = abs(e1[0] * e2[1] - e1[1] * e2[0]) * tw * th / abs(det)
             level = tex[min(max(round(math.log2(max(texels, 1e-9)) / 2), 0), len(tex) - 1)]
-            px = _sample(level, uv[:, 0] * level.shape[1] - 0.5, uv[:, 1] * level.shape[0] - 0.5)
+            px = _sample(level, uv[:, 0] * level.shape[1] - 0.5, uv[:, 1] * level.shape[0] - 0.5, repeats)
             shade = 1.0
             if normals is not None:
                 n = normals[f].mean(0)
@@ -520,9 +550,11 @@ def scenery() -> list[tuple]:
     return out
 
 
-def figure(lift: float) -> list[tuple]:
+def figure(lift: float, white: bool = False) -> list[tuple]:
     """The block figure that shows how large the effect is, with its right arm held up as far as `lift` says."""
     skin, shirt, legs = (0.93, 0.76, 0.60), (0.24, 0.26, 0.32), (0.16, 0.17, 0.22)
+    if white:
+        skin = shirt = legs = (0.90, 0.93, 0.94)
     turn = rotation(math.radians(158) * lift, 0, math.radians(-10) * lift) if lift else None
     pivot = np.array([1.5, 0.8, 0.0])
     return [((-1, -3, -.5), (0, -1, .5), legs, None, None), ((0, -3, -.5), (1, -1, .5), legs, None, None),
@@ -564,8 +596,14 @@ def _mipmaps(tex: np.ndarray) -> list[np.ndarray]:
     return levels
 
 
-def _sample(tex: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+def _sample(tex: np.ndarray, x: np.ndarray, y: np.ndarray, repeats: bool = False) -> np.ndarray:
     h, w = tex.shape[:2]
+    if repeats:
+        xi, yi = np.floor(x).astype(np.int32), np.floor(y).astype(np.int32)
+        fx, fy = (x - xi)[:, None], (y - yi)[:, None]
+        x0, x1, y0, y1 = xi % w, (xi + 1) % w, yi % h, (yi + 1) % h
+        return ((tex[y0, x0] * (1 - fx) + tex[y0, x1] * fx) * (1 - fy)
+                + (tex[y1, x0] * (1 - fx) + tex[y1, x1] * fx) * fy).astype(np.float32)
     x, y = np.clip(x, 0, w - 1.001), np.clip(y, 0, h - 1.001)
     xi, yi = x.astype(np.int32), y.astype(np.int32)
     fx, fy = (x - xi)[:, None], (y - yi)[:, None]

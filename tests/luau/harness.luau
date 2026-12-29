@@ -214,6 +214,26 @@ function AssetService:CreateEditableMeshAsync(content, options)
 	end
 	-- Ids differ from the original mesh on purpose.
 	local copy = { vertices = content.opaque.vertices, uvs = table.clone(content.opaque.uvs) }
+	function copy:GetFaces()
+		local ids = {}
+		for i in content.opaque.faces do
+			table.insert(ids, i)
+		end
+		return ids
+	end
+	function copy:GetFaceVertices(face)
+		return content.opaque.faces[face]
+	end
+	function copy:GetFaceUVs(face)
+		local ids = {}
+		for i, vertex in content.opaque.faces[face] do
+			ids[i] = vertex + 1000
+		end
+		return ids
+	end
+	function copy:GetPosition(vertex)
+		return self.vertices[vertex]
+	end
 	function copy:Destroy()
 		used -= MIB
 	end

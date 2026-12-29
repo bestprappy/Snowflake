@@ -1,0 +1,15 @@
+# Written by make_effect.py; change that file instead.
+version: 1
+name: fighter_duel
+target: roblox
+seed: 31
+duration: 12.05
+palette: {primary: '#B4AC7C', secondary: '#F1ECCB', core: '#FFFFFF', shadow: '#38341F'}
+description: 'A duel: hits, afterimages, a pillar, a storm of comets and one white-hot beam'
+preview: {camera: side}
+layers:
+- {name: fd_stage, type: effect, effect: fd_stage}
+- {name: fd_combo, type: effect, effect: fd_combo}
+- {name: fd_pillar, type: effect, effect: fd_pillar}
+- {name: fd_storm, type: effect, effect: fd_storm}
+- {name: fd_beam, type: effect, effect: fd_beam}

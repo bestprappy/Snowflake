@@ -41,10 +41,13 @@ class Mesh:
     def triangles(self) -> int:
         return len(self.faces)
 
+    def triangle_areas(self) -> np.ndarray:
+        a, b, c = (self.vertices[self.faces[:, i]] for i in range(3))
+        return np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2
+
     @property
     def area(self) -> float:
-        a, b, c = (self.vertices[self.faces[:, i]] for i in range(3))
-        return float(np.linalg.norm(np.cross(b - a, c - a), axis=1).sum() / 2)
+        return float(self.triangle_areas().sum())
 
     def centered(self) -> tuple[Mesh, np.ndarray]:
         """Mesh moved so its bounding box is centered, as a MeshPart expects, and the removed offset."""
@@ -121,6 +124,45 @@ def plane(width=4.0, height: float | None = None) -> Mesh:
     w, h = width / 2, (height or width) / 2
     return Mesh([[-w, 0, -h], [w, 0, -h], [w, 0, h], [-w, 0, h]],
                 [[0, 0], [1, 0], [1, 1], [0, 1]], [[0, 3, 2], [0, 2, 1]])
+
+
+def lens_half(x: np.ndarray) -> np.ndarray:
+    """Half the height of a lens at x, from -1 to 1, as two rows: above and below its middle line, at most about 0.8.
+
+    One side is fullest left of the middle and the other right of it, so that it looks cut and not drawn.
+    """
+    x = np.asarray(x, float)
+    return 0.80 * np.clip(1 - x**2, 0, 1) ** 1.2 * np.stack([1 - 0.22 * x, 1 + 0.22 * x])
+
+
+def lens(width=4.0, height=1.5, segments=32) -> Mesh:
+    """A flat opening with two pointed ends, facing up. Its texture lies on it as on a plane of the same size."""
+    x = -np.cos(np.linspace(0, np.pi, segments + 1))  # closer together at the ends, where it bends most
+    up, down = lens_half(x)
+    top = np.stack([x * width / 2, np.zeros_like(x), -up * height / 2], 1)
+    bottom = np.stack([x * width / 2, np.zeros_like(x), down * height / 2], 1)
+    vertices = np.concatenate([top, bottom])
+    i, n = np.arange(segments), segments + 1
+    faces = np.concatenate([np.stack([i, i + n, i + 1], 1), np.stack([i + 1, i + n, i + n + 1], 1)])
+    m = Mesh(vertices, np.stack([vertices[:, 0] / width + 0.5, vertices[:, 2] / height + 0.5], 1), faces)
+    used, faces = np.unique(m.faces[m.triangle_areas() > 1e-9], return_inverse=True)  # both ends are one point
+    return Mesh(m.vertices[used], m.uvs[used], faces.reshape(-1, 3))
+
+
+def quad(corners, segments: int = 8) -> Mesh:
+    """Any four-sided flat surface, facing up. The first two corners are the lower edge of its texture (left, right) and the
+    other two the upper one (right, left). It is divided from left to right, so that the texture follows both edges."""
+    a, b, c, d = np.array(corners, float)
+    t = np.linspace(0, 1, segments + 1)[:, None]
+    low, high = a + (b - a) * t, d + (c - d) * t
+    flat = np.concatenate([low, high])
+    n, i = segments + 1, np.arange(segments)
+    faces = np.concatenate([np.stack([i, i + 1, n + i + 1], 1), np.stack([i, n + i + 1, n + i], 1)])
+    (ax, az), (bx, bz), (cx, cz) = low[0], low[1], high[1]
+    if (bz - az) * (cx - ax) - (bx - ax) * (cz - az) < 0:  # so that it faces up
+        faces = faces[:, ::-1]
+    uvs = np.concatenate([np.hstack([t, np.ones_like(t)]), np.hstack([t, np.zeros_like(t)])])
+    return Mesh(np.stack([flat[:, 0], np.zeros(2 * n), flat[:, 1]], 1), uvs, faces)
 
 
 def crystal(radius=0.5, height=2.0, sides=5, shoulder=0.72, rng: np.random.Generator | None = None) -> Mesh:
@@ -415,6 +457,34 @@ def lash(radius: float, height: float, top_radius: float, bulge: float, twist: f
     return merge(parts)
 
 
+def horn(radius: float, length: float, top_radius: float, curl: float, segments: int, rng: np.random.Generator, sides: int = 8, rough: float = 1.0) -> Mesh:
+    """A closed claw or tentacle that starts at y = 0, grows up and curls toward +X. u runs around, v from the tip to the base."""
+    t = np.linspace(0, 1, segments + 1)
+    # It curls more toward its tip, as claws do. The middle line is the sum of small steps in the changing direction.
+    turn = np.radians(curl) * t**1.4
+    steps = np.stack([np.sin(turn), np.cos(turn), np.zeros_like(t)], 1) * length / segments
+    path = np.concatenate([[[0, 0, 0]], np.cumsum((steps[:-1] + steps[1:]) / 2, 0)])
+    knuckles = np.where(np.arange(segments + 1) % 3 == 1, 1.18, 0.94) * rng.uniform(0.9, 1.1, segments + 1)
+    thick = (top_radius + (radius - top_radius) * (1 - t**1.5)) * (1 + (knuckles - 1) * rough)
+    thick[-1] = max(top_radius, 0.004 * length)
+    out = np.stack([np.cos(turn), -np.sin(turn), np.zeros_like(t)], 1)  # away from the side it curls to
+    around = np.linspace(0, 2 * np.pi, sides + 1)
+    lumps = 1 + rng.uniform(-0.20, 0.20, (segments + 1, sides)) * rough
+    lumps = np.concatenate([lumps, lumps[:, :1]], 1)
+    ring = np.cos(around)[None, :, None] * out[:, None] + np.sin(around)[None, :, None] * np.array([0, 0, 1.0])
+    points = path[:, None] + ring * (thick[:, None] * lumps)[..., None]
+    u, v = np.meshgrid(np.linspace(0, 1, sides + 1), 1 - t)
+    i = np.arange((segments + 1) * (sides + 1)).reshape(segments + 1, sides + 1)
+    a, b, c, d = (k.ravel() for k in (i[:-1, :-1], i[1:, :-1], i[:-1, 1:], i[1:, 1:]))
+    faces = np.concatenate([np.stack([a, b, c], 1), np.stack([c, b, d], 1)])
+    points, uv = points.reshape(-1, 3), np.stack([u, v], -1).reshape(-1, 2)
+    for row, at, up in ((0, path[0], 1.0), (segments, path[-1], 0.0)):  # lids
+        lid = np.stack([np.full(sides, len(points)), i[row, :-1], i[row, 1:]], 1)
+        faces = np.concatenate([faces, lid if row == 0 else lid[:, ::-1]])
+        points, uv = np.concatenate([points, [at]]), np.concatenate([uv, [[0.5, up]]])
+    return Mesh(points, uv, faces)
+
+
 # --- Clockwork ---
 
 
@@ -554,6 +624,12 @@ def build(g: Geometry, seed: int, alpha: np.ndarray | None = None,
         return bolt(r, h or r * 2, top, g.twist, g.width or 0.4, max(6, g.segments // 2), rng), None
     if g.shape == "lash":
         return lash(r, h or r * 2, top, g.bulge, g.twist, g.width or 0.6, g.segments, rng), None
+    if g.shape == "horn":
+        return horn(r, h or r * 6, g.top_radius or 0.0, g.angle, g.segments, rng, rough=g.rough), None
+    if g.shape == "quad" and g.corners:
+        return quad(g.corners, g.segments), None
+    if g.shape == "lens":
+        return lens(g.width or r * 2, h or r * 0.6, g.segments), None
     if g.shape == "gear":
         return gear(r, h or r * 0.12, g.teeth, g.hole, g.spokes, g.segments), None
     if g.shape == "hand":

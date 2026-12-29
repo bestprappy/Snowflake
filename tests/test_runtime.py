@@ -328,3 +328,29 @@ def test_moving_layers_match_the_renderer(tmp_path):
         corners = np.array(frame["meshes"][0]["points"][::2])
         np.testing.assert_allclose((corners[0] + corners[1]) / 2, place, atol=0.02)
     assert out["maps"] == 1
+
+
+@pytest.mark.parametrize("hold", ["world", "opening", "shape"])
+def test_a_window_shows_the_same_place_behind_it_as_the_renderer(tmp_path, hold):
+    lens = {"name": "a", "type": "mesh", "geometry": {"shape": "lens", "width": 8, "height": 3, "segments": 6},
+            "texture": {"resolution": 16}, "timing": {"lifetime": 2},
+            "transform": {"position": [1, 2, -4], "rotation": [70, 20, 10]},
+            "window": {"depth": 5, "size": [3, 4], "hold": hold, "drift": [0.4, -0.2], "turn": 25},
+            "animation": {"scale": [[0, 0.4], [1, [1.5, 1, 0.8]]], "spin": [[0, 0], [1, 50]], "move": [[0, [0, 0, 0]], [1, [2, 0, 1]]]}}
+    corners = [[-3, 1], [4, 2], [2, -2], [-2, -1]]
+    quad = lens | {"name": "b", "geometry": {"shape": "quad", "corners": corners}}
+    result = small(lens, quad)
+    times = [0.3, 1.6]
+    out = play(result, tmp_path, times=times, camera=True)
+    renderer = render.Renderer(result.build, 64, 36)
+    renderer.eye = mesh.rotation(0, YAW, 0).T @ (np.array([0.0, 5, 20]) - ORIGIN)  # the camera of the harness, seen from the effect
+    for time, frame in zip(times, out["frames"], strict=True):
+        actual = [np.array(m["points"]) for m in frame["meshes"]]
+        assert len(actual) == 2
+        for verts, uvs, *_ in renderer.instances(time):
+            picked = [0, len(verts) // 2, len(verts) - 1]
+            place = np.array([to_world(verts[i]) for i in picked])
+            points, uv = min(((a[::2], a[1::2, :2]) for a in actual), key=lambda a: np.abs(a[0] - place).max())
+            np.testing.assert_allclose(points, place, atol=0.01)
+            off = uv - uvs[picked]  # the picture repeats, so a whole number of copies more or less is the same
+            np.testing.assert_allclose(off, np.round(off[:1]).repeat(3, 0), atol=0.01)

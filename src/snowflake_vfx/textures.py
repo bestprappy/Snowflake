@@ -290,8 +290,9 @@ def mask(kind: str, u: np.ndarray, v: np.ndarray, rng: np.random.Generator) -> n
 # Generators that already shape their own alpha; "auto" leaves them alone.
 SELF_MASKED = {"slash", "shockwave", "glow", "flare", "spark", "smoke", "frost", "snowflake", "bolt", "wisp", "rune",
                "streak", "ring", "void", "swirl", "clock", "hologram", "bubble", "crescent", "jellyfish", "flames",
-               "strokes", "lash", "liquid", "lava", "matte", "water", "leaf", "bark", "brass", "dial", "gleam", "rim_metal", "ember_sky", "rift",
-               "event_horizon", "rapids", "gaze", "splinter"}
+               "strokes", "lash", "liquid", "lava", "matte", "water", "leaf", "bark", "brass", "dial", "gleam",
+               "event_horizon", "rapids", "gaze", "splinter", "rim_metal", "ember_sky", "rift", "abyss_rift", "abyss", "maelstrom", "rend", "hide", "rim", "nebula",
+               "shreds", "throat", "jaws", "smolder"}
 AUTO_MASK = {"arc": "slash", "plane": "radial", "contour": "radial", "sprite": "radial", "ring": "band",
              "cone": "band", "cylinder": "band", "bolt": "band", "lash": "band"}
 
@@ -422,4 +423,4 @@ def add_halo(rgba: np.ndarray, color: str, strength: float, pad: tuple[float, fl
     return to_rgba(rgb, total)
 
 
-from . import symbols  # noqa: F401  Registers generators after their helpers are defined.
+from . import abyss, symbols  # noqa: F401  Registers generators after their helpers are defined.

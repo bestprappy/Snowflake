@@ -147,7 +147,7 @@ No upload. Commit d0adf8e. Next benchmark larger batches after kernel warmup.
 | Bake, validate, inspect, render, watch, optimize | Works; tested automatically |
 | Live preview, automatic updates, profile, publish | Works; tried in Roblox Studio 0.751 |
 | Glow, beams, trails, sound, camera shake, loops, auras | Automatic tests pass; Studio check in progress |
-| Cinematics (0.10): `camera` and `world` layers, `stops`, `solid`, `gear`/`hand`/`numeral`, `render --video`; template `last_second` | Automatic tests pass, looks right in `snowflake render`; **not yet seen in Studio** |
+| Cinematics (0.10): `camera` and `world` layers, `stops`, `solid`, `gear`/`hand`/`numeral`, `render --video`; template `last_second` | Automatic tests pass, looks right in `snowflake render`. Seen in Studio with `examples/fighter_duel`: `camera`, `solid`, `gear`. Not checked there: `world`, `stops`, `hand`, `numeral` |
 | Materials, curve presets, `animation.move`, `compose` | Work in Studio, except for the faults below |
 | Auras from parts (0.8): `shell`, `bolt`, `lash` meshes, `copies`, `toward_camera`, particle `flipbook`, `recolor` | Automatic tests pass, looks right in `snowflake render`; **not yet seen in Studio** |
 | Simulations (0.9): `simulation` layers, 42 of them, `simulations`, `simulate` | Automatic tests pass, looks right in `snowflake render`; **not yet seen in Studio** |
@@ -158,6 +158,9 @@ No upload. Commit d0adf8e. Next benchmark larger batches after kernel warmup.
 | Rigs for anything (`motion/bones.py`, `moves.py`, `parts.py`, `PartMotion.luau`) | Works in Studio: 103 rigs of Food Blasters bind and play every movement. **The r6 type was not tried on a real R6 character**; no motion capture |
 | Snowflake Model (`model/`, `snowflake model`) | Works in Studio: donut, pizza, blaster, and a tentacle that bends on automatic weights. **Not made:** anime and realistic styles, boolean, Blender backend. No real phone was tried |
 | `aura breakdown` | Read-only design plans from reusable styles and parts or the Abyssal Cosmic brief. Reports planning targets and checks for review after rendering. |
+| `examples/fighter_duel` | A 12 s fight made after a reference video of the owner (key 3 in the place "Testing AI Capabilities"). See below. **Only on the branch `fighter-combo`; the last changes are not yet seen in Studio.** |
+| `examples/world_cut` | A 19.6 s film made after a GIF of the owner: five rifts, one stroke that cuts the world open, claws. Seen in Studio from start to end, compared with the GIF at 118 moments. **Only on the branch `world-cut`**, which starts at `fighter-combo`. |
+| `examples/effect_picker` | The menu of the place "Testing AI Capabilities": choose an effect, F plays it. |
 | `void_resonance` | Looping Abyssal Cosmic example with a procedural ground sigil, tendrils, mist, shards and a timed pulse. |
 | `cinder_crown`, `astral_rift`, `aureate_ascension` | Offline GIF previews. The first two use video-inspired masks and preview.framing for wide and portrait renders. The Heavenly study uses `docs/heavenly_aura_prompt.md`. |
 
@@ -213,6 +216,56 @@ draw.py draws it with the effects; generate.py and library/ hold the ready-made 
   animation graphs, and `animation publish` (each upload needs the owner's yes).
 - Next: press F in the place "Testing AI Capabilities", compare the picture with `animation render`, measure a real avatar.
 
+## The fighter duel (`examples/fighter_duel`)
+
+- `make_effect.py` holds every time, place and colour. It writes the five acts in `effects/` and `Dashes.luau`; never edit
+  those by hand. Snowflake makes all effects, the floor, the camera, lights, shake and sounds. `FighterDuel.luau` moves the
+  bodies, the glowing afterimages and the spear (Roblox parts), and sets and restores the light of the place.
+- `python install.py Testing` puts it into the open place, without touching the preview script of `last_second`. It uploads
+  and saves nothing. Studio was closed on 2026-12-28 after the last test, apparently without saving: install it again.
+- Keys: 3 plays, R stops. To look at one moment, set the attribute `Freeze` of `FighterDuelController` to a time, and to
+  nil to go on. The ice bow (key 2) places the camera in every frame, so the controller puts it away and brings it back.
+- `python texture_sheet.py [stills]` draws the textures of each act with the layers that use them. The owner wants to see
+  such pictures with every animation.
+- Open: the wakes of the comets (`dash*_wake`) showed when frozen, but could not be seen in recordings of normal playback.
+  They are now thinner, pointed and brighter; check them in a recording. Then check that keys 1 and 2 still work.
+
+## The world cut (`examples/world_cut`) and the effect picker
+
+- `make_effect.py` holds every time, place and colour and writes `effects/world_cut.sfx.yaml`; never edit that file by hand. Places
+  are given as pixels of the reference picture plus a distance, and turned into studs by the camera of that moment.
+- `effects/katana.sfx.yaml` is the sword and scabbard, a loop that hangs on an invisible model. `WorldCut.luau` poses the
+  swordsman and three targets (copies of `StarterPlayer.StarterCharacter`), moves that model, hides the player's own character,
+  turns the scene so that the sun stands at its left, and gives everything back at the end.
+- `python install.py Testing` installs it, without uploading or saving. `require(ReplicatedStorage.WorldCut).play({ pause = 14.6 })`
+  holds one moment. `python texture_sheet.py` draws all textures with their use; the owner wants to see them with every effect.
+- **Offset world.** From the cut until it closes, the real floor is hidden locally and two halves with its material and squares take its
+  place: a wedge on its side and two blocks each, clipped by the plane through the eye and the upper edge of the cut. The half above, its
+  horizon and one target are displaced by the rows of `Tear.luau`, which `make_effect.py` also writes. Sky and clouds cannot slip:
+  Roblox has no way to bend the picture on the screen. EditableMesh sheets were tried for the floor and lost its squares.
+- **Depth.** The rifts and the cut are stacks of flat layers with `window` (see `Window` in `spec.py`): each frame the texture is put where
+  the lines of sight from the camera meet a surface some studs behind the opening. `hold: shape` makes walls that follow the edge, `drift`
+  and `turn` never end. Shapes `lens` and `quad` were made for it; textures `rim nebula shreds throat jaws smolder` too. It needs
+  "Allow Mesh / Image APIs", or the windows look flat. Stones in front of the opening are ordinary `shard` particles.
+- **One line.** The owner wants the cut as one straight line without a kink where it meets the ground, unlike the reference. The strips on
+  the ground follow the plane through the eye and the line in the sky, for every moment (`sight`, `heading`), and end in front of the camera.
+- See-through parts are drawn in the order of their centers, so a layer over the vortex needs the same center (`maelstrom_walls`).
+- `play` has an option `stepped(time)`, called when the camera has its final place. RenderStepped connections have no reliable order.
+- Bloom of the place is off during the film: at low graphics levels it turned thin white edges into rows of blinking dots.
+- What is made ahead: textures, smoke, meshes and all paths. Computed live, because it depends on the camera: windows and the
+  offset floor. Measured in Studio on the owner's laptop on 2026-12-29: windows 0.35 ms on average and 1.5 ms at most per frame, the floor
+  0.1 and 0.4 ms, a whole step of the runtime 2.3 ms at most; about 60 frames per second for the whole film. Not measured on a phone.
+- The effect has 148 of at most 160 layers. It uses more than half of the editable memory of a playtest, so two copies
+  cannot be loaded at once; the picker frees one effect before it loads the next.
+- Dark meshes in the sun turned gray: the sun's highlight on a plastic surface. A material with `metalness: 1, roughness: 0`,
+  and `Lighting.EnvironmentSpecularScale = 0` during the film, keep them black.
+- Different from the reference: the arm and claw are bluer and shaped differently, the slash has no hooks at its tips, and the clouds do
+  not slip along the cut. The owner has not judged the version of 15:55 (Bangkok) on 2026-12-29 yet.
+- The place on 2026-12-29: the old key scripts (`SnowflakePreview`, `FrostboundController`, `FighterDuelController`) are disabled, not
+  deleted; the stage of the ice bow waits in `ReplicatedStorage.EffectStages`. The place was not saved by the AI.
+- To add an effect to the menu, add a line to `EffectList.luau`. A Snowflake module that is not listed appears by itself.
+- `test_wear_script_follows_the_attribute` fails in a folder with a `-` in its name, because it splits its output there.
+
 ## Decisions to respect
 
 - The look of `ice_combo` is approved. Do not change its output. A dimmer version is on the branch `softer-glow`.
@@ -265,6 +318,9 @@ render.py draws the same layers without Studio. It must match Runtime.luau; test
 A new layer field goes into `spec.py`, `compiler.py`, `render.py` and `Runtime.luau`, with a test that compares the last two.
 If it is a length, add it to `LENGTHS` in `project.py`, or `compose` will not scale it.
 
+`abyss.py`: the textures of torn space (`rift`, `abyss`, `maelstrom`, `rend`, `hide`). A generator in a new file must be named in
+`cache.py`, or old pictures stay after a change.
+
 ## Development
 
 ```
@@ -280,6 +336,10 @@ code are skipped. CI runs on Linux and Windows for every push to `main`.
 - `ParticleEmitter`, `Beam` and `Trail` accept only uploaded textures. An unpublished effect uses `BillboardGui`s, and
   plain ribbons.
 - A `ParticleEmitter` draws two studs per unit of `Size`. Its `Brightness` matches a `BillboardGui`'s.
+- A part with any transparency is drawn with the see-through things, sorted by its middle. A large floor then hides the
+  effects behind its middle, so `Runtime.luau` gives opaque `solid` meshes a transparency of exactly 0.
+- A `PointLight` is about six times stronger than in `snowflake render`. Large flat sprites near the floor are cut by it in
+  a straight line; bring them closer with `toward_camera` and make them smaller.
 - `EditableImage` holds at most 1024x1024 pixels. A playtest has about 80 MiB for editable content, and each resizable
   `EditableMesh` reserves about 10, so the runtime makes them static one at a time.
 - Every saved or published game must allow Mesh / Image APIs in Experience Settings > Security, unless the effect is published.
